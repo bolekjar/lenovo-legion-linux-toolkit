@@ -118,10 +118,14 @@ std::array<uint8_t,REPORT_SIZE> report(uint32_t active,const Keyboard::Preset& p
 
     if(preset.effect() == Keyboard::EFFECT_WAVE)
     {
+        /*
+         * Byte 18 set: the wave goes from the right to the left, byte 19 set: from the left to the right (verified on
+         * Legion 5 15IAH7H)
+         */
         const bool rightToLeft = preset.direction() == Keyboard::DIRECTION_RIGHT_TO_LEFT;
 
-        data[18] = rightToLeft ? 0 : 1;
-        data[19] = rightToLeft ? 1 : 0;
+        data[18] = rightToLeft ? 1 : 0;
+        data[19] = rightToLeft ? 0 : 1;
     }
 
     return data;
