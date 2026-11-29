@@ -48,4 +48,6 @@ enum DataType {
                             (legion.ui.available_from) = "max_limit", (legion.ui.unavailable_reason) = "No Intel integrated GPU (i915, xe) was found"];
   PCIE_ASPM           = 28 [(legion.ui.module) = "PCIeASPM", (legion.ui.message) = "legion.messages.PcieAspm",
                             (legion.ui.available_from) = "policy", (legion.ui.unavailable_reason) = "The BIOS keeps the control of PCIe ASPM (ACPI FADT) or the kernel has it disabled, the policy can not be changed"];
+  POWER_STATISTICS    = 29 [(legion.ui.module) = "PowerStatistics", (legion.ui.message) = "legion.messages.PowerStatistics",
+                            (legion.ui.available_from) = "enabled"];
 }

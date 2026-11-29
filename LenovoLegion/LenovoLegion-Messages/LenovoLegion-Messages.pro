@@ -36,6 +36,7 @@ HEADERS += \
         $${MESSAGES_PATH}/HWMonitoring.pb.h \
         $${MESSAGES_PATH}/CPUTopology.pb.h \
         $${MESSAGES_PATH}/PowerProfile.pb.h \
+        $${MESSAGES_PATH}/PowerStatistics.pb.h \
         $${MESSAGES_PATH}/Battery.pb.h \
         $${MESSAGES_PATH}/CpuPower.pb.h \
         $${MESSAGES_PATH}/GPUPower.pb.h \
@@ -57,6 +58,7 @@ SOURCES += \
         $${MESSAGES_PATH}/HWMonitoring.pb.cc \
         $${MESSAGES_PATH}/CPUTopology.pb.cc \
         $${MESSAGES_PATH}/PowerProfile.pb.cc \
+        $${MESSAGES_PATH}/PowerStatistics.pb.cc \
         $${MESSAGES_PATH}/Battery.pb.cc \
         $${MESSAGES_PATH}/CpuPower.pb.cc \
         $${MESSAGES_PATH}/GPUPower.pb.cc \

@@ -300,6 +300,42 @@ private slots:
     }
 
     /*
+     * Measured by the daemon: thermal throttling below the sustained limit (10 minutes, at least 2 minutes collected),
+     * the iGPU at PL1
+     */
+    void measuredThrottling()
+    {
+        MapSnapshot snapshot = notebook(CUSTOM);
+        snapshot.set("CPU_POWER","cpu_ltp_limit.current_value",120)
+                .set("POWER_STATISTICS","windows[0].seconds",10)
+                .set("POWER_STATISTICS","windows[1].seconds",60)
+                .set("POWER_STATISTICS","windows[2].seconds",600)
+                .set("POWER_STATISTICS","windows[2].samples",600)
+                .set("POWER_STATISTICS","windows[2].cpu_power_avg",80.0)
+                .set("POWER_STATISTICS","windows[2].package_throttled_ms",120000)      // 20 %
+                .set("POWER_STATISTICS","windows[2].core_throttled_ms",60000)
+                .set("POWER_STATISTICS","windows[2].igpu_reasons[0].name","pl1")
+                .set("POWER_STATISTICS","windows[2].igpu_reasons[0].share",35.0);
+
+        const auto list    = findings("measured",snapshot);
+        const auto thermal = find(list,"measured:cpu-thermal");
+
+        QCOMPARE(severity(thermal),static_cast<int>(Severity::Warning));
+        QCOMPARE(thermal->target,QString("fan-curve"));
+        QVERIFY(find(list,"measured:igpu-pl1") != nullptr);
+
+        QCOMPARE(metric("measured-cpu-throttling",snapshot)->text,QString("20 % of the time"));
+
+        // The power at the limit: the limit, not the cooling, sets the performance
+        snapshot.set("POWER_STATISTICS","windows[2].cpu_power_avg",115.0);
+        QVERIFY(find(findings("measured",snapshot),"measured:cpu-thermal") == nullptr);
+
+        // Collected shortly: no judgement yet
+        snapshot.set("POWER_STATISTICS","windows[2].cpu_power_avg",80.0).set("POWER_STATISTICS","windows[2].samples",60);
+        QVERIFY(findings("measured",snapshot).isEmpty());
+    }
+
+    /*
      * Levels by the defaults of the modes of the firmware
      */
     void assessment()

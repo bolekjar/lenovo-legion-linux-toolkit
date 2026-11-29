@@ -314,7 +314,15 @@ Requirements of the author (2026-11-29):
    notes of what lowers the result (battery, turbo / boost off, disabled threads). `Advisor.assessment`, the card
    "Good for" at the top of the panel, "After Apply" when the changes not applied yet change it.
 
-### 9.3 Measured behaviour (proposal 2026-11-29, not approved yet)
+### 9.3 Measured behaviour (approved 2026-11-29, done for the CPU and the iGPU)
+
+State: module `PowerStatistics` (`SysFsDataProviderPowerStatistics` with the drivers `SysFsDriverIntelPowercapRapl`
+(RAPL power), `SysFsDriverCPUThermal` (package temperature, Intel thermal throttling counters) and
+`SysFsDriverIGpuFrequency` (iGPU throttling reasons)), the switch "Collect power statistics" in Settings (saved by the module), the assistant reads the statistics
+every 5 s (`PERIODIC_MS` of `Advisor`), metrics "Measured" (CPU power of the last minute, thermal throttling and the
+iGPU throttling of 10 minutes) and the rule `measured` (thermal throttling > 10 % below 90 % of the sustained limit,
+iGPU at PL1 > 20 %; at least 2 minutes collected). The discrete GPU is not sampled: NVML would keep the GPU awake
+(runtime power management, ToDo 15), its statistics need another source (later).
 
 Goal: the assistant compares the settings with what really happens ("the limit is 120 W, the CPU throttles by the
 temperature at 85 W"). Requirement of the author: **the daemon collects the statistics** all the time (also without

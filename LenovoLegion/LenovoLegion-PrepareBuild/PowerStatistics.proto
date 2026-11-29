@@ -1,0 +1,48 @@
+edition = "2024";
+
+package legion.messages;
+
+import "UiOptions.proto";
+
+
+// Statistics of the power behaviour collected by the daemon all the time (module PowerStatistics, UiDesign.md 9.3):
+// samples every second in memory (not saved), evaluated for the windows of the last 10 s, 1 min and 10 min. A source
+// the machine does not have is not sent. Read by the power assistant of the GUI, the GUI collects nothing itself.
+message PowerStatistics
+{
+    // Share of the samples of the window with a throttling reason of the integrated GPU (i915 / xe throttle_reason_*)
+    message Reason {
+        string name  = 1;        // "pl1", "pl2", "thermal", "prochot", ...
+        double share = 2;        // %
+    }
+
+    message Window {
+        uint32 seconds              = 1;    // length of the window
+        uint32 samples              = 2;    // samples in the window (fewer after the start of the daemon)
+
+        // CPU package power (RAPL energy), W
+        double cpu_power_avg        = 3;
+        double cpu_power_max        = 4;
+
+        // CPU package temperature (coretemp / k10temp), °C
+        double cpu_temp_avg         = 5;
+        double cpu_temp_max         = 6;
+
+        // Thermal throttling of the CPU (Intel thermal_throttle): new events and the throttled time of the package
+        // (the longest of the packages) and of the cores (the longest of the cores), ms
+        uint32 cpu_throttle_events  = 7;
+        uint32 package_throttled_ms = 8;
+        uint32 core_throttled_ms    = 9;
+
+        repeated Reason igpu_reasons = 10;
+    }
+
+    bool   enabled          = 1 [(legion.ui.field) = { label: "Collect power statistics",
+                                  tooltip: "The daemon samples the CPU power, temperature and throttling and the throttling of the integrated GPU every second and keeps the last 10 minutes in memory. The power assistant compares them with the settings (e.g. the CPU throttles by the temperature below its power limit). Nothing is saved, the cost is a few file reads per second." }];
+
+    uint64 collecting_since = 2 [(legion.ui.field) = { widget: HIDDEN }];   // Unix time (s) of the first sample, 0 when off
+    uint32 sample_count     = 3 [(legion.ui.field) = { widget: HIDDEN }];   // samples in memory
+
+    // Windows of the last 10 s, 1 min and 10 min (in this order)
+    repeated Window windows = 4 [(legion.ui.field) = { widget: HIDDEN }];
+}

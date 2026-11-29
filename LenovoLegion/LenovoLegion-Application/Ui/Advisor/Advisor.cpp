@@ -25,6 +25,14 @@ namespace {
  */
 constexpr int EVALUATE_DELAY_MS = 200;
 
+/*
+ * Data types which change without a notification of the daemon: read periodically by the own data source (the
+ * statistics collected by the daemon, UiDesign.md 9.3)
+ */
+const QHash<QString,int> PERIODIC_MS = {
+    { "POWER_STATISTICS", 5000 }
+};
+
 }
 
 Advisor::Advisor(QObject *parent) :
@@ -64,6 +72,7 @@ Advisor::Advisor(QObject *parent) :
             m_dataTypes.insert(dataType);
             m_ownSources.insert(dataType,source);
             source->setDataType(dataType);
+            source->setInterval(PERIODIC_MS.value(dataType,0));
         }
     }
 

@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright Jaroslav Bolek 2026
+ *
+ * Author(s):
+ *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
+ */
+#include "../Metric.h"
+#include "../Rules/Common.h"
+#include "Common.h"
+
+namespace LenovoLegionGui::Advisor::Metrics {
+
+using namespace Rules;
+
+/*
+ * Measured by the daemon (POWER_STATISTICS, UiDesign.md 9.3): what really happened, not what the settings allow
+ */
+
+/*
+ * CPU package power of the last minute against the sustained limit
+ */
+class MetricMeasuredCpuPower : public Metric
+{
+public:
+
+    QString     id() const override       { return "measured-cpu-power"; }
+    QString     group() const override    { return "Measured"; }
+    QString     label() const override    { return "CPU power, last minute"; }
+    int         order() const override    { return 200; }
+    QStringList dataTypes() const override { return { "POWER_STATISTICS", "CPU_POWER" }; }
+
+    std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
+    {
+        const int  window = statisticsWindow(snapshot,60);
+        const auto avg    = window >= 0 ? snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_power_avg")) : std::nullopt;
+
+        if(!avg)
+        {
+            return std::nullopt;
+        }
+
+        MetricValue value;
+
+        value.text = "avg " + watts(*avg);
+
+        if(const auto max = snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_power_max")))
+        {
+            value.text.append(", max " + watts(*max));
+        }
+
+        if(const auto limit = snapshot.number("CPU_POWER","cpu_ltp_limit.current_value"))
+        {
+            value.detail = "Sustained limit " + watts(*limit);
+        }
+
+        return value;
+    }
+};
+
+/*
+ * Thermal throttling of the CPU and its temperature in the last 10 minutes
+ */
+class MetricMeasuredThrottling : public Metric
+{
+public:
+
+    QString     id() const override       { return "measured-cpu-throttling"; }
+    QString     group() const override    { return "Measured"; }
+    QString     label() const override    { return "CPU thermal throttling, 10 min"; }
+    int         order() const override    { return 210; }
+    QStringList dataTypes() const override { return { "POWER_STATISTICS" }; }
+
+    std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
+    {
+        const int window = statisticsWindow(snapshot,600);
+
+        if(window < 0)
+        {
+            return std::nullopt;
+        }
+
+        const auto share = throttledShare(snapshot,window);
+        const auto max   = snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_temp_max"));
+
+        if(!share && !max)
+        {
+            return std::nullopt;
+        }
+
+        MetricValue value;
+
+        value.text = share ? QString::number(*share,'f',*share < 10 ? 1 : 0).append(" % of the time") : QString("not measured");
+
+        if(max)
+        {
+            value.detail = QString("Temperature up to %1 °C").arg(*max,0,'f',0);
+
+            if(const auto avg = snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_temp_avg")))
+            {
+                value.detail.append(QString(", average %1 °C").arg(*avg,0,'f',0));
+            }
+        }
+
+        const auto samples = snapshot.number("POWER_STATISTICS",statisticsPath(window,"samples")).value_or(0);
+
+        if(samples < 600)
+        {
+            value.detail.append(value.detail.isEmpty() ? "" : " · ").append(QString("collected for %1 s").arg(samples));
+        }
+
+        return value;
+    }
+};
+
+/*
+ * The most frequent throttling reason of the integrated GPU in the last 10 minutes
+ */
+class MetricMeasuredIgpuThrottling : public Metric
+{
+public:
+
+    QString     id() const override       { return "measured-igpu-throttling"; }
+    QString     group() const override    { return "Measured"; }
+    QString     label() const override    { return "iGPU throttling, 10 min"; }
+    int         order() const override    { return 220; }
+    QStringList dataTypes() const override { return { "POWER_STATISTICS" }; }
+
+    std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
+    {
+        const int window = statisticsWindow(snapshot,600);
+        const int count  = window >= 0 ? snapshot.count("POWER_STATISTICS",statisticsPath(window,"igpu_reasons")) : 0;
+
+        if(count <= 0)
+        {
+            return std::nullopt;
+        }
+
+        QString name;
+        double  share = 0;
+
+        for(int i = 0; i < count; ++i)
+        {
+            const double value = snapshot.number("POWER_STATISTICS",statisticsPath(window,QString("igpu_reasons[%1].share").arg(i))).value_or(0);
+
+            if(value > share)
+            {
+                share = value;
+                name  = snapshot.value("POWER_STATISTICS",statisticsPath(window,QString("igpu_reasons[%1].name").arg(i))).toString();
+            }
+        }
+
+        if(share <= 0)
+        {
+            return MetricValue { "none", {}, {} };
+        }
+
+        return MetricValue { QString("%1 % of the time").arg(share,0,'f',0), {}, "Most often by " + name.toUpper() };
+    }
+};
+
+ADVISOR_METRIC(MetricMeasuredCpuPower)
+ADVISOR_METRIC(MetricMeasuredThrottling)
+ADVISOR_METRIC(MetricMeasuredIgpuThrottling)
+
+}

@@ -499,6 +499,21 @@ SettingsPage {
             onToggled: value => advisor.enabled = value
         }
 
+        // Collected by the daemon (module PowerStatistics), saved with the settings of the daemon
+        DataSource {
+            id: statistics
+
+            dataType: "POWER_STATISTICS"
+        }
+
+        SwitchRow {
+            visible: statistics.available
+            title: "Collect power statistics"
+            description: "The daemon samples the CPU power, temperature and throttling every second and keeps the last 10 minutes in memory, also without the application. The assistant compares them with the settings."
+            checked: statistics.value("enabled", statistics.revision) === true
+            onToggled: value => statistics.applyValues({ "enabled": value })
+        }
+
         RowLayout {
             Layout.fillWidth: true
             spacing: 12

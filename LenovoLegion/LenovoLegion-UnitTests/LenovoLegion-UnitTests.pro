@@ -25,12 +25,14 @@ SOURCES += \
     $${ADVISOR_PATH}/Metrics/CpuFrequencyMetrics.cpp \
     $${ADVISOR_PATH}/Metrics/CpuPowerMetrics.cpp \
     $${ADVISOR_PATH}/Metrics/GpuMetrics.cpp \
+    $${ADVISOR_PATH}/Metrics/MeasuredMetrics.cpp \
     $${ADVISOR_PATH}/Rules/RuleBatteryPowerWaste.cpp \
     $${ADVISOR_PATH}/Rules/RuleConservationMode.cpp \
     $${ADVISOR_PATH}/Rules/RuleCpuFrequencyCapped.cpp \
     $${ADVISOR_PATH}/Rules/RuleEnergyPreference.cpp \
     $${ADVISOR_PATH}/Rules/RuleFanCurve.cpp \
     $${ADVISOR_PATH}/Rules/RuleLowWattageAdapter.cpp \
+    $${ADVISOR_PATH}/Rules/RuleMeasuredThrottling.cpp \
     $${ADVISOR_PATH}/Rules/RuleShortTermBelowLongTerm.cpp
 
 HEADERS += \

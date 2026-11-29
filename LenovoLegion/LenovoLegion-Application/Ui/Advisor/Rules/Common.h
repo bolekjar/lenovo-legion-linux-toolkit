@@ -10,6 +10,8 @@
 #include "../Finding.h"
 #include "../Snapshot.h"
 
+#include <algorithm>
+
 /*
  * Helpers shared by the rules of the power assistant
  */
@@ -88,6 +90,47 @@ inline Finding makeFinding(const QString& id,Severity severity,const QString& ti
     finding.fix            = fix;
 
     return finding;
+}
+
+/*
+ * Window of the power statistics of the daemon (POWER_STATISTICS windows: 10, 60, 600 s), -1 without it; the path
+ * prefix "windows[n]."
+ */
+inline int statisticsWindow(const Snapshot& snapshot,int seconds)
+{
+    const int count = snapshot.count("POWER_STATISTICS","windows");
+
+    for(int i = 0; i < count; ++i)
+    {
+        if(snapshot.value("POWER_STATISTICS",QString("windows[%1].seconds").arg(i)).toInt() == seconds)
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+inline QString statisticsPath(int window,const QString& field)
+{
+    return QString("windows[%1].").arg(window) + field;
+}
+
+/*
+ * Share (%) of the window the CPU was throttled by the temperature (the longer of the package and the cores)
+ */
+inline std::optional<double> throttledShare(const Snapshot& snapshot,int window)
+{
+    const auto samples = snapshot.number("POWER_STATISTICS",statisticsPath(window,"samples"));
+    const auto package = snapshot.number("POWER_STATISTICS",statisticsPath(window,"package_throttled_ms"));
+    const auto core    = snapshot.number("POWER_STATISTICS",statisticsPath(window,"core_throttled_ms"));
+
+    if(!samples || *samples <= 0 || (!package && !core))
+    {
+        return std::nullopt;
+    }
+
+    return std::min(100.0,100.0 * std::max(package.value_or(0),core.value_or(0)) / (*samples * 1000.0));
 }
 
 }

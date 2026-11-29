@@ -8,12 +8,29 @@
 #include "SysFsDriverIGpuFrequency.h"
 #include "../KitLog.h"
 
+#include <QStringList>
+
 #include <algorithm>
 #include <vector>
 
 namespace LenovoLegionDaemon::Kit {
 
 SysFsDriverIGpuFrequency::SysFsDriverIGpuFrequency() : SysFsDriver(DRIVER_NAME,"/sys/class/drm",{}) {}
+
+void SysFsDriverIGpuFrequency::addThrottleReasons(const std::filesystem::path &directory, const std::string &prefix)
+{
+    static const QStringList REASONS = { "pl1", "pl2", "pl4", "thermal", "prochot", "ratl", "vr_tdc", "vr_thermalert" };
+
+    for(const QString& reason : REASONS)
+    {
+        const std::filesystem::path path = directory / (prefix + reason.toStdString());
+
+        if(std::filesystem::exists(path))
+        {
+            m_descriptor["throttle/" + reason] = path;
+        }
+    }
+}
 
 void SysFsDriverIGpuFrequency::init()
 {
@@ -57,6 +74,8 @@ void SysFsDriverIGpuFrequency::init()
             if(std::filesystem::exists(gt / "rps_RP1_freq_mhz"))   m_descriptor["efficient"] = gt / "rps_RP1_freq_mhz";
             if(std::filesystem::exists(gt / "rps_act_freq_mhz"))   m_descriptor["current"]   = gt / "rps_act_freq_mhz";
 
+            addThrottleReasons(gt,"throttle_reason_");
+
             LOG_D(QString("Intel iGPU frequency (i915, render GT) found: ") + gt.c_str());
             return;
         }
@@ -95,6 +114,8 @@ void SysFsDriverIGpuFrequency::init()
 
             if(std::filesystem::exists(freq / "rpe_freq")) m_descriptor["efficient"] = freq / "rpe_freq";
             if(std::filesystem::exists(freq / "act_freq")) m_descriptor["current"]   = freq / "act_freq";
+
+            addThrottleReasons(freq / "throttle","reason_");
 
             LOG_D(QString("Intel iGPU frequency (xe) found: ") + freq.c_str());
             return;

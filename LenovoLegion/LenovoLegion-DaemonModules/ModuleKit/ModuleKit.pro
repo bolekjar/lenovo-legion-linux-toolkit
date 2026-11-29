@@ -48,6 +48,7 @@ HEADERS += \
     Drivers/SysFsDriverCPUIntelPState.h \
     Drivers/SysFsDriverCPUAmdPState.h \
     Drivers/SysFsDriverCPUIntelTcc.h \
+    Drivers/SysFsDriverCPUThermal.h \
     Drivers/SysFsDriverCPUIntelUncore.h \
     Drivers/SysFsDriverGPURuntimePM.h \
     Drivers/SysFsDriverIGpuFrequency.h \
@@ -78,6 +79,7 @@ SOURCES += \
     Drivers/SysFsDriverCPUIntelPState.cpp \
     Drivers/SysFsDriverCPUAmdPState.cpp \
     Drivers/SysFsDriverCPUIntelTcc.cpp \
+    Drivers/SysFsDriverCPUThermal.cpp \
     Drivers/SysFsDriverCPUIntelUncore.cpp \
     Drivers/SysFsDriverGPURuntimePM.cpp \
     Drivers/SysFsDriverIGpuFrequency.cpp \

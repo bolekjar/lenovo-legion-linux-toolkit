@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright Jaroslav Bolek 2026
+ *
+ * Author(s):
+ *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
+ */
+#pragma once
+
+#include <SysFsDataProvider.h>
+
+#include <MessageRegistry.pb.h>
+#include <PowerStatistics.pb.h>
+
+#include <QHash>
+#include <QString>
+
+#include <chrono>
+#include <deque>
+#include <optional>
+
+namespace LenovoLegionDaemon::Kit {
+
+/*
+ * Statistics of the power behaviour (UiDesign.md 9.3): a sample every second in memory (the last 10 minutes), the
+ * windows of 10 s, 1 min and 10 min are computed on a request. Sources by the drivers, every one optional: RAPL energy
+ * of the package (SysFsDriverIntelPowercapRapl), the package temperature and the thermal throttling counters
+ * (SysFsDriverCPUThermal), the throttling reasons of the integrated GPU (SysFsDriverIGpuFrequency). The discrete GPU
+ * is not sampled: NVML would keep it awake (runtime power management).
+ */
+class SysFsDataProviderPowerStatistics : public SysFsDataProvider
+{
+public:
+
+    explicit SysFsDataProviderPowerStatistics(SysFsDriverManager* sysFsDriverManager);
+
+    QByteArray serializeAndGetData() override;
+    QByteArray deserializeAndSetData(const QByteArray& data) override;
+    QByteArray settableData(const QByteArray& data,Origin origin) override;
+
+    void init() override;
+    void clean() override;
+
+    static constexpr quint8 dataType = legion::messages::DataType::POWER_STATISTICS;
+
+protected:
+
+    void timerEvent(QTimerEvent* event) override;
+
+private:
+
+    struct Sample {
+        std::optional<double> power;        // W
+        std::optional<double> temperature;  // °C
+        quint32               events     = 0;
+        quint32               packageMs  = 0;
+        quint32               coreMs     = 0;
+        QStringList           igpu;         // throttling reasons of the iGPU active in the sample
+    };
+
+    void   sample();
+    void   setEnabled(bool enabled);
+    void   reset();
+
+    std::optional<double> power();
+    std::optional<double> temperature() const;
+    void   throttling(Sample& sample);
+    QStringList igpuReasons() const;
+
+    /*
+     * Increase of a monotonic counter since the previous reading (0 for the first one)
+     */
+    quint64 delta(const std::filesystem::path& path);
+
+    legion::messages::PowerStatistics::Window window(uint32_t seconds) const;
+
+private:
+
+    static constexpr size_t SAMPLES = 600;      // 10 minutes of samples every second
+
+    bool                   m_enabled = true;
+    int                    m_timerId = -1;
+    std::deque<Sample>     m_samples;
+    qint64                 m_since   = 0;
+
+    std::optional<quint64> m_lastEnergy;
+    std::chrono::steady_clock::time_point m_lastEnergyTime;
+    QHash<QString,quint64> m_counters;          // last values of the throttling counters by the path
+};
+
+}

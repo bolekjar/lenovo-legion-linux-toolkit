@@ -28,6 +28,7 @@ DISTFILES += \
     NvidiaNvml.proto \
     Other.proto \
     PowerProfile.proto \
+    PowerStatistics.proto \
     DaemonSettings.proto \
     Profiles.proto \
     UiOptions.proto \

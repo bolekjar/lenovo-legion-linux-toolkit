@@ -33,6 +33,7 @@ MODULES = \
     GPURuntimePM \
     IGPUFrequency \
     PCIeASPM \
+    PowerStatistics \
     NvidiaNvml \
     RGBController \
     RGB4Zone
