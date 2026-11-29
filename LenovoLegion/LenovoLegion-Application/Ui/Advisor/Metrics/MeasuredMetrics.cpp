@@ -169,9 +169,12 @@ public:
             return std::nullopt;
         }
 
+        /*
+         * The daemon counts only the seconds with the iGPU working
+         */
         if(*samples <= 0 || count <= 0)
         {
-            return collecting();
+            return MetricValue { "iGPU idle", {}, "Measured only while the integrated GPU works (graphics, video on the iGPU)" };
         }
 
         QString name;
@@ -190,10 +193,11 @@ public:
 
         if(share <= 0)
         {
-            return MetricValue { "none", {}, {} };
+            return MetricValue { "none", {}, QString("The iGPU worked %1 s").arg(*samples) };
         }
 
-        return MetricValue { QString("%1 % of the time").arg(share,0,'f',0), {}, "Most often by " + name.toUpper() };
+        return MetricValue { QString("%1 % of its work").arg(share,0,'f',0), {},
+                             QString("Most often by %1 · the iGPU worked %2 s").arg(name.toUpper()).arg(*samples) };
     }
 };
 

@@ -139,6 +139,15 @@ std::optional<QStringList> SysFsDataProviderPowerStatistics::igpuReasons() const
         return std::nullopt;
     }
 
+    /*
+     * Only while the GT works: the reasons pl1, pl2, thermal, prochot are of the whole package and are set also for an
+     * idle GT (RC6, actual frequency 0) when the CPU cores reach the limit, they would measure the CPU
+     */
+    if(igpu.m_current.empty() || number(getOptionalData(igpu.m_current)).value_or(0) == 0)
+    {
+        return std::nullopt;
+    }
+
     QStringList reasons;
 
     for(const auto& [name,path] : igpu.m_throttleReasons)

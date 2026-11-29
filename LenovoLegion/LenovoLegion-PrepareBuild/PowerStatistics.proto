@@ -10,7 +10,8 @@ import "UiOptions.proto";
 // without samples while collecting). A source the machine does not have is not sent. Read by the power assistant of the GUI, the GUI collects nothing itself.
 message PowerStatistics
 {
-    // Share of the samples of the window with a throttling reason of the integrated GPU (i915 / xe throttle_reason_*)
+    // Share of the samples of the window with the integrated GPU working and a throttling reason of it (i915 / xe
+    // throttle_reason_*; the package reasons are set also for an idle GT, so the idle samples are not counted)
     message Reason {
         string name  = 1;        // "pl1", "pl2", "thermal", "prochot", ...
         double share = 2;        // %
@@ -39,7 +40,8 @@ message PowerStatistics
 
         uint32 cpu_throttled_samples = 11;  // samples (seconds) with a new throttling event of the CPU
 
-        // Samples of the window per part (a part reset alone has fewer): power, temperature and throttling, iGPU
+        // Samples of the window per part (a part reset alone has fewer): power, temperature and throttling, iGPU (only
+        // the samples with the integrated GPU working, the share of its reasons is of them)
         uint32 cpu_power_samples    = 12;
         uint32 cpu_thermal_samples  = 13;
         uint32 igpu_samples         = 14;

@@ -14,7 +14,8 @@ namespace LenovoLegionGui::Advisor::Rules {
  * Measured behaviour (POWER_STATISTICS of the daemon, the last 10 minutes, at least 2 minutes collected):
  *  - the CPU throttled by the temperature for more than 10 % of the time while its average power stayed below 90 % of
  *    the sustained limit: the cooling, not the limit, sets the performance,
- *  - the integrated GPU limited by PL1 for more than 20 % of the time: it shares the power budget with the CPU.
+ *  - the integrated GPU limited by PL1 for more than 20 % of the time it worked (at least 2 minutes of its work): it
+ *    shares the power budget with the CPU.
  */
 class RuleMeasuredThrottling : public Rule
 {
@@ -114,8 +115,8 @@ private:
             {
                 findings.append(makeFinding(QString(id()).append(":igpu-pl1"),Severity::Info,
                                             "The integrated GPU is limited by the power budget",
-                                            QString("In the last 10 minutes the integrated GPU was limited by PL1 for %1 % of the time: "
-                                                    "it shares the power limit of the package with the CPU cores.").arg(share,0,'f',0),
+                                            QString("In the last 10 minutes the integrated GPU was limited by PL1 for %1 % of the time it "
+                                                    "worked: it shares the power limit of the package with the CPU cores.").arg(share,0,'f',0),
                                             "For graphics on the integrated GPU a higher sustained limit or a lower maximal frequency "
                                             "of the CPU leaves it more power; with the discrete GPU this does not matter.","power"));
             }
