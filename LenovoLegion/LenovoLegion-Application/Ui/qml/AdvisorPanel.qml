@@ -39,6 +39,97 @@ Popup {
             width: parent.width - 12
             spacing: 6
 
+            // What the settings are good for (Assessment): the levels of the CPU and the GPU by the modes of the
+            // firmware, the use and what lowers the result
+            Rectangle {
+                Layout.fillWidth: true
+                visible: advisor.assessment.useCase !== undefined
+                implicitHeight: assessmentContent.implicitHeight + 16
+                radius: theme.radius
+                color: theme.groupBackground
+                border.width: 1
+                border.color: advisor.assessment.changed === true ? theme.modified : theme.accent
+
+                ColumnLayout {
+                    id: assessmentContent
+
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 8
+                    anchors.leftMargin: 12
+                    spacing: 3
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Label {
+                            text: "Good for"
+                            font.bold: true
+                            color: theme.text
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: "CPU like " + (advisor.assessment.cpuLevel ?? "")
+                                  + ((advisor.assessment.gpuLevel ?? "").length > 0 ? " · GPU like " + advisor.assessment.gpuLevel : "")
+                            color: theme.disabledText
+                            elide: Text.ElideRight
+
+                            ThemedToolTip {
+                                visible: levelHover.hovered
+                                delay: 500
+                                text: "The effective power limits compared with the default values of the modes of the firmware of this notebook"
+                            }
+
+                            HoverHandler {
+                                id: levelHover
+                            }
+                        }
+
+                        Label {
+                            visible: advisor.assessment.changed === true
+                            text: "After Apply"
+                            font.pixelSize: theme.fontPixelSize - 2
+                            color: theme.modified
+                            padding: 2
+                            leftPadding: 6
+                            rightPadding: 6
+
+                            background: Rectangle {
+                                radius: height / 2
+                                color: "transparent"
+                                border.width: 1
+                                border.color: theme.modified
+                            }
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: advisor.assessment.useCase ?? ""
+                        font.pixelSize: theme.fontPixelSize + 1
+                        color: theme.text
+                        wrapMode: Text.Wrap
+                    }
+
+                    Repeater {
+                        model: advisor.assessment.notes ?? []
+
+                        delegate: Label {
+                            required property var modelData
+
+                            Layout.fillWidth: true
+                            text: "• " + modelData
+                            font.pixelSize: theme.fontPixelSize - 1
+                            color: theme.disabledText
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+            }
+
             // Effective values of the settings (Metric) by groups: value, a change not applied yet as "old → new",
             // what limits the value and more about it
             Label {

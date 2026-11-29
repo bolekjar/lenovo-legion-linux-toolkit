@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "Advisor.h"
+#include "Assessment.h"
 #include "Metric.h"
 #include "Rule.h"
 #include "SourcesSnapshot.h"
@@ -51,6 +52,8 @@ Advisor::Advisor(QObject *parent) :
     {
         dataTypes.append(metric->dataTypes());
     }
+
+    dataTypes.append(assessmentDataTypes());
 
     for(const QString& dataType : std::as_const(dataTypes))
     {
@@ -191,6 +194,11 @@ QVariantList Advisor::metrics() const
 QString Advisor::headline() const
 {
     return m_headline;
+}
+
+QVariantMap Advisor::assessment() const
+{
+    return m_assessment;
 }
 
 int Advisor::ignoredCount() const
@@ -398,6 +406,7 @@ void Advisor::evaluate()
 
     m_metrics.clear();
     m_headline.clear();
+    m_assessment.clear();
 
     if(m_enabled)
     {
@@ -448,6 +457,23 @@ void Advisor::evaluate()
         }
 
         m_headline = headline.join(" · ");
+
+        /*
+         * What the settings are good for, with the changes not applied yet
+         */
+        if(const auto result = assess(pending))
+        {
+            const auto before = assess(applied);
+
+            m_assessment = {
+                { "cpuLevel", result->cpuLevel },
+                { "gpuLevel", result->gpuLevel },
+                { "useCase",  result->useCase  },
+                { "notes",    result->notes    },
+                { "changed",  !before || before->useCase != result->useCase || before->cpuLevel != result->cpuLevel ||
+                              before->gpuLevel != result->gpuLevel }
+            };
+        }
 
         QHash<QString,Finding> appliedFindings;
         QHash<QString,Finding> pendingFindings;

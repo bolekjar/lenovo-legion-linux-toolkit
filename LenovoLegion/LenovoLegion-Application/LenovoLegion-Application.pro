@@ -55,6 +55,7 @@ SOURCES += \
         Ui/Advisor/Advisor.cpp \
         Ui/Advisor/AdvisorModel.cpp \
         Ui/Advisor/AdvisorSettings.cpp \
+        Ui/Advisor/Assessment.cpp \
         Ui/Advisor/Metrics/CpuFrequencyMetrics.cpp \
         Ui/Advisor/Metrics/CpuPowerMetrics.cpp \
         Ui/Advisor/Metrics/GpuMetrics.cpp \
@@ -78,6 +79,7 @@ HEADERS += \
         Ui/Advisor/Advisor.h \
         Ui/Advisor/AdvisorModel.h \
         Ui/Advisor/AdvisorSettings.h \
+        Ui/Advisor/Assessment.h \
         Ui/Advisor/Finding.h \
         Ui/Advisor/Metric.h \
         Ui/Advisor/Metrics/Common.h \

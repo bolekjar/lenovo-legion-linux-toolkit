@@ -302,5 +302,9 @@ Requirements of the author (2026-11-29):
    minimal frequency of the iGPU and of the uncore; on the battery only), the energy performance preference against
    the mode (a saving preference in a high power mode, performance on the battery), the battery conservation mode
    (note). Next: the fan curve against high power limits.
-5. What the settings are good for: comparison with the default values of the modes of the firmware
-   (`mode_descriptor_map[...].default_value`).
+5. What the settings are good for (done, `Assessment`): the long term power limit of the CPU and the TGP (+ Dynamic
+   Boost) of the GPU compared with the default values of the modes of the firmware
+   (`mode_descriptor_map[mode].default_value`, e.g. CPU 55 / 90 / 145 / 160 W on 16IAX10H): the nearest mode, "above
+   Extreme" / "below Quiet" by more than 5 %; the use by the combination of the levels of the CPU and the GPU and
+   notes of what lowers the result (battery, turbo / boost off, disabled threads). `Advisor.assessment`, the card
+   "Good for" at the top of the panel, "After Apply" when the changes not applied yet change it.

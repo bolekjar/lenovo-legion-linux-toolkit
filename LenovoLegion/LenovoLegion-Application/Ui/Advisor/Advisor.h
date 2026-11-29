@@ -48,6 +48,9 @@ class Advisor : public QObject
     Q_PROPERTY(QVariantList metrics READ metrics NOTIFY changed)
     // The main effective values in one line ("CPU 45 W sustained · up to 5.4 GHz · GPU 140 W")
     Q_PROPERTY(QString headline     READ headline     NOTIFY changed)
+    // What the settings are good for (Assessment): {cpuLevel, gpuLevel, useCase, notes, changed}, empty when unknown;
+    // changed: the changes not applied yet change it
+    Q_PROPERTY(QVariantMap assessment READ assessment NOTIFY changed)
 
 public:
 
@@ -68,6 +71,7 @@ public:
 
     QVariantList metrics() const;
     QString      headline() const;
+    QVariantMap  assessment() const;
 
     /*
      * The finding is not shown any more (Settings: restore)
@@ -124,6 +128,7 @@ private:
     QStringList       m_ignored;
     QVariantList      m_metrics;
     QString           m_headline;
+    QVariantMap       m_assessment;
     bool              m_enabled;
 };
 
