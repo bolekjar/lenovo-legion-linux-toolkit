@@ -19,6 +19,10 @@ QT              -=  core gui
 
 PKGCONFIG       += protobuf
 
+# Generated code: InternalSwap swaps neighbouring fields of a message as one block (memswap of protobuf), GCC sees only
+# the first field and warns of an overflow (false positive, the code can not be changed)
+QMAKE_CXXFLAGS  += -Wno-stringop-overflow
+
 # Next to the daemon and the GUI, found by rpath $ORIGIN
 DESTDIR         = $${DESTINATION_BIN_PATH}
 
