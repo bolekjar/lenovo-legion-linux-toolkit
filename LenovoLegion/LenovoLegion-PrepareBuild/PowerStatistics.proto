@@ -38,7 +38,8 @@ message PowerStatistics
 
         repeated Reason igpu_reasons = 10;
 
-        uint32 cpu_throttled_samples = 11;  // samples (seconds) with a new throttling event of the CPU
+        uint32 cpu_throttled_samples = 11;  // samples (seconds) with a new throttling event of the CPU or at the
+                                            // throttling temperature
 
         // Samples of the window per part (a part reset alone has fewer): power, temperature and throttling, iGPU (only
         // the samples with the integrated GPU working, the share of its reasons is of them)
@@ -60,6 +61,10 @@ message PowerStatistics
 
     // Windows of the last 10 s, 1 min and 10 min (in this order)
     repeated Window windows = 4 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // Temperature at which the CPU throttles (TjMax - TCC offset), °C; a second at it (2 °C tolerance) counts as
+    // throttled: the kernel of some CPUs does not count the throttling by the TCC offset (Legion Pro 7 16IAX10H)
+    double cpu_throttle_temperature = 6 [(legion.ui.field) = { widget: HIDDEN }];
 
     // Write only: drops the collected samples of a part, its collection starts again (never sent by the daemon, not
     // saved): "all", "cpu_power", "cpu_thermal" (temperature and throttling), "igpu", "dgpu"

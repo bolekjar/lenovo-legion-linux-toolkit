@@ -45,6 +45,12 @@ void SysFsDriverCPUThermal::init()
             if(label && (label->startsWith("Package") || *label == "Tctl"))
             {
                 m_descriptor["temperature"] = hwmon.path() / QString("temp%1_input").arg(i).toStdString();
+
+                if(const auto crit = hwmon.path() / QString("temp%1_crit").arg(i).toStdString(); std::filesystem::exists(crit))
+                {
+                    m_descriptor["tjmax"] = crit;
+                }
+
                 break;
             }
         }

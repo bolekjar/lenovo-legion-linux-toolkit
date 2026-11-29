@@ -10,6 +10,7 @@
 #include <ModuleEntry.h>
 #include <ProviderModule.h>
 
+#include <Drivers/SysFsDriverCPUIntelTcc.h>
 #include <Drivers/SysFsDriverCPUThermal.h>
 #include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverIGpuFrequency.h>
@@ -31,6 +32,7 @@ public:
     {
         drivers().addDriver(std::make_unique<SysFsDriverIntelPowercapRapl>());
         drivers().addDriver(std::make_unique<SysFsDriverCPUThermal>());
+        drivers().addDriver(std::make_unique<SysFsDriverCPUIntelTcc>());      // TCC offset: the throttling temperature
         drivers().addDriver(std::make_unique<SysFsDriverIGpuFrequency>());
         drivers().addDriver(std::make_unique<SysFsDriverGPURuntimePM>());
 

@@ -142,6 +142,11 @@ public:
             }
         }
 
+        if(const auto limit = snapshot.number("POWER_STATISTICS","cpu_throttle_temperature"))
+        {
+            value.detail.append(value.detail.isEmpty() ? "" : " · ").append(QString("throttles at %1 °C").arg(*limit,0,'f',0));
+        }
+
         if(*samples < 600)
         {
             value.detail.append(value.detail.isEmpty() ? "" : " · ").append(QString("collected for %1 s").arg(*samples));

@@ -7,6 +7,7 @@
  */
 #include "SysFsDataProviderPowerStatistics.h"
 
+#include <Drivers/SysFsDriverCPUIntelTcc.h>
 #include <Drivers/SysFsDriverCPUThermal.h>
 #include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverIGpuFrequency.h>
@@ -118,12 +119,47 @@ std::optional<SysFsDataProviderPowerStatistics::Thermal> SysFsDataProviderPowerS
         }
     }
 
+    /*
+     * At the throttling temperature: the kernel does not count the throttling by the TCC offset on every CPU
+     */
+    if(const auto limit = throttleTemperature(); limit && thermal.temperature && *thermal.temperature >= *limit - 2.0)
+    {
+        thermal.atLimit = true;
+    }
+
     for(const auto& path : driver.m_packageCount) thermal.events += static_cast<quint32>(delta(path));
     for(const auto& path : driver.m_coreCount)    thermal.events += static_cast<quint32>(delta(path));
     for(const auto& path : driver.m_packageTime)  thermal.packageMs = std::max(thermal.packageMs,static_cast<quint32>(delta(path)));
     for(const auto& path : driver.m_coreTime)     thermal.coreMs    = std::max(thermal.coreMs,static_cast<quint32>(delta(path)));
 
     return thermal;
+}
+
+std::optional<double> SysFsDataProviderPowerStatistics::throttleTemperature() const
+{
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUThermal::DRIVER_NAME))
+    {
+        return std::nullopt;
+    }
+
+    const SysFsDriverCPUThermal::Thermal thermal(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME));
+    const auto                           tjMax = thermal.m_tjMax.empty() ? std::nullopt : number(getOptionalData(thermal.m_tjMax));
+
+    if(!tjMax)
+    {
+        return std::nullopt;
+    }
+
+    quint64 offset = 0;
+
+    if(m_sysFsDriverManager->isLoaded(SysFsDriverCPUIntelTcc::DRIVER_NAME))
+    {
+        const SysFsDriverCPUIntelTcc::Tcc tcc(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelTcc::DRIVER_NAME));
+
+        offset = tcc.m_offset.empty() ? 0 : number(getOptionalData(tcc.m_offset)).value_or(0);
+    }
+
+    return static_cast<double>(*tjMax) / 1000.0 - static_cast<double>(offset);
 }
 
 std::optional<QStringList> SysFsDataProviderPowerStatistics::igpuReasons() const
@@ -246,7 +282,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
             packageMs += thermal.packageMs;
             coreMs    += thermal.coreMs;
 
-            if(thermal.events > 0 || thermal.packageMs > 0 || thermal.coreMs > 0)
+            if(thermal.atLimit || thermal.events > 0 || thermal.packageMs > 0 || thermal.coreMs > 0)
             {
                 ++throttledSamples;
             }
@@ -296,7 +332,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
             window.set_cpu_temp_max(temperatureMax);
         }
 
-        if(!driver.m_packageCount.empty() || !driver.m_coreCount.empty())
+        if(!driver.m_packageCount.empty() || !driver.m_coreCount.empty() || throttleTemperature())
         {
             window.set_cpu_throttle_events(events);
             window.set_package_throttled_ms(packageMs);
@@ -344,6 +380,11 @@ QByteArray SysFsDataProviderPowerStatistics::serializeAndGetData()
     statistics.set_enabled(m_enabled);
     statistics.set_collecting_since(static_cast<uint64_t>(m_since));
     statistics.set_sample_count(static_cast<uint32_t>(m_samples.size()));
+
+    if(const auto limit = throttleTemperature())
+    {
+        statistics.set_cpu_throttle_temperature(*limit);
+    }
 
     /*
      * Also without samples while collecting (just started or reset): the client shows that the values are coming

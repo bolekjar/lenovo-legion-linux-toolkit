@@ -58,6 +58,7 @@ private:
         quint32               events     = 0;
         quint32               packageMs  = 0;
         quint32               coreMs     = 0;
+        bool                  atLimit    = false;   // at the throttling temperature
     };
 
     /*
@@ -77,6 +78,11 @@ private:
 
     std::optional<double> power();
     std::optional<Thermal> thermal();
+
+    /*
+     * TjMax - TCC offset (the offset 0 without the Intel TCC driver), nothing without TjMax
+     */
+    std::optional<double> throttleTemperature() const;
     std::optional<QStringList> igpuReasons() const;
     std::optional<std::pair<quint32,quint32>> dgpuTime();
 

@@ -25,7 +25,8 @@ public:
     struct Thermal {
 
         Thermal(const SysFsDriver::DescriptorType& descriptor) :
-            m_temperature(descriptor.value("temperature"))
+            m_temperature(descriptor.value("temperature")),
+            m_tjMax(descriptor.value("tjmax"))
         {
             for(auto it = descriptor.cbegin(); it != descriptor.cend(); ++it)
             {
@@ -37,6 +38,7 @@ public:
         }
 
         const std::filesystem::path        m_temperature;    // temp*_input of the package (m°C), empty path without it
+        const std::filesystem::path        m_tjMax;          // temp*_crit of the package (m°C), empty path without it
         std::vector<std::filesystem::path> m_packageCount;   // package_throttle_count of every package
         std::vector<std::filesystem::path> m_packageTime;    // package_throttle_total_time_ms of every package
         std::vector<std::filesystem::path> m_coreCount;      // core_throttle_count of every core
