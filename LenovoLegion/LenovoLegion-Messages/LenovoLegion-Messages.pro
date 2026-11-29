@@ -20,8 +20,10 @@ QT              -=  core gui
 PKGCONFIG       += protobuf
 
 # Generated code: InternalSwap swaps neighbouring fields of a message as one block (memswap of protobuf), GCC sees only
-# the first field and warns of an overflow (false positive, the code can not be changed)
+# the first field and warns of an overflow (false positive, the code can not be changed). Also for the link: with LTO
+# (makepkg -flto=auto) the code is generated and the warning reported when the library is linked.
 QMAKE_CXXFLAGS  += -Wno-stringop-overflow
+QMAKE_LFLAGS    += -Wno-stringop-overflow
 
 # Next to the daemon and the GUI, found by rpath $ORIGIN
 DESTDIR         = $${DESTINATION_BIN_PATH}
