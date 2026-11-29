@@ -29,12 +29,15 @@ message PowerStatistics
         double cpu_temp_max         = 6;
 
         // Thermal throttling of the CPU (Intel thermal_throttle): new events and the throttled time of the package
-        // (the longest of the packages) and of the cores (the longest of the cores), ms
+        // (the longest of the packages) and of the cores (the longest of the cores), ms. The kernel of some CPUs counts
+        // the events only, the time stays 0 (Legion Pro 7 16IAX10H): the seconds with an event are counted as well.
         uint32 cpu_throttle_events  = 7;
         uint32 package_throttled_ms = 8;
         uint32 core_throttled_ms    = 9;
 
         repeated Reason igpu_reasons = 10;
+
+        uint32 cpu_throttled_samples = 11;  // samples (seconds) with a new throttling event of the CPU
     }
 
     bool   enabled          = 1 [(legion.ui.field) = { label: "Collect power statistics",

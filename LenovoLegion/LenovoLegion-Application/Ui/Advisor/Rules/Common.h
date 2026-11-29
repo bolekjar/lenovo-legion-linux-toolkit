@@ -117,20 +117,25 @@ inline QString statisticsPath(int window,const QString& field)
 }
 
 /*
- * Share (%) of the window the CPU was throttled by the temperature (the longer of the package and the cores)
+ * Share (%) of the window the CPU was throttled by the temperature: the seconds with a throttling event, or the
+ * throttled time (the longer of the package and the cores) when the kernel counts it, the higher of both
  */
 inline std::optional<double> throttledShare(const Snapshot& snapshot,int window)
 {
-    const auto samples = snapshot.number("POWER_STATISTICS",statisticsPath(window,"samples"));
-    const auto package = snapshot.number("POWER_STATISTICS",statisticsPath(window,"package_throttled_ms"));
-    const auto core    = snapshot.number("POWER_STATISTICS",statisticsPath(window,"core_throttled_ms"));
+    const auto samples   = snapshot.number("POWER_STATISTICS",statisticsPath(window,"samples"));
+    const auto throttled = snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_throttled_samples"));
+    const auto package   = snapshot.number("POWER_STATISTICS",statisticsPath(window,"package_throttled_ms"));
+    const auto core      = snapshot.number("POWER_STATISTICS",statisticsPath(window,"core_throttled_ms"));
 
-    if(!samples || *samples <= 0 || (!package && !core))
+    if(!samples || *samples <= 0 || (!throttled && !package && !core))
     {
         return std::nullopt;
     }
 
-    return std::min(100.0,100.0 * std::max(package.value_or(0),core.value_or(0)) / (*samples * 1000.0));
+    const double bySeconds = 100.0 * throttled.value_or(0) / *samples;
+    const double byTime    = 100.0 * std::max(package.value_or(0),core.value_or(0)) / (*samples * 1000.0);
+
+    return std::min(100.0,std::max(bySeconds,byTime));
 }
 
 }

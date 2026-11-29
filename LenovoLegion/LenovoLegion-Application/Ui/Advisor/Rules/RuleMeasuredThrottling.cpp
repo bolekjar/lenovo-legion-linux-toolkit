@@ -22,7 +22,7 @@ public:
 
     QString id() const override { return "measured"; }
 
-    QStringList dataTypes() const override { return { "POWER_STATISTICS", "CPU_POWER", "POWER_PROFILE" }; }
+    QStringList dataTypes() const override { return { "POWER_STATISTICS", "CPU_POWER", "POWER_PROFILE", "CPU_TCC" }; }
 
     QList<Finding> evaluate(const Snapshot& snapshot) const override
     {
@@ -55,6 +55,27 @@ private:
         }
 
         const bool custom = powerMode(snapshot) == MODE_CUSTOM;
+
+        /*
+         * A TCC offset lowers the throttling temperature on purpose: it is the reason, not the cooling
+         */
+        const auto offset = snapshot.number("CPU_TCC","offset");
+        const auto tjmax  = snapshot.number("CPU_TCC","tjmax");
+
+        if(offset && *offset > 0 && tjmax)
+        {
+            findings.append(makeFinding(QString(id()).append(":cpu-thermal"),Severity::Warning,
+                                        "The CPU throttles at the temperature lowered by the TCC offset",
+                                        QString("In the last 10 minutes the CPU was throttled for %1 % of the time, its average power was "
+                                                "%2 W of the sustained limit %3 W. The TCC offset %4 °C makes it throttle already at "
+                                                "%5 °C (TjMax %6 °C).")
+                                            .arg(*share,0,'f',0).arg(*power,0,'f',0).arg(*limit,0,'f',0)
+                                            .arg(*offset,0,'f',0).arg(*tjmax - *offset,0,'f',0).arg(*tjmax,0,'f',0),
+                                        "If you want a cooler notebook, this is the expected result (a lower sustained limit gives the "
+                                        "same with steadier clocks). For the full performance lower the TCC offset.","cpu-power",
+                                        { "Set the TCC offset to 0 °C", { { "CPU_TCC", "offset", 0 } } }));
+            return;
+        }
 
         findings.append(makeFinding(QString(id()).append(":cpu-thermal"),Severity::Warning,
                                     "The CPU throttles by the temperature below its power limit",

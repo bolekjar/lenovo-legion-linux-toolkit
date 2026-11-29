@@ -326,6 +326,24 @@ private slots:
 
         QCOMPARE(metric("measured-cpu-throttling",snapshot)->text,QString("20 % of the time"));
 
+        // The kernel counts the events only (the time stays 0): the seconds with an event
+        snapshot.set("POWER_STATISTICS","windows[2].package_throttled_ms",0)
+                .set("POWER_STATISTICS","windows[2].core_throttled_ms",0)
+                .set("POWER_STATISTICS","windows[2].cpu_throttled_samples",150);      // 25 %
+
+        QCOMPARE(metric("measured-cpu-throttling",snapshot)->text,QString("25 % of the time"));
+        QVERIFY(find(findings("measured",snapshot),"measured:cpu-thermal") != nullptr);
+
+        // A TCC offset is the reason: the finding names it and offers the offset 0
+        MapSnapshot tcc = snapshot;
+        tcc.set("CPU_TCC","offset",55).set("CPU_TCC","tjmax",105);
+
+        const auto byTcc = find(findings("measured",tcc),"measured:cpu-thermal");
+
+        QVERIFY(byTcc != nullptr);
+        QVERIFY(byTcc->text.contains("50 °C"));
+        QCOMPARE(byTcc->fix.changes.first().path,QString("offset"));
+
         // The power at the limit: the limit, not the cooling, sets the performance
         snapshot.set("POWER_STATISTICS","windows[2].cpu_power_avg",115.0);
         QVERIFY(find(findings("measured",snapshot),"measured:cpu-thermal") == nullptr);

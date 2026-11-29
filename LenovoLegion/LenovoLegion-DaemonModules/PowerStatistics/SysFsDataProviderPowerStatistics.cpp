@@ -182,7 +182,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
 
     double  powerSum = 0, powerMax = 0, temperatureSum = 0, temperatureMax = 0;
     int     powerCount = 0, temperatureCount = 0;
-    quint32 events = 0, packageMs = 0, coreMs = 0;
+    quint32 events = 0, packageMs = 0, coreMs = 0, throttledSamples = 0;
 
     QHash<QString,int> reasons;
 
@@ -203,6 +203,11 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
         }
 
         events    += it->events;
+
+        if(it->events > 0 || it->packageMs > 0 || it->coreMs > 0)
+        {
+            ++throttledSamples;
+        }
         packageMs += it->packageMs;
         coreMs    += it->coreMs;
 
@@ -230,6 +235,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
         window.set_cpu_throttle_events(events);
         window.set_package_throttled_ms(packageMs);
         window.set_core_throttled_ms(coreMs);
+        window.set_cpu_throttled_samples(throttledSamples);
     }
 
     /*
