@@ -158,12 +158,16 @@ Popup {
                 }
             }
 
+            // Tiles of the same size: the same width in a row and the same height in the whole grid (the highest
+            // tile), whatever the texts and the width of the panel
             GridLayout {
                 Layout.fillWidth: true
                 visible: advisor.metrics.length > 0
                 columns: Math.max(1, Math.floor(width / 260))
                 columnSpacing: 6
                 rowSpacing: 6
+                uniformCellWidths: true
+                uniformCellHeights: true
 
                 Repeater {
                     model: advisor.metrics
@@ -174,8 +178,8 @@ Popup {
                         required property var modelData
 
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
                         Layout.preferredWidth: 1
-                        Layout.alignment: Qt.AlignTop
                         implicitHeight: tileContent.implicitHeight + 12
                         radius: theme.radius
                         color: theme.groupBackground
