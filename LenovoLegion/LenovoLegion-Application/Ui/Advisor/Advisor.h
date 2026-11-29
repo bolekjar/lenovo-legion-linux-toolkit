@@ -10,6 +10,7 @@
 #include "AdvisorModel.h"
 #include "AdvisorSettings.h"
 
+#include <QHash>
 #include <QObject>
 #include <QSet>
 #include <QTimer>
@@ -79,6 +80,17 @@ public:
      */
     Q_INVOKABLE void navigate(const QString& target);
 
+    /*
+     * Fix of a finding (UiDesign.md 9, not binding: the user sees the changes first):
+     *  fixChanges: [{label, current, proposed}] in the shown units,
+     *  canFillFix: the fields are on a page, so the values can be only filled in there (Apply of the page sends them),
+     *  applyFix:   now = sent at once (changes of the same fields not applied yet are dropped), otherwise filled in as
+     *              changes of the user on the page
+     */
+    Q_INVOKABLE QVariantList fixChanges(const QString& id);
+    Q_INVOKABLE bool         canFillFix(const QString& id) const;
+    Q_INVOKABLE void         applyFix(const QString& id,bool now);
+
 signals:
 
     void changed();
@@ -92,12 +104,23 @@ private:
     int  count(Severity severity) const;
     int  count(AdvisorModel::State state) const;
 
+    /*
+     * Data source of a page of the data type (not an own one), nullptr without an open page
+     */
+    DataSource* pageSource(const QString& dataType) const;
+
+    /*
+     * Data source showing the value of the field: the one with a change of the user not applied yet, otherwise the own one
+     */
+    DataSource* shownSource(const QString& dataType,const QString& path) const;
+
 private:
 
     AdvisorSettings   m_settings;
     AdvisorModel      m_model;
     QTimer            m_timer;
-    QSet<QString>     m_dataTypes;        // data types of the rules
+    QSet<QString>     m_dataTypes;        // data types of the rules and metrics
+    QHash<QString,DataSource*> m_ownSources;
     QStringList       m_ignored;
     QVariantList      m_metrics;
     QString           m_headline;

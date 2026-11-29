@@ -40,7 +40,8 @@ public:
         TextRole,
         RecommendationRole,
         TargetRole,
-        FixTextRole
+        FixTextRole,
+        HasFixRole
     };
 
     struct Item {
@@ -56,6 +57,11 @@ public:
 
     void                   setItems(QList<Item> items);
     const QList<Item>&     items() const { return m_items; }
+
+    /*
+     * Finding by its id, nullptr when it is not shown
+     */
+    const Finding*         finding(const QString& id) const;
 
 private:
 

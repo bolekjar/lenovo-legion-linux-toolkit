@@ -39,6 +39,7 @@ QVariant AdvisorModel::data(const QModelIndex &index, int role) const
     case RecommendationRole: return item.finding.recommendation;
     case TargetRole:         return item.finding.target;
     case FixTextRole:        return item.finding.fix.text;
+    case HasFixRole:         return !item.finding.fix.empty();
     default:                 return {};
     }
 }
@@ -53,8 +54,22 @@ QHash<int, QByteArray> AdvisorModel::roleNames() const
         { TextRole,           "text"           },
         { RecommendationRole, "recommendation" },
         { TargetRole,         "target"         },
-        { FixTextRole,        "fixText"        }
+        { FixTextRole,        "fixText"        },
+        { HasFixRole,         "hasFix"         }
     };
+}
+
+const Finding *AdvisorModel::finding(const QString &id) const
+{
+    for(const Item& item : m_items)
+    {
+        if(item.finding.id == id)
+        {
+            return &item.finding;
+        }
+    }
+
+    return nullptr;
 }
 
 void AdvisorModel::setItems(QList<Item> items)

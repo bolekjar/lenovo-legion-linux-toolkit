@@ -11,6 +11,7 @@
 #include "SourcesSnapshot.h"
 
 #include "../DataSource.h"
+#include "../FieldModel.h"
 
 #include <QHash>
 
@@ -55,8 +56,11 @@ Advisor::Advisor(QObject *parent) :
     {
         if(!m_dataTypes.contains(dataType))
         {
+            auto* source = new DataSource(this);
+
             m_dataTypes.insert(dataType);
-            (new DataSource(this))->setDataType(dataType);
+            m_ownSources.insert(dataType,source);
+            source->setDataType(dataType);
         }
     }
 
@@ -220,6 +224,162 @@ void Advisor::navigate(const QString &target)
     {
         emit navigateRequested(target);
     }
+}
+
+DataSource *Advisor::pageSource(const QString &dataType) const
+{
+    for(auto* source : DataSource::sources())
+    {
+        if(source->dataType() == dataType && source->parent() != this && source->available())
+        {
+            return source;
+        }
+    }
+
+    return nullptr;
+}
+
+DataSource *Advisor::shownSource(const QString &dataType, const QString &path) const
+{
+    for(auto* source : DataSource::sources())
+    {
+        if(source->dataType() == dataType && source->available() && source->modified(path))
+        {
+            return source;
+        }
+    }
+
+    return m_ownSources.value(dataType);
+}
+
+namespace {
+
+/*
+ * Shown value of a field: the text of a choice (power profile), On / Off, the number with the unit
+ */
+QString shown(FieldModel* model,const QVariant& value)
+{
+    for(const QVariant& choice : model->choices())
+    {
+        const QVariantMap map = choice.toMap();
+
+        if(map.value("value") == value)
+        {
+            return map.value("text").toString();
+        }
+    }
+
+    if(value.typeId() == QMetaType::Bool)
+    {
+        return value.toBool() ? "On" : "Off";
+    }
+
+    return model->unit().isEmpty() ? value.toString() : value.toString().append(' ').append(model->unit());
+}
+
+}
+
+QVariantList Advisor::fixChanges(const QString &id)
+{
+    QVariantList changes;
+    const Finding* finding = m_model.finding(id);
+
+    if(finding == nullptr)
+    {
+        return changes;
+    }
+
+    for(const FixChange& change : finding->fix.changes)
+    {
+        DataSource* source = shownSource(change.dataType,change.path);
+        FieldModel* model  = source != nullptr ? source->field(change.path) : nullptr;
+
+        if(model == nullptr)
+        {
+            continue;
+        }
+
+        changes.append(QVariantMap {
+            { "label",    model->label()                },
+            { "current",  shown(model,model->value())   },
+            { "proposed", shown(model,change.value)     }
+        });
+    }
+
+    return changes;
+}
+
+bool Advisor::canFillFix(const QString &id) const
+{
+    const Finding* finding = m_model.finding(id);
+
+    if(finding == nullptr || finding->fix.empty())
+    {
+        return false;
+    }
+
+    for(const FixChange& change : finding->fix.changes)
+    {
+        if(pageSource(change.dataType) == nullptr)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void Advisor::applyFix(const QString &id, bool now)
+{
+    const Finding* found = m_model.finding(id);
+
+    if(found == nullptr || found->fix.empty())
+    {
+        return;
+    }
+
+    /*
+     * A copy: the model changes when the data are read again after the write
+     */
+    const Fix fix = found->fix;
+
+    QHash<QString,QVariantMap> values;
+
+    for(const FixChange& change : fix.changes)
+    {
+        values[change.dataType].insert(change.path,change.value);
+    }
+
+    for(auto it = values.cbegin(); it != values.cend(); ++it)
+    {
+        if(now)
+        {
+            /*
+             * A change of the same field not applied yet on a page would write the old value by its Apply
+             */
+            for(auto* source : DataSource::sources())
+            {
+                if(source->dataType() == it.key() && source->parent() != this)
+                {
+                    for(const QString& path : it.value().keys())
+                    {
+                        source->clearChange(path);
+                    }
+                }
+            }
+
+            if(DataSource* own = m_ownSources.value(it.key()))
+            {
+                own->applyValues(it.value());
+            }
+        }
+        else if(DataSource* page = pageSource(it.key()))
+        {
+            page->setValues(it.value());
+        }
+    }
+
+    schedule();
 }
 
 void Advisor::schedule()

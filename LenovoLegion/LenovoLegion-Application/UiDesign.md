@@ -280,6 +280,12 @@ Requirements of the author (2026-11-29):
   short term power, highest frequency (Max of the threads, turbo / boost, MAX performance), throttling temperature
   (temperature limit, TCC offset), threads (disabled, SMT), GPU highest power (TGP + Dynamic Boost), GPU
   temperature limit. `Advisor.metrics`, `Advisor.headline`.
+- **Fix** (`FixDialog`, "Help Me" of a finding): the values of `FixChange` are in the shown units (the same as the
+  presets of the pages). The dialog shows every change "current → proposed" (`Advisor.fixChanges`: label of the field,
+  the shown value with a change not applied yet, a choice by its text). "Apply Now" sends the values by the own data
+  source of the assistant (`applyValues`) and drops changes of the same fields not applied yet on the pages (their
+  Apply would write the old value); "Fill In" (only with an open page of the data type, `canFillFix`) fills the
+  values in as changes of the user (`setValues`), the user changes them or sends them by Apply.
 - **`AdvisorSettings`** (group `Advisor` of the settings of the GUI): enabled, ignored findings.
 - **Navigation**: a page which can be the target of a finding has `advisorId` (e.g. `"power"`); the home page selects
   the tab with this id on `navigateRequested`.

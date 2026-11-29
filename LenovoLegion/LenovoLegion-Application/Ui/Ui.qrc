@@ -3,6 +3,7 @@
         <file alias="ApplyBar.qml">qml/ApplyBar.qml</file>
         <file alias="AdvisorBanner.qml">qml/AdvisorBanner.qml</file>
         <file alias="AdvisorPanel.qml">qml/AdvisorPanel.qml</file>
+        <file alias="FixDialog.qml">qml/FixDialog.qml</file>
         <file alias="AboutDialog.qml">qml/AboutDialog.qml</file>
         <file alias="AutoSection.qml">qml/AutoSection.qml</file>
         <file alias="BatteryIndicator.qml">qml/BatteryIndicator.qml</file>

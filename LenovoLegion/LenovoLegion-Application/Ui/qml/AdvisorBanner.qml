@@ -101,9 +101,14 @@ Rectangle {
         id: panel
 
         severityColors: banner.severityColors
+        fixDialog: fixDialog
         // Above the banner over the whole width, at most half of the window high
         width: banner.width
         y: -height - 6
         maximumHeight: banner.Window.height > 0 ? banner.Window.height * 0.5 : 400
+    }
+
+    FixDialog {
+        id: fixDialog
     }
 }

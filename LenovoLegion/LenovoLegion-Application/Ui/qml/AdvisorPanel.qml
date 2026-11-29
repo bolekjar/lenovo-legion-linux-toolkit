@@ -9,6 +9,7 @@ Popup {
     id: panel
 
     property var  severityColors: []
+    property var  fixDialog: null      // FixDialog of the host (outside of the panel, which closes)
     property real maximumHeight: 400
 
     readonly property var severityNames: ["Note", "Warning", "Conflict"]
@@ -151,6 +152,8 @@ Popup {
                     required property string text
                     required property string recommendation
                     required property string target
+                    required property bool   hasFix
+                    required property string fixText
 
                     // AdvisorModel::State: 0 active, 1 caused by a change not applied yet, 2 fixed by a change not applied yet
                     readonly property bool pendingChange: findingState === 1
@@ -244,6 +247,21 @@ Popup {
 
                             Item {
                                 Layout.fillWidth: true
+                            }
+
+                            ThemedButton {
+                                visible: card.hasFix && panel.fixDialog !== null
+                                text: "Help Me"
+                                onClicked: {
+                                    panel.close()
+                                    panel.fixDialog.show(card.findingId, card.title, card.fixText)
+                                }
+
+                                ThemedToolTip {
+                                    visible: parent.hovered
+                                    delay: 500
+                                    text: "Shows what would be changed, nothing is changed without your confirmation"
+                                }
                             }
 
                             ThemedButton {
