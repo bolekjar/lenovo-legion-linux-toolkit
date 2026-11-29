@@ -59,7 +59,10 @@ SOURCES += \
         Ui/Advisor/Metrics/CpuPowerMetrics.cpp \
         Ui/Advisor/Metrics/GpuMetrics.cpp \
         Ui/Advisor/SourcesSnapshot.cpp \
+        Ui/Advisor/Rules/RuleBatteryPowerWaste.cpp \
+        Ui/Advisor/Rules/RuleConservationMode.cpp \
         Ui/Advisor/Rules/RuleCpuFrequencyCapped.cpp \
+        Ui/Advisor/Rules/RuleEnergyPreference.cpp \
         Ui/Advisor/Rules/RuleLowWattageAdapter.cpp \
         Ui/Advisor/Rules/RuleShortTermBelowLongTerm.cpp \
         Ui/AppSettings.cpp \

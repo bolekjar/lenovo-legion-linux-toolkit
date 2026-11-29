@@ -118,11 +118,11 @@ Rectangle {
                         CpuControlPage   { title: ""; transparent: true; readonly property string tabText: "CPU Control"; readonly property string tabIcon: "cpu" }
                         CpuFrequencyPage { title: ""; transparent: true; readonly property string tabText: "CPU Freq Control"; readonly property string tabIcon: "frequency" }
                         CpuPowerPage     { title: ""; transparent: true; readonly property string tabText: "CPU Power"; readonly property string tabIcon: "power"; readonly property string advisorId: "cpu-power" }
-                        GpuPage    { title: ""; transparent: true; readonly property string tabText: "GPU"; readonly property string tabIcon: "gpu" }
-                        SystemPage { title: ""; transparent: true; readonly property string tabText: "System"; readonly property string tabIcon: "plug" }
+                        GpuPage    { title: ""; transparent: true; readonly property string tabText: "GPU"; readonly property string tabIcon: "gpu"; readonly property string advisorId: "gpu" }
+                        SystemPage { title: ""; transparent: true; readonly property string tabText: "System"; readonly property string tabIcon: "plug"; readonly property string advisorId: "system" }
                         PowerPage  { title: ""; transparent: true; readonly property string tabText: "Power"; readonly property string tabIcon: "limits"; readonly property string advisorId: "power" }
                         FanCurvePage { title: ""; transparent: true; readonly property string tabText: "Fan Curve"; readonly property string tabIcon: "fan" }
-                        DevicePage { title: ""; transparent: true; readonly property string tabText: "Device"; readonly property string tabIcon: "device" }
+                        DevicePage { title: ""; transparent: true; readonly property string tabText: "Device"; readonly property string tabIcon: "device"; readonly property string advisorId: "device" }
                     }
                 }
 

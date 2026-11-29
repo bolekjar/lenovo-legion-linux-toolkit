@@ -298,6 +298,9 @@ Requirements of the author (2026-11-29):
 2. Effective values (`Metric`: sustained / short term CPU power, maximal CPU frequency, ... with what limits them),
    summary in the banner.
 3. Fixes (`Fix`, a dialog with the changes current → new value, apply or only fill in as changes of the user).
-4. More rules (battery, fans, TCC, iGPU, ASPM, GPU mode, ...).
+4. More rules. Done: battery waste (PCIe ASPM performance, the dGPU runtime PM off, the dGPU only mode, a raised
+   minimal frequency of the iGPU and of the uncore; on the battery only), the energy performance preference against
+   the mode (a saving preference in a high power mode, performance on the battery), the battery conservation mode
+   (note). Next: the fan curve against high power limits.
 5. What the settings are good for: comparison with the default values of the modes of the firmware
    (`mode_descriptor_map[...].default_value`).

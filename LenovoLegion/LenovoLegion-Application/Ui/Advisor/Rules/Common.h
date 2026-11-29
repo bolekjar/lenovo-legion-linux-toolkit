@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include "../Finding.h"
 #include "../Snapshot.h"
 
 /*
@@ -53,11 +54,40 @@ inline QString powerModeName(int mode)
 }
 
 /*
+ * The notebook runs on the battery (power adapter disconnected, BATTERY power_adapter)
+ */
+inline bool onBattery(const Snapshot& snapshot)
+{
+    constexpr int POWER_ADAPTER_DISCONNECTED = 1;
+
+    return snapshot.value("BATTERY","power_adapter").toInt() == POWER_ADAPTER_DISCONNECTED;
+}
+
+/*
  * Modes in which the notebook should give the highest power
  */
 inline bool highPowerMode(int mode)
 {
     return mode == MODE_PERFORMANCE || mode == MODE_EXTREME || mode == MODE_CUSTOM;
+}
+
+/*
+ * Finding of a rule (id "<rule>:<key>" with a key)
+ */
+inline Finding makeFinding(const QString& id,Severity severity,const QString& title,const QString& text,
+                           const QString& recommendation,const QString& target,const Fix& fix = {})
+{
+    Finding finding;
+
+    finding.id             = id;
+    finding.severity       = severity;
+    finding.title          = title;
+    finding.text           = text;
+    finding.recommendation = recommendation;
+    finding.target         = target;
+    finding.fix            = fix;
+
+    return finding;
 }
 
 }
