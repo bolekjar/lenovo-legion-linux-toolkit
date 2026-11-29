@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
-// Findings of the power assistant (UiDesign.md 9): a card per finding with the severity stripe, the title, a mark of a
+// Power assistant (UiDesign.md 9): "Good for", the effective settings and the measured values as tiles of the same
+// size, then the findings: a card per finding with the severity stripe, the title, a mark of a
 // change not applied yet, why, the recommendation, "Show" (the page with the settings) and "Ignore"
 import QtQuick
 import QtQuick.Controls
@@ -13,6 +14,10 @@ Popup {
     property real maximumHeight: 400
 
     readonly property var severityNames: ["Note", "Warning", "Conflict"]
+
+    // Effective values of the settings and the values measured by the daemon (a metric with a reset part)
+    readonly property var settingMetrics:  advisor.metrics.filter(metric => metric.resetPart.length === 0)
+    readonly property var measuredMetrics: advisor.metrics.filter(metric => metric.resetPart.length > 0)
 
     padding: 8
     height: Math.min(maximumHeight, column.implicitHeight + topPadding + bottomPadding)
@@ -130,23 +135,58 @@ Popup {
                 }
             }
 
-            // Effective values of the settings (Metric) by groups: value, a change not applied yet as "old → new",
-            // what limits the value and more about it
+            // Effective values of the settings (Metric without a reset part): value, a change not applied yet as
+            // "old → new", what limits the value and more about it
+            Label {
+                visible: panel.settingMetrics.length > 0
+                text: "Effective settings"
+                font.bold: true
+                color: theme.text
+            }
+
+            // Tiles of the same size: the same width in a row and the same height in the grid (the highest tile),
+            // whatever the texts and the width of the panel
+            GridLayout {
+                Layout.fillWidth: true
+                visible: panel.settingMetrics.length > 0
+                columns: Math.max(1, Math.floor(width / 260))
+                columnSpacing: 6
+                rowSpacing: 6
+                uniformCellWidths: true
+                uniformCellHeights: true
+
+                Repeater {
+                    model: panel.settingMetrics
+
+                    delegate: MetricTile {}
+                }
+            }
+
+            // Measured by the daemon (Metric with a reset part): separated from the settings, with the reset of all
             RowLayout {
                 Layout.fillWidth: true
-                visible: advisor.metrics.length > 0
+                Layout.topMargin: 6
+                visible: panel.measuredMetrics.length > 0
                 spacing: 8
 
                 Label {
                     Layout.fillWidth: true
-                    text: "Effective settings"
+                    text: "Measured"
                     font.bold: true
                     color: theme.text
+
+                    ThemedToolTip {
+                        visible: measuredHover.hovered
+                        delay: 500
+                        text: "What really happened, collected by the daemon every second (the last 10 minutes)"
+                    }
+
+                    HoverHandler {
+                        id: measuredHover
+                    }
                 }
 
-                // The measured values (statistics of the daemon) of a new test
                 ThemedButton {
-                    visible: advisor.metrics.some(metric => metric.resetPart.length > 0)
                     text: "Reset All Measured"
                     onClicked: advisor.resetStatistics("all")
 
@@ -158,11 +198,9 @@ Popup {
                 }
             }
 
-            // Tiles of the same size: the same width in a row and the same height in the whole grid (the highest
-            // tile), whatever the texts and the width of the panel
             GridLayout {
                 Layout.fillWidth: true
-                visible: advisor.metrics.length > 0
+                visible: panel.measuredMetrics.length > 0
                 columns: Math.max(1, Math.floor(width / 260))
                 columnSpacing: 6
                 rowSpacing: 6
@@ -170,99 +208,9 @@ Popup {
                 uniformCellHeights: true
 
                 Repeater {
-                    model: advisor.metrics
+                    model: panel.measuredMetrics
 
-                    delegate: Rectangle {
-                        id: tile
-
-                        required property var modelData
-
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: 1
-                        implicitHeight: tileContent.implicitHeight + 12
-                        radius: theme.radius
-                        color: theme.groupBackground
-                        border.width: 1
-                        border.color: tile.modelData.changed ? theme.modified : theme.groupBorder
-
-                        ColumnLayout {
-                            id: tileContent
-
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.margins: 6
-                            anchors.leftMargin: 10
-                            spacing: 1
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: tile.modelData.group + " · " + tile.modelData.label
-                                    font.pixelSize: theme.fontPixelSize - 1
-                                    color: theme.disabledText
-                                    elide: Text.ElideRight
-                                }
-
-                                // Measured value: reset of its part of the statistics of the daemon
-                                Label {
-                                    visible: tile.modelData.resetPart.length > 0
-                                    text: "↺"
-                                    font.bold: true
-                                    font.pixelSize: theme.fontPixelSize + 2
-                                    color: resetHover.hovered ? theme.accent : theme.disabledText
-
-                                    HoverHandler {
-                                        id: resetHover
-
-                                        cursorShape: Qt.PointingHandCursor
-                                    }
-
-                                    TapHandler {
-                                        onTapped: advisor.resetStatistics(tile.modelData.resetPart)
-                                    }
-
-                                    ThemedToolTip {
-                                        visible: resetHover.hovered
-                                        delay: 500
-                                        text: "Reset this measurement: the daemon starts to collect it again"
-                                    }
-                                }
-                            }
-
-                            Label {
-                                Layout.fillWidth: true
-                                text: tile.modelData.changed && tile.modelData.appliedText.length > 0
-                                      ? tile.modelData.appliedText + "  →  " + tile.modelData.text
-                                      : tile.modelData.text
-                                font.bold: true
-                                font.pixelSize: theme.fontPixelSize + 3
-                                color: tile.modelData.changed ? theme.modified : theme.text
-                            }
-
-                            Label {
-                                Layout.fillWidth: true
-                                visible: tile.modelData.limitedBy.length > 0
-                                text: "Limited by " + tile.modelData.limitedBy
-                                font.pixelSize: theme.fontPixelSize - 1
-                                color: panel.severityColors[1]
-                                wrapMode: Text.Wrap
-                            }
-
-                            Label {
-                                Layout.fillWidth: true
-                                visible: tile.modelData.detail.length > 0
-                                text: tile.modelData.detail
-                                font.pixelSize: theme.fontPixelSize - 1
-                                color: theme.disabledText
-                                wrapMode: Text.Wrap
-                            }
-                        }
-                    }
+                    delegate: MetricTile {}
                 }
             }
 
@@ -430,6 +378,99 @@ Popup {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Tile of an effective value
+    component MetricTile: Rectangle {
+        id: tile
+
+        required property var modelData
+
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.preferredWidth: 1
+        implicitHeight: tileContent.implicitHeight + 12
+        radius: theme.radius
+        color: theme.groupBackground
+        border.width: 1
+        border.color: tile.modelData.changed ? theme.modified : theme.groupBorder
+
+        ColumnLayout {
+            id: tileContent
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 6
+            anchors.leftMargin: 10
+            spacing: 1
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                Label {
+                    Layout.fillWidth: true
+                    text: tile.modelData.group + " · " + tile.modelData.label
+                    font.pixelSize: theme.fontPixelSize - 1
+                    color: theme.disabledText
+                    elide: Text.ElideRight
+                }
+
+                // Measured value: reset of its part of the statistics of the daemon
+                Label {
+                    visible: tile.modelData.resetPart.length > 0
+                    text: "↺"
+                    font.bold: true
+                    font.pixelSize: theme.fontPixelSize + 2
+                    color: resetHover.hovered ? theme.accent : theme.disabledText
+
+                    HoverHandler {
+                        id: resetHover
+
+                        cursorShape: Qt.PointingHandCursor
+                    }
+
+                    TapHandler {
+                        onTapped: advisor.resetStatistics(tile.modelData.resetPart)
+                    }
+
+                    ThemedToolTip {
+                        visible: resetHover.hovered
+                        delay: 500
+                        text: "Reset this measurement: the daemon starts to collect it again"
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: tile.modelData.changed && tile.modelData.appliedText.length > 0
+                      ? tile.modelData.appliedText + "  →  " + tile.modelData.text
+                      : tile.modelData.text
+                font.bold: true
+                font.pixelSize: theme.fontPixelSize + 3
+                color: tile.modelData.changed ? theme.modified : theme.text
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: tile.modelData.limitedBy.length > 0
+                text: "Limited by " + tile.modelData.limitedBy
+                font.pixelSize: theme.fontPixelSize - 1
+                color: panel.severityColors[1]
+                wrapMode: Text.Wrap
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: tile.modelData.detail.length > 0
+                text: tile.modelData.detail
+                font.pixelSize: theme.fontPixelSize - 1
+                color: theme.disabledText
+                wrapMode: Text.Wrap
             }
         }
     }
