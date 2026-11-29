@@ -3,7 +3,7 @@
 
 #include <NvidiaNvml.pb.h>
 
-#include <QFile>
+#include <SysFs.h>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -257,14 +257,7 @@ bool DataProviderNvidiaNvml::isSuspended() const
         return false;
     }
 
-    QFile file(QString::fromStdString(m_runtimeStatusPath.string()));
-
-    if(!file.open(QIODeviceBase::ReadOnly))
-    {
-        return false;
-    }
-
-    const QByteArray status = file.readAll().trimmed();
+    const QString status = Module::SysFs::readOptional(m_runtimeStatusPath).value_or(QString());
 
     return status == "suspended" || status == "suspending";
 }

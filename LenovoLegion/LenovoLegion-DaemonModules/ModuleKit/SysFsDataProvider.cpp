@@ -8,6 +8,7 @@
 #include "SysFsDataProvider.h"
 
 #include <QFile>
+#include <SysFs.h>
 #include <QStringList>
 
 namespace LenovoLegionDaemon::Kit {
@@ -41,26 +42,19 @@ SysFsDataProvider::SysFsDataProvider(SysFsDriverManager* sysFsDriverManager, qui
 
 QString SysFsDataProvider::getData(const std::filesystem::path &path)
 {
-    QFile file(QString::fromStdString(path.string()));
+    std::optional<QString> data = Module::SysFs::readOptional(path);
 
-    if(!file.open(QIODeviceBase::ReadOnly))
+    if(!data.has_value())
     {
         THROW_EXCEPTION(exception_T,ERROR_CODES::OPEN_FOR_READING_ERROR,std::string("I can not open file (").append(path.string()).append(") with permision=ReadOnly !"));
     }
 
-    return QString::fromUtf8(file.readAll()).trimmed();
+    return *data;
 }
 
 std::optional<QString> SysFsDataProvider::getOptionalData(const std::filesystem::path &path)
 {
-    QFile file(QString::fromStdString(path.string()));
-
-    if(!file.open(QIODeviceBase::ReadOnly))
-    {
-        return {};
-    }
-
-    return QString::fromUtf8(file.readAll()).trimmed();
+    return Module::SysFs::readOptional(path);
 }
 
 void SysFsDataProvider::writeData(const std::filesystem::path &path, const QByteArray &data)

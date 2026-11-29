@@ -8,7 +8,7 @@
 #include "SysFsDriverCPUAmdPState.h"
 #include "../KitLog.h"
 
-#include <QFile>
+#include <SysFs.h>
 
 #include <algorithm>
 
@@ -23,9 +23,7 @@ const std::filesystem::path CPUFREQ_PATH = "/sys/devices/system/cpu/cpufreq";
  */
 QString scalingDriver(const std::filesystem::path& policy)
 {
-    QFile file(QString::fromStdString((policy / "scaling_driver").string()));
-
-    return file.open(QIODeviceBase::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
+    return Module::SysFs::readOptional(policy / "scaling_driver").value_or(QString());
 }
 
 }

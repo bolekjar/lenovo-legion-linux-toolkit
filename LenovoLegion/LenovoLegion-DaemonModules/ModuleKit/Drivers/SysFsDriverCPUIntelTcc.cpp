@@ -8,20 +8,9 @@
 #include "SysFsDriverCPUIntelTcc.h"
 #include "../KitLog.h"
 
-#include <QFile>
+#include <SysFs.h>
 
 namespace LenovoLegionDaemon::Kit {
-
-namespace {
-
-QString fileText(const std::filesystem::path& path)
-{
-    QFile file(QString::fromStdString(path.string()));
-
-    return file.open(QIODeviceBase::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
-}
-
-}
 
 SysFsDriverCPUIntelTcc::SysFsDriverCPUIntelTcc() : SysFsDriver(DRIVER_NAME,"/sys/bus/pci/devices",{}) {}
 
@@ -54,7 +43,7 @@ void SysFsDriverCPUIntelTcc::init()
      */
     for(const auto& entry : std::filesystem::directory_iterator("/sys/class/hwmon",error))
     {
-        if(fileText(entry.path() / "name") == "coretemp" && std::filesystem::exists(entry.path() / "temp1_crit"))
+        if(Module::SysFs::readOptional(entry.path() / "name") == QString("coretemp") && std::filesystem::exists(entry.path() / "temp1_crit"))
         {
             m_descriptor["tjmax"] = entry.path() / "temp1_crit";
             break;

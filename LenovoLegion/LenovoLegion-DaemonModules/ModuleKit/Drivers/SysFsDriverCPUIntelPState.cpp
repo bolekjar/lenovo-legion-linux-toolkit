@@ -8,7 +8,7 @@
 #include "SysFsDriverCPUIntelPState.h"
 #include "../KitLog.h"
 
-#include <QFile>
+#include <SysFs.h>
 
 
 namespace LenovoLegionDaemon::Kit {
@@ -67,9 +67,7 @@ void SysFsDriverCPUIntelPState::init()
                 continue;
             }
 
-            QFile driver(QString::fromStdString((entry.path() / "scaling_driver").string()));
-
-            if(!driver.open(QIODeviceBase::ReadOnly) || QString::fromUtf8(driver.readAll()).trimmed() != "intel_pstate")
+            if(Module::SysFs::readOptional(entry.path() / "scaling_driver") != QString("intel_pstate"))
             {
                 continue;
             }

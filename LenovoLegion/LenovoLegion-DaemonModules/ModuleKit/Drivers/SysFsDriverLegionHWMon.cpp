@@ -10,8 +10,7 @@
 
 #include "../KitLog.h"
 
-#include <QFile>
-#include <QTextStream>
+#include <SysFs.h>
 
 
 namespace LenovoLegionDaemon::Kit {
@@ -33,17 +32,7 @@ void SysFsDriverLegionHWMon::init()
 
         if(std::filesystem::exists(pathToName))
         {
-            QFile file(pathToName);
-
-            if(!file.open(QIODeviceBase::ReadOnly))
-            {
-                continue;
-            }
-
-            QString driverName = QTextStream(&file).readAll();
-
-
-            if(driverName.trimmed() == "legion")
+            if(Module::SysFs::readOptional(pathToName) == QString("legion"))
             {
                 LOG_D(QString("Found Legion HWMon driver in path: ") + entry.path().c_str());
                 /*

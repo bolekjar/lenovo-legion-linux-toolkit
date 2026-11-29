@@ -20,6 +20,7 @@
 #include <QString>
 
 #include <filesystem>
+#include <optional>
 
 namespace LenovoLegionDaemon::Module::SysFs {
 
@@ -39,6 +40,22 @@ inline QString read(const std::filesystem::path& path)
     if(!file.open(QIODeviceBase::ReadOnly))
     {
         throw Error("Unable to read " + path.string() + " : " + file.errorString().toStdString());
+    }
+
+    return QString::fromUtf8(file.readAll()).trimmed();
+}
+
+/*
+ * Read attribute, trimmed. Empty (no exception) if the attribute can not be read, e.g. an optional attribute or a probe
+ * of a device.
+ */
+inline std::optional<QString> readOptional(const std::filesystem::path& path)
+{
+    QFile file(QString::fromStdString(path.string()));
+
+    if(!file.open(QIODeviceBase::ReadOnly))
+    {
+        return std::nullopt;
     }
 
     return QString::fromUtf8(file.readAll()).trimmed();

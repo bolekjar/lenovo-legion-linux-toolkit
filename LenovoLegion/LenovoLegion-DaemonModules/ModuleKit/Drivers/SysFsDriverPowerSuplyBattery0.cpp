@@ -9,7 +9,7 @@
 
 #include "../KitLog.h"
 
-#include <QFile>
+#include <SysFs.h>
 
 #include <algorithm>
 #include <vector>
@@ -18,20 +18,6 @@ namespace LenovoLegionDaemon::Kit {
 
 
 SysFsDriverPowerSuplyBattery0::SysFsDriverPowerSuplyBattery0() : SysFsDriver(DRIVER_NAME,"/sys/class/power_supply/",{"power_supply",{}}) {}
-
-namespace {
-
-/*
- * Content of a file of a power supply, empty when it can not be read
- */
-QString powerSupplyValue(const std::filesystem::path& path)
-{
-    QFile file(QString::fromStdString(path.string()));
-
-    return file.open(QIODeviceBase::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
-}
-
-}
 
 void SysFsDriverPowerSuplyBattery0::init()
 {
@@ -57,7 +43,7 @@ void SysFsDriverPowerSuplyBattery0::init()
 
     for(const auto& supply : supplies)
     {
-        if(powerSupplyValue(supply / "type") == "Battery" && powerSupplyValue(supply / "scope") != "Device" && std::filesystem::exists(supply / "status"))
+        if(Module::SysFs::readOptional(supply / "type") == QString("Battery") && Module::SysFs::readOptional(supply / "scope") != QString("Device") && std::filesystem::exists(supply / "status"))
         {
             m_batteryName = QString::fromStdString(supply.filename().string());
             break;
@@ -101,7 +87,7 @@ void SysFsDriverPowerSuplyBattery0::init()
     {
         for(const auto& supply : supplies)
         {
-            if(powerSupplyValue(supply / "type") == "Mains" && std::filesystem::exists(supply / "online"))
+            if(Module::SysFs::readOptional(supply / "type") == QString("Mains") && std::filesystem::exists(supply / "online"))
             {
                 m_adapterName = QString::fromStdString(supply.filename().string());
                 m_descriptor["ac_online"] = supply / "online";

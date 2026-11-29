@@ -8,20 +8,9 @@
 #include "SysFsDriverGPURuntimePM.h"
 #include "../KitLog.h"
 
-#include <QFile>
+#include <SysFs.h>
 
 namespace LenovoLegionDaemon::Kit {
-
-namespace {
-
-QString fileText(const std::filesystem::path& path)
-{
-    QFile file(QString::fromStdString(path.string()));
-
-    return file.open(QIODeviceBase::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
-}
-
-}
 
 SysFsDriverGPURuntimePM::SysFsDriverGPURuntimePM() : SysFsDriver(DRIVER_NAME,"/sys/bus/pci/devices",{}) {}
 
@@ -40,7 +29,7 @@ void SysFsDriverGPURuntimePM::init()
         /*
          * Display controller (class 0x03xxxx) of NVIDIA with the runtime power management of the PCI core
          */
-        if(fileText(device / "vendor") != "0x10de" || !fileText(device / "class").startsWith("0x03") ||
+        if(Module::SysFs::readOptional(device / "vendor") != QString("0x10de") || !Module::SysFs::readOptional(device / "class").value_or(QString()).startsWith("0x03") ||
            !std::filesystem::exists(device / "power" / "control"))
         {
             continue;

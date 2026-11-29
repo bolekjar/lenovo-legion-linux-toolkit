@@ -10,7 +10,6 @@
 
 #include "../KitLog.h"
 
-#include <QFile>
 #include <QTextStream>
 #include <QString>
 
