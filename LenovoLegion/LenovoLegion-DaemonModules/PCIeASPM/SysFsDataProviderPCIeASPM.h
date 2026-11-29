@@ -9,6 +9,7 @@
 
 #include <SysFsDataProvider.h>
 
+#include <Drivers/SysFsDriverPcieAspm.h>
 #include <MessageRegistry.pb.h>
 #include <Other.pb.h>
 
@@ -33,6 +34,13 @@ public:
     static constexpr quint8  dataType = legion::messages::DataType::PCIE_ASPM;
 
 private:
+
+    struct Policies {
+        QString     current;
+        QStringList available;
+    };
+
+    static Policies policies(const SysFsDriverPcieAspm::Aspm& driver);
 
     legion::messages::PcieAspm read() const;
     void settable(legion::messages::PcieAspm& aspm,Origin origin) const;

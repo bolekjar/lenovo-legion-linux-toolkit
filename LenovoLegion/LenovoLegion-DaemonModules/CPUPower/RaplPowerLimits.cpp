@@ -12,8 +12,7 @@
 #include <Drivers/SysFsDriverIntelPowercapRapl.h>
 
 #include <KitLog.h>
-
-#include <QFile>
+#include <SysFs.h>
 
 #include <algorithm>
 
@@ -53,16 +52,13 @@ bool writeValue(const std::filesystem::path& path,quint64 value,QString& error)
         }
     }
 
-    QFile            file(QString::fromStdString(path.string()));
-    const QByteArray data    = QByteArray::number(value);
-    const bool       written = file.open(QIODeviceBase::WriteOnly | QIODeviceBase::Unbuffered) && file.write(data) == data.size();
+    QString    writeError;
+    const bool written = Module::SysFs::write(path,static_cast<qint64>(value),&writeError);
 
     if(!written)
     {
-        error = QString(path.c_str()).append(" = ").append(data).append(": ").append(file.errorString());
+        error = QString(path.c_str()).append(" = ").append(QString::number(value)).append(": ").append(writeError);
     }
-
-    file.close();
 
     if(readOnly)
     {

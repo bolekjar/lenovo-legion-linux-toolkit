@@ -10,10 +10,7 @@
 #include <Drivers/SysFsDriverPcieAspm.h>
 
 #include <KitLog.h>
-
-#include <cerrno>
-#include <fcntl.h>
-#include <unistd.h>
+#include <SysFs.h>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -21,46 +18,44 @@ SysFsDataProviderPCIeASPM::SysFsDataProviderPCIeASPM(SysFsDriverManager* sysFsDr
 
 bool SysFsDataProviderPCIeASPM::osControl() const
 {
-    if(m_osControl.has_value())
+    if(!m_osControl.has_value())
     {
-        return *m_osControl;
-    }
+        const SysFsDriverPcieAspm::Aspm driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverPcieAspm::DRIVER_NAME));
 
-    const SysFsDriverPcieAspm::Aspm driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverPcieAspm::DRIVER_NAME));
+        /*
+         * The current policy written again: the kernel changes nothing (the same policy), but refuses it (EPERM) when
+         * the BIOS keeps the control of ASPM (ACPI FADT) or with pcie_aspm=off
+         */
+        m_osControl = Module::SysFs::write(driver.m_policy,policies(driver).current.toUtf8());
 
-    /*
-     * The current policy written again: the kernel changes nothing (the same policy), but refuses it with EPERM when the
-     * BIOS keeps the control of ASPM (ACPI FADT) or with pcie_aspm=off
-     */
-    QString current;
-
-    for(const QString& policy : getData(driver.m_policy).split(' ',Qt::SkipEmptyParts))
-    {
-        if(policy.startsWith('[') && policy.endsWith(']'))
+        if(!*m_osControl)
         {
-            current = policy.mid(1,policy.size() - 2);
+            LOG_I("PCIe ASPM is controlled by the BIOS (ACPI FADT), the kernel does not allow to change the policy");
         }
     }
 
-    bool control = true;
-    const int fd = ::open(driver.m_policy.c_str(),O_WRONLY);
+    return *m_osControl;
+}
 
-    if(fd >= 0)
+SysFsDataProviderPCIeASPM::Policies SysFsDataProviderPCIeASPM::policies(const SysFsDriverPcieAspm::Aspm& driver)
+{
+    Policies result;
+
+    /*
+     * "[default] performance powersave powersupersave": the current one in brackets
+     */
+    for(QString policy : getData(driver.m_policy).split(' ',Qt::SkipEmptyParts))
     {
-        const QByteArray data = current.toUtf8();
+        if(policy.startsWith('[') && policy.endsWith(']'))
+        {
+            policy = policy.mid(1,policy.size() - 2);
+            result.current = policy;
+        }
 
-        control = ::write(fd,data.constData(),static_cast<size_t>(data.size())) >= 0 || errno != EPERM;
-        ::close(fd);
+        result.available.append(policy);
     }
 
-    if(!control)
-    {
-        LOG_I("PCIe ASPM is controlled by the BIOS (ACPI FADT), the kernel does not allow to change the policy");
-    }
-
-    m_osControl = control;
-
-    return control;
+    return result;
 }
 
 legion::messages::PcieAspm SysFsDataProviderPCIeASPM::read() const
@@ -72,21 +67,15 @@ legion::messages::PcieAspm SysFsDataProviderPCIeASPM::read() const
         return aspm;
     }
 
-    const SysFsDriverPcieAspm::Aspm driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverPcieAspm::DRIVER_NAME));
+    const Policies policies = SysFsDataProviderPCIeASPM::policies(SysFsDriverPcieAspm::Aspm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverPcieAspm::DRIVER_NAME)));
 
-    /*
-     * "[default] performance powersave powersupersave": the current one in brackets
-     */
-    for(QString policy : getData(driver.m_policy).split(' ',Qt::SkipEmptyParts))
+    if(!policies.current.isEmpty())
     {
-        policy = policy.trimmed();
+        aspm.set_policy(policies.current.toStdString());
+    }
 
-        if(policy.startsWith('[') && policy.endsWith(']'))
-        {
-            policy = policy.mid(1,policy.size() - 2);
-            aspm.set_policy(policy.toStdString());
-        }
-
+    for(const auto& policy : policies.available)
+    {
         aspm.add_available_policies(policy.toStdString());
     }
 
