@@ -81,19 +81,6 @@ std::optional<double> SysFsDataProviderPowerStatistics::power()
     return result;
 }
 
-std::optional<double> SysFsDataProviderPowerStatistics::temperature() const
-{
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUThermal::DRIVER_NAME))
-    {
-        return std::nullopt;
-    }
-
-    const SysFsDriverCPUThermal::Thermal thermal(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME));
-    const auto                           value = thermal.m_temperature.empty() ? std::nullopt : number(getOptionalData(thermal.m_temperature));
-
-    return value ? std::optional<double>(static_cast<double>(*value) / 1000.0) : std::nullopt;
-}
-
 quint64 SysFsDataProviderPowerStatistics::delta(const std::filesystem::path &path)
 {
     const auto value = number(getOptionalData(path));
@@ -112,31 +99,47 @@ quint64 SysFsDataProviderPowerStatistics::delta(const std::filesystem::path &pat
     return result;
 }
 
-void SysFsDataProviderPowerStatistics::throttling(Sample &sample)
+std::optional<SysFsDataProviderPowerStatistics::Thermal> SysFsDataProviderPowerStatistics::thermal()
 {
     if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUThermal::DRIVER_NAME))
     {
-        return;
+        return std::nullopt;
     }
 
-    const SysFsDriverCPUThermal::Thermal thermal(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME));
+    const SysFsDriverCPUThermal::Thermal driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME));
+    Thermal                              thermal;
 
-    for(const auto& path : thermal.m_packageCount) sample.events += static_cast<quint32>(delta(path));
-    for(const auto& path : thermal.m_coreCount)    sample.events += static_cast<quint32>(delta(path));
-    for(const auto& path : thermal.m_packageTime)  sample.packageMs = std::max(sample.packageMs,static_cast<quint32>(delta(path)));
-    for(const auto& path : thermal.m_coreTime)     sample.coreMs    = std::max(sample.coreMs,static_cast<quint32>(delta(path)));
+    if(!driver.m_temperature.empty())
+    {
+        if(const auto value = number(getOptionalData(driver.m_temperature)))
+        {
+            thermal.temperature = static_cast<double>(*value) / 1000.0;
+        }
+    }
+
+    for(const auto& path : driver.m_packageCount) thermal.events += static_cast<quint32>(delta(path));
+    for(const auto& path : driver.m_coreCount)    thermal.events += static_cast<quint32>(delta(path));
+    for(const auto& path : driver.m_packageTime)  thermal.packageMs = std::max(thermal.packageMs,static_cast<quint32>(delta(path)));
+    for(const auto& path : driver.m_coreTime)     thermal.coreMs    = std::max(thermal.coreMs,static_cast<quint32>(delta(path)));
+
+    return thermal;
 }
 
-QStringList SysFsDataProviderPowerStatistics::igpuReasons() const
+std::optional<QStringList> SysFsDataProviderPowerStatistics::igpuReasons() const
 {
-    QStringList reasons;
-
     if(!m_sysFsDriverManager->isLoaded(SysFsDriverIGpuFrequency::DRIVER_NAME))
     {
-        return reasons;
+        return std::nullopt;
     }
 
     const SysFsDriverIGpuFrequency::Frequency igpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIGpuFrequency::DRIVER_NAME));
+
+    if(igpu.m_throttleReasons.empty())
+    {
+        return std::nullopt;
+    }
+
+    QStringList reasons;
 
     for(const auto& [name,path] : igpu.m_throttleReasons)
     {
@@ -153,10 +156,9 @@ void SysFsDataProviderPowerStatistics::sample()
 {
     Sample sample;
 
-    sample.power       = power();
-    sample.temperature = temperature();
-    sample.igpu        = igpuReasons();
-    throttling(sample);
+    sample.power   = power();
+    sample.thermal = thermal();
+    sample.igpu    = igpuReasons();
 
     if(m_since == 0)
     {
@@ -181,7 +183,8 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
     window.set_samples(static_cast<uint32_t>(count));
 
     double  powerSum = 0, powerMax = 0, temperatureSum = 0, temperatureMax = 0;
-    int     powerCount = 0, temperatureCount = 0;
+    int     temperatureCount = 0;
+    quint32 powerSamples = 0, thermalSamples = 0, igpuSamples = 0;
     quint32 events = 0, packageMs = 0, coreMs = 0, throttledSamples = 0;
 
     QHash<QString,int> reasons;
@@ -192,65 +195,96 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
         {
             powerSum += *it->power;
             powerMax  = std::max(powerMax,*it->power);
-            ++powerCount;
+            ++powerSamples;
         }
 
-        if(it->temperature)
+        if(it->thermal)
         {
-            temperatureSum += *it->temperature;
-            temperatureMax  = std::max(temperatureMax,*it->temperature);
-            ++temperatureCount;
+            const Thermal& thermal = *it->thermal;
+
+            ++thermalSamples;
+
+            if(thermal.temperature)
+            {
+                temperatureSum += *thermal.temperature;
+                temperatureMax  = std::max(temperatureMax,*thermal.temperature);
+                ++temperatureCount;
+            }
+
+            events    += thermal.events;
+            packageMs += thermal.packageMs;
+            coreMs    += thermal.coreMs;
+
+            if(thermal.events > 0 || thermal.packageMs > 0 || thermal.coreMs > 0)
+            {
+                ++throttledSamples;
+            }
         }
 
-        events    += it->events;
-
-        if(it->events > 0 || it->packageMs > 0 || it->coreMs > 0)
+        if(it->igpu)
         {
-            ++throttledSamples;
-        }
-        packageMs += it->packageMs;
-        coreMs    += it->coreMs;
+            ++igpuSamples;
 
-        for(const QString& reason : it->igpu)
-        {
-            ++reasons[reason];
+            for(const QString& reason : *it->igpu)
+            {
+                ++reasons[reason];
+            }
         }
     }
 
-    if(powerCount > 0)
+    /*
+     * A part with a source: its sample count (0 after a reset of the part), the values with samples only
+     */
+    if(m_sysFsDriverManager->isLoaded(SysFsDriverIntelPowercapRapl::DRIVER_NAME))
     {
-        window.set_cpu_power_avg(powerSum / powerCount);
+        window.set_cpu_power_samples(powerSamples);
+    }
+
+    if(powerSamples > 0)
+    {
+        window.set_cpu_power_avg(powerSum / powerSamples);
         window.set_cpu_power_max(powerMax);
     }
 
-    if(temperatureCount > 0)
+    if(m_sysFsDriverManager->isLoaded(SysFsDriverCPUThermal::DRIVER_NAME))
     {
-        window.set_cpu_temp_avg(temperatureSum / temperatureCount);
-        window.set_cpu_temp_max(temperatureMax);
-    }
+        const SysFsDriverCPUThermal::Thermal driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME));
 
-    if(m_sysFsDriverManager->isLoaded(SysFsDriverCPUThermal::DRIVER_NAME) &&
-       !SysFsDriverCPUThermal::Thermal(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME)).m_packageCount.empty())
-    {
-        window.set_cpu_throttle_events(events);
-        window.set_package_throttled_ms(packageMs);
-        window.set_core_throttled_ms(coreMs);
-        window.set_cpu_throttled_samples(throttledSamples);
+        window.set_cpu_thermal_samples(thermalSamples);
+
+        if(temperatureCount > 0)
+        {
+            window.set_cpu_temp_avg(temperatureSum / temperatureCount);
+            window.set_cpu_temp_max(temperatureMax);
+        }
+
+        if(!driver.m_packageCount.empty() || !driver.m_coreCount.empty())
+        {
+            window.set_cpu_throttle_events(events);
+            window.set_package_throttled_ms(packageMs);
+            window.set_core_throttled_ms(coreMs);
+            window.set_cpu_throttled_samples(throttledSamples);
+        }
     }
 
     /*
      * Every reason the GT has, also with 0 %
      */
-    if(count > 0 && m_sysFsDriverManager->isLoaded(SysFsDriverIGpuFrequency::DRIVER_NAME))
+    if(m_sysFsDriverManager->isLoaded(SysFsDriverIGpuFrequency::DRIVER_NAME))
     {
         const SysFsDriverIGpuFrequency::Frequency igpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIGpuFrequency::DRIVER_NAME));
 
-        for(const auto& [name,path] : igpu.m_throttleReasons)
+        if(!igpu.m_throttleReasons.empty())
         {
-            auto* reason = window.add_igpu_reasons();
+            window.set_igpu_samples(igpuSamples);
 
-            reason->set_name(name.toStdString());
-            reason->set_share(100.0 * reasons.value(name) / static_cast<double>(count));
+            for(const auto& [name,path] : igpu.m_throttleReasons)
+            {
+                auto* reason = window.add_igpu_reasons();
+
+                reason->set_name(name.toStdString());
+                reason->set_share(igpuSamples > 0 ? 100.0 * reasons.value(name) / igpuSamples : 0.0);
+            }
         }
     }
 
@@ -265,7 +299,10 @@ QByteArray SysFsDataProviderPowerStatistics::serializeAndGetData()
     statistics.set_collecting_since(static_cast<uint64_t>(m_since));
     statistics.set_sample_count(static_cast<uint32_t>(m_samples.size()));
 
-    if(!m_samples.empty())
+    /*
+     * Also without samples while collecting (just started or reset): the client shows that the values are coming
+     */
+    if(m_enabled)
     {
         for(const uint32_t seconds : { 10u, 60u, 600u })
         {
@@ -276,15 +313,15 @@ QByteArray SysFsDataProviderPowerStatistics::serializeAndGetData()
     return serializeMessage(statistics);
 }
 
-QByteArray SysFsDataProviderPowerStatistics::settableData(const QByteArray &data, Origin)
+QByteArray SysFsDataProviderPowerStatistics::settableData(const QByteArray &data, Origin origin)
 {
-    return settableMessage<legion::messages::PowerStatistics>(data,[](legion::messages::PowerStatistics& statistics) {
+    return settableMessage<legion::messages::PowerStatistics>(data,[origin](legion::messages::PowerStatistics& statistics) {
         /*
          * Only the switch and the reset are written, the statistics are read only
          */
         const bool has     = statistics.has_enabled();
         const bool enabled = statistics.enabled();
-        const bool reset   = statistics.has_reset() && statistics.reset();
+        const std::string reset(statistics.has_reset() ? std::string(statistics.reset()) : std::string());
 
         statistics.Clear();
 
@@ -293,9 +330,13 @@ QByteArray SysFsDataProviderPowerStatistics::settableData(const QByteArray &data
             statistics.set_enabled(enabled);
         }
 
-        if(reset)
+        if(reset == "all" || reset == "cpu_power" || reset == "cpu_thermal" || reset == "igpu")
         {
-            statistics.set_reset(true);
+            statistics.set_reset(reset);
+        }
+        else if(!reset.empty())
+        {
+            skipField(origin,QString("power statistics reset=").append(QString::fromStdString(reset)),"parts: all, cpu_power, cpu_thermal, igpu");
         }
     });
 }
@@ -309,10 +350,9 @@ QByteArray SysFsDataProviderPowerStatistics::deserializeAndSetData(const QByteAr
         setEnabled(statistics.enabled());
     }
 
-    if(statistics.has_reset() && statistics.reset())
+    if(statistics.has_reset())
     {
-        LOG_D("Power statistics: reset");
-        reset();
+        reset(QString::fromStdString(std::string(statistics.reset())));
     }
 
     return {};
@@ -324,6 +364,27 @@ void SysFsDataProviderPowerStatistics::reset()
     m_since = 0;
     m_lastEnergy.reset();
     m_counters.clear();
+}
+
+void SysFsDataProviderPowerStatistics::reset(const QString &part)
+{
+    LOG_D(QString("Power statistics: reset of ").append(part));
+
+    if(part == "all")
+    {
+        reset();
+        return;
+    }
+
+    /*
+     * The other parts of the samples stay
+     */
+    for(Sample& sample : m_samples)
+    {
+        if(part == "cpu_power")   sample.power.reset();
+        if(part == "cpu_thermal") sample.thermal.reset();
+        if(part == "igpu")        sample.igpu.reset();
+    }
 }
 
 void SysFsDataProviderPowerStatistics::setEnabled(bool enabled)

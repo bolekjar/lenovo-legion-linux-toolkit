@@ -122,7 +122,7 @@ inline QString statisticsPath(int window,const QString& field)
  */
 inline std::optional<double> throttledShare(const Snapshot& snapshot,int window)
 {
-    const auto samples   = snapshot.number("POWER_STATISTICS",statisticsPath(window,"samples"));
+    const auto samples   = snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_thermal_samples"));
     const auto throttled = snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_throttled_samples"));
     const auto package   = snapshot.number("POWER_STATISTICS",statisticsPath(window,"package_throttled_ms"));
     const auto core      = snapshot.number("POWER_STATISTICS",statisticsPath(window,"core_throttled_ms"));

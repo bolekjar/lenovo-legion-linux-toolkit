@@ -146,9 +146,9 @@ Popup {
 
                 // The measured values (statistics of the daemon) of a new test
                 ThemedButton {
-                    visible: advisor.metrics.some(metric => metric.group === "Measured")
-                    text: "Reset Measured"
-                    onClicked: advisor.resetStatistics()
+                    visible: advisor.metrics.some(metric => metric.resetPart.length > 0)
+                    text: "Reset All Measured"
+                    onClicked: advisor.resetStatistics("all")
 
                     ThemedToolTip {
                         visible: parent.hovered
@@ -192,12 +192,42 @@ Popup {
                             anchors.leftMargin: 10
                             spacing: 1
 
-                            Label {
+                            RowLayout {
                                 Layout.fillWidth: true
-                                text: tile.modelData.group + " · " + tile.modelData.label
-                                font.pixelSize: theme.fontPixelSize - 1
-                                color: theme.disabledText
-                                elide: Text.ElideRight
+                                spacing: 4
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: tile.modelData.group + " · " + tile.modelData.label
+                                    font.pixelSize: theme.fontPixelSize - 1
+                                    color: theme.disabledText
+                                    elide: Text.ElideRight
+                                }
+
+                                // Measured value: reset of its part of the statistics of the daemon
+                                Label {
+                                    visible: tile.modelData.resetPart.length > 0
+                                    text: "↺"
+                                    font.bold: true
+                                    font.pixelSize: theme.fontPixelSize + 2
+                                    color: resetHover.hovered ? theme.accent : theme.disabledText
+
+                                    HoverHandler {
+                                        id: resetHover
+
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+
+                                    TapHandler {
+                                        onTapped: advisor.resetStatistics(tile.modelData.resetPart)
+                                    }
+
+                                    ThemedToolTip {
+                                        visible: resetHover.hovered
+                                        delay: 500
+                                        text: "Reset this measurement: the daemon starts to collect it again"
+                                    }
+                                }
                             }
 
                             Label {

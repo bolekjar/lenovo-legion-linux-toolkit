@@ -49,23 +49,33 @@ protected:
 
 private:
 
-    struct Sample {
-        std::optional<double> power;        // W
+    /*
+     * Temperature and throttling of the CPU in a sample
+     */
+    struct Thermal {
         std::optional<double> temperature;  // °C
         quint32               events     = 0;
         quint32               packageMs  = 0;
         quint32               coreMs     = 0;
-        QStringList           igpu;         // throttling reasons of the iGPU active in the sample
+    };
+
+    /*
+     * Sample of a second, a part is empty without its source or after a reset of the part
+     */
+    struct Sample {
+        std::optional<double>      power;   // W
+        std::optional<Thermal>     thermal;
+        std::optional<QStringList> igpu;    // throttling reasons of the iGPU active in the sample
     };
 
     void   sample();
     void   setEnabled(bool enabled);
     void   reset();
+    void   reset(const QString& part);
 
     std::optional<double> power();
-    std::optional<double> temperature() const;
-    void   throttling(Sample& sample);
-    QStringList igpuReasons() const;
+    std::optional<Thermal> thermal();
+    std::optional<QStringList> igpuReasons() const;
 
     /*
      * Increase of a monotonic counter since the previous reading (0 for the first one)

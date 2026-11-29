@@ -399,11 +399,11 @@ void Advisor::applyFix(const QString &id, bool now)
     schedule();
 }
 
-void Advisor::resetStatistics()
+void Advisor::resetStatistics(const QString &part)
 {
     if(DataSource* statistics = m_ownSources.value("POWER_STATISTICS"))
     {
-        statistics->applyValues({ { "reset", true } });
+        statistics->applyValues({ { "reset", part } });
     }
 }
 
@@ -464,7 +464,8 @@ void Advisor::evaluate()
                 { "appliedText", appliedText                        },
                 { "changed",     appliedText != value->text         },
                 { "limitedBy",   value->limitedBy                   },
-                { "detail",      value->detail                      }
+                { "detail",      value->detail                      },
+                { "resetPart",   metric->resetPart()                }
             });
 
             if(metric->headline())

@@ -311,6 +311,8 @@ private slots:
                 .set("POWER_STATISTICS","windows[1].seconds",60)
                 .set("POWER_STATISTICS","windows[2].seconds",600)
                 .set("POWER_STATISTICS","windows[2].samples",600)
+                .set("POWER_STATISTICS","windows[2].cpu_thermal_samples",600)
+                .set("POWER_STATISTICS","windows[2].igpu_samples",600)
                 .set("POWER_STATISTICS","windows[2].cpu_power_avg",80.0)
                 .set("POWER_STATISTICS","windows[2].package_throttled_ms",120000)      // 20 %
                 .set("POWER_STATISTICS","windows[2].core_throttled_ms",60000)
@@ -349,8 +351,14 @@ private slots:
         QVERIFY(find(findings("measured",snapshot),"measured:cpu-thermal") == nullptr);
 
         // Collected shortly: no judgement yet
-        snapshot.set("POWER_STATISTICS","windows[2].cpu_power_avg",80.0).set("POWER_STATISTICS","windows[2].samples",60);
+        snapshot.set("POWER_STATISTICS","windows[2].cpu_power_avg",80.0)
+                .set("POWER_STATISTICS","windows[2].cpu_thermal_samples",60).set("POWER_STATISTICS","windows[2].igpu_samples",60);
         QVERIFY(findings("measured",snapshot).isEmpty());
+
+        // Reset of a part: the metric stays with "collecting"
+        snapshot.set("POWER_STATISTICS","windows[2].cpu_thermal_samples",0);
+        QVERIFY(metric("measured-cpu-throttling",snapshot)->text.startsWith("collecting"));
+        QVERIFY(!metric("measured-cpu-throttling",MapSnapshot()).has_value());
     }
 
     /*

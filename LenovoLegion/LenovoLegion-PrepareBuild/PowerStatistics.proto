@@ -6,8 +6,8 @@ import "UiOptions.proto";
 
 
 // Statistics of the power behaviour collected by the daemon all the time (module PowerStatistics, UiDesign.md 9.3):
-// samples every second in memory (not saved), evaluated for the windows of the last 10 s, 1 min and 10 min. A source
-// the machine does not have is not sent. Read by the power assistant of the GUI, the GUI collects nothing itself.
+// samples every second in memory (not saved), evaluated for the windows of the last 10 s, 1 min and 10 min (sent also
+// without samples while collecting). A source the machine does not have is not sent. Read by the power assistant of the GUI, the GUI collects nothing itself.
 message PowerStatistics
 {
     // Share of the samples of the window with a throttling reason of the integrated GPU (i915 / xe throttle_reason_*)
@@ -38,6 +38,11 @@ message PowerStatistics
         repeated Reason igpu_reasons = 10;
 
         uint32 cpu_throttled_samples = 11;  // samples (seconds) with a new throttling event of the CPU
+
+        // Samples of the window per part (a part reset alone has fewer): power, temperature and throttling, iGPU
+        uint32 cpu_power_samples    = 12;
+        uint32 cpu_thermal_samples  = 13;
+        uint32 igpu_samples         = 14;
     }
 
     bool   enabled          = 1 [(legion.ui.field) = { label: "Collect power statistics",
@@ -49,6 +54,7 @@ message PowerStatistics
     // Windows of the last 10 s, 1 min and 10 min (in this order)
     repeated Window windows = 4 [(legion.ui.field) = { widget: HIDDEN }];
 
-    // Write only: true drops the collected samples, the collection starts again (never sent by the daemon, not saved)
-    bool   reset            = 5 [(legion.ui.field) = { widget: HIDDEN }];
+    // Write only: drops the collected samples of a part, its collection starts again (never sent by the daemon, not
+    // saved): "all", "cpu_power", "cpu_thermal" (temperature and throttling), "igpu"
+    string reset            = 5 [(legion.ui.field) = { widget: HIDDEN }];
 }

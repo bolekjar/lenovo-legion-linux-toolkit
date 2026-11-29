@@ -46,6 +46,12 @@ public:
     virtual QStringList dataTypes() const = 0;
 
     /*
+     * Part of the statistics of the daemon the metric shows (POWER_STATISTICS reset: "cpu_power", ...), empty for a
+     * metric of the settings: the panel offers a reset of the part at the metric
+     */
+    virtual QString     resetPart() const { return {}; }
+
+    /*
      * Nothing when the data are not available (not supported, not loaded yet)
      */
     virtual std::optional<MetricValue> evaluate(const Snapshot& snapshot) const = 0;

@@ -28,15 +28,25 @@ public:
     {
         const int window = statisticsWindow(snapshot,600);
 
-        if(window < 0 || snapshot.number("POWER_STATISTICS",statisticsPath(window,"samples")).value_or(0) < 120)
+        if(window < 0)
         {
             return {};
         }
 
+        /*
+         * Every part judged with at least 2 minutes of its samples (a part may be reset alone)
+         */
         QList<Finding> findings;
 
-        thermal(snapshot,findings,window);
-        igpu(snapshot,findings,window);
+        if(snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_thermal_samples")).value_or(0) >= 120)
+        {
+            thermal(snapshot,findings,window);
+        }
+
+        if(snapshot.number("POWER_STATISTICS",statisticsPath(window,"igpu_samples")).value_or(0) >= 120)
+        {
+            igpu(snapshot,findings,window);
+        }
 
         return findings;
     }

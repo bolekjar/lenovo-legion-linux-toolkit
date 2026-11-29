@@ -530,7 +530,7 @@ SettingsPage {
             ThemedButton {
                 text: "Reset Statistics"
                 onClicked: {
-                    statistics.applyValues({ "reset": true })
+                    statistics.applyValues({ "reset": "all" })
                     notifications.notify("Power Assistant", "The collected statistics were reset", "info")
                 }
             }

@@ -14,8 +14,26 @@ namespace LenovoLegionGui::Advisor::Metrics {
 using namespace Rules;
 
 /*
- * Measured by the daemon (POWER_STATISTICS, UiDesign.md 9.3): what really happened, not what the settings allow
+ * Measured by the daemon (POWER_STATISTICS, UiDesign.md 9.3): what really happened, not what the settings allow. A part
+ * without samples yet (just started, reset) shows "collecting...", so the metric and its reset stay in the panel.
  */
+
+namespace {
+
+/*
+ * Samples of a part in the window: nothing without the part (no source, statistics off)
+ */
+std::optional<double> partSamples(const Snapshot& snapshot,int window,const char* field)
+{
+    return window >= 0 ? snapshot.number("POWER_STATISTICS",statisticsPath(window,field)) : std::nullopt;
+}
+
+MetricValue collecting()
+{
+    return { "collecting…", {}, "No samples yet, the daemon collects every second" };
+}
+
+}
 
 /*
  * CPU package power of the last minute against the sustained limit
@@ -29,15 +47,22 @@ public:
     QString     label() const override    { return "CPU power, last minute"; }
     int         order() const override    { return 200; }
     QStringList dataTypes() const override { return { "POWER_STATISTICS", "CPU_POWER" }; }
+    QString     resetPart() const override { return "cpu_power"; }
 
     std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
     {
-        const int  window = statisticsWindow(snapshot,60);
-        const auto avg    = window >= 0 ? snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_power_avg")) : std::nullopt;
+        const int  window  = statisticsWindow(snapshot,60);
+        const auto samples = partSamples(snapshot,window,"cpu_power_samples");
+        const auto avg     = window >= 0 ? snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_power_avg")) : std::nullopt;
 
-        if(!avg)
+        if(!samples)
         {
             return std::nullopt;
+        }
+
+        if(*samples <= 0 || !avg)
+        {
+            return collecting();
         }
 
         MetricValue value;
@@ -70,14 +95,21 @@ public:
     QString     label() const override    { return "CPU thermal throttling, 10 min"; }
     int         order() const override    { return 210; }
     QStringList dataTypes() const override { return { "POWER_STATISTICS" }; }
+    QString     resetPart() const override { return "cpu_thermal"; }
 
     std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
     {
-        const int window = statisticsWindow(snapshot,600);
+        const int  window  = statisticsWindow(snapshot,600);
+        const auto samples = partSamples(snapshot,window,"cpu_thermal_samples");
 
-        if(window < 0)
+        if(!samples)
         {
             return std::nullopt;
+        }
+
+        if(*samples <= 0)
+        {
+            return collecting();
         }
 
         const auto share = throttledShare(snapshot,window);
@@ -102,11 +134,9 @@ public:
             }
         }
 
-        const auto samples = snapshot.number("POWER_STATISTICS",statisticsPath(window,"samples")).value_or(0);
-
-        if(samples < 600)
+        if(*samples < 600)
         {
-            value.detail.append(value.detail.isEmpty() ? "" : " · ").append(QString("collected for %1 s").arg(samples));
+            value.detail.append(value.detail.isEmpty() ? "" : " · ").append(QString("collected for %1 s").arg(*samples));
         }
 
         return value;
@@ -126,14 +156,22 @@ public:
     int         order() const override    { return 220; }
     QStringList dataTypes() const override { return { "POWER_STATISTICS" }; }
 
+    QString     resetPart() const override { return "igpu"; }
+
     std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
     {
-        const int window = statisticsWindow(snapshot,600);
-        const int count  = window >= 0 ? snapshot.count("POWER_STATISTICS",statisticsPath(window,"igpu_reasons")) : 0;
+        const int  window  = statisticsWindow(snapshot,600);
+        const auto samples = partSamples(snapshot,window,"igpu_samples");
+        const int  count   = window >= 0 ? snapshot.count("POWER_STATISTICS",statisticsPath(window,"igpu_reasons")) : 0;
 
-        if(count <= 0)
+        if(!samples)
         {
             return std::nullopt;
+        }
+
+        if(*samples <= 0 || count <= 0)
+        {
+            return collecting();
         }
 
         QString name;
