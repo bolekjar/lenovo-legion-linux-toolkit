@@ -122,11 +122,19 @@ public:
 
         MetricValue value;
 
-        value.text = share ? QString::number(*share,'f',*share < 10 ? 1 : 0).append(" % of the time") : QString("not measured");
+        /*
+         * Without the throttling counters (AMD, older kernel) only the temperature is known
+         */
+        value.text = share ? QString::number(*share,'f',*share < 10 ? 1 : 0).append(" % of the time") : QString("not reported");
+
+        if(!share)
+        {
+            value.detail = "The CPU has no throttling counters (e.g. AMD). ";
+        }
 
         if(max)
         {
-            value.detail = QString("Temperature up to %1 °C").arg(*max,0,'f',0);
+            value.detail.append(QString("Temperature up to %1 °C").arg(*max,0,'f',0));
 
             if(const auto avg = snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_temp_avg")))
             {

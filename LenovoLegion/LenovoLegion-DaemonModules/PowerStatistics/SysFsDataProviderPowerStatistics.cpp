@@ -171,7 +171,10 @@ std::optional<std::pair<quint32,quint32>> SysFsDataProviderPowerStatistics::dgpu
 
     const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
 
-    if(pm.m_activeTime.empty() || pm.m_suspendedTime.empty())
+    /*
+     * The device may be gone (removed from the bus, e.g. the iGPU only mode after a restart of the driver)
+     */
+    if(pm.m_activeTime.empty() || pm.m_suspendedTime.empty() || !getOptionalData(pm.m_activeTime) || !getOptionalData(pm.m_suspendedTime))
     {
         return std::nullopt;
     }
@@ -303,7 +306,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
     }
 
     if(m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME) &&
-       !SysFsDriverGPURuntimePM::RuntimePM(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME)).m_activeTime.empty())
+       std::filesystem::exists(SysFsDriverGPURuntimePM::RuntimePM(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME)).m_activeTime))
     {
         window.set_dgpu_samples(dgpuSamples);
         window.set_dgpu_active_ms(dgpuActive);

@@ -403,6 +403,46 @@ private slots:
     }
 
     /*
+     * Nothing available (another notebook, no Lenovo driver, no GPU, the daemon not answering): no rule finds
+     * anything and no metric is shown
+     */
+    void nothingAvailable()
+    {
+        const MapSnapshot empty;
+
+        for(const auto& rule : RuleRegistry::items())
+        {
+            QVERIFY2(rule->evaluate(empty).isEmpty(),qPrintable(rule->id()));
+        }
+
+        for(const auto& metric : MetricRegistry::items())
+        {
+            QVERIFY2(!metric->evaluate(empty).has_value(),qPrintable(metric->id()));
+        }
+    }
+
+    /*
+     * AMD: the temperature without the throttling counters, no iGPU and no dGPU statistics
+     */
+    void amdWithoutCounters()
+    {
+        MapSnapshot amd = notebook(BALANCED);
+        amd.set("POWER_STATISTICS","windows[0].seconds",600)
+           .set("POWER_STATISTICS","windows[0].samples",600)
+           .set("POWER_STATISTICS","windows[0].cpu_thermal_samples",600)
+           .set("POWER_STATISTICS","windows[0].cpu_temp_max",95.0);
+
+        const auto throttling = metric("measured-cpu-throttling",amd);
+
+        QCOMPARE(throttling->text,QString("not reported"));
+        QVERIFY(throttling->detail.contains("95 °C"));
+        QVERIFY(!metric("measured-igpu-throttling",amd).has_value());
+        QVERIFY(!metric("measured-dgpu-awake",amd).has_value());
+        QVERIFY(!metric("measured-dgpu-power",amd).has_value());
+        QVERIFY(findings("measured",amd).isEmpty());
+    }
+
+    /*
      * Levels by the defaults of the modes of the firmware
      */
     void assessment()
