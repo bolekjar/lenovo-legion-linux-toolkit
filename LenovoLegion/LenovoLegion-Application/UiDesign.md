@@ -269,6 +269,9 @@ Requirements of the author (2026-11-29):
 - **`Finding`**: `id` (stable, also for ignoring: `<rule>` or `<rule>:<key>`), `severity` (`Conflict`: a setting does
   not work; `Warning`: a risk or a waste; `Info`), `title`, `text` (why), `recommendation` (what to do),
   `target` (`advisorId` of a page), optional `fix` (`{text, changes: [{dataType, path, value}]}`).
+- **Tests** (`LenovoLegion-UnitTests`, `Lib/LenovoLegion-UnitTests`): the rules, the metrics and the assessment on
+  fixed snapshots (`MapSnapshot`: values of the daemon, changes of the user, repeated fields), without the daemon and
+  the GUI. A new rule or metric gets its test there.
 - **Two snapshots**: the rules are evaluated on both. A finding in both is `active`; only in "pending" is `pending`
   (a change not applied yet causes it); only in "applied" is `resolved` (a change not applied yet fixes it).
 - **`Advisor`** (context property `advisor`): `enabled`, `model`, `conflicts`, `warnings`, `infos`, `pending`,
@@ -310,3 +313,40 @@ Requirements of the author (2026-11-29):
    Extreme" / "below Quiet" by more than 5 %; the use by the combination of the levels of the CPU and the GPU and
    notes of what lowers the result (battery, turbo / boost off, disabled threads). `Advisor.assessment`, the card
    "Good for" at the top of the panel, "After Apply" when the changes not applied yet change it.
+
+### 9.3 Measured behaviour (proposal 2026-11-29, not approved yet)
+
+Goal: the assistant compares the settings with what really happens ("the limit is 120 W, the CPU throttles by the
+temperature at 85 W"). Requirement of the author: **the daemon collects the statistics** all the time (also without
+the GUI), the GUI only reads what was collected; nothing is collected in the GUI.
+
+**Daemon module `PowerStatistics`** (ModuleKit provider, data type `POWER_STATISTICS`, read only):
+
+- A timer of the module samples every second (counters every 5 s), the values go to ring buffers in memory (not
+  saved, they start again with the daemon). Windows: last 10 s, 1 min, 10 min; for every window the average, the
+  maximum and the share of the time with throttling.
+- Sources, all optional (a missing source = the field is not sent):
+
+| Part | Source | Collected |
+|---|---|---|
+| CPU power | RAPL energy (`powercap intel-rapl:0/energy_uj`, also AMD) | average / maximum power, wrap of the counter handled |
+| CPU throttling | `cpu*/thermal_throttle/{core,package}_throttle_{count,total_time_ms}` (Intel), the first thread of every core / package | new events and the throttled time in the window |
+| CPU temperature | the Legion hwmon (CPU sensor) | average / maximum |
+| iGPU throttling | `gt/gt0/throttle_reason_{pl1,pl2,pl4,thermal,prochot,ratl,vr_tdc,vr_thermalert}` (i915) | share of the samples with the reason |
+| dGPU | NVML: power, clock event reasons (power cap, thermal, hardware slowdown), only while the GPU is awake (`runtime_status` active, the sampling must not wake the GPU or keep NVML open longer than now) | average / maximum power, share of the samples with the reason |
+
+- AMD: no throttling counters in sysfs, only the power and the temperature (temperature at the limit = throttling).
+- Cost: a few file reads per second, no NVML while the GPU sleeps. A switch in the daemon settings
+  ("Collect power statistics", on by default) stops the timer.
+
+**Message** (`PowerStatistics.proto`): `collecting_since`, `sample_count` and per window (`seconds`): `cpu_power_avg`,
+`cpu_power_max`, `cpu_temp_avg`, `cpu_temp_max`, `cpu_throttle_events`, `cpu_throttled_ms`, `igpu_throttle_share`
+(map reason → %), `gpu_power_avg`, `gpu_power_max`, `gpu_reason_share` (map reason → %), `gpu_awake_share`.
+
+**GUI**: the assistant reads `POWER_STATISTICS` by its own data source (interval 5 s while the GUI runs) and adds
+metrics "Measured" (CPU power of the last minute against the sustained limit, throttled time) and rules, e.g. the CPU
+throttled by the temperature for more than 10 % of the last 10 minutes with the limit above the measured power →
+warning with fixes by the fan curve or lower limits; the dGPU at its power cap; the iGPU at PL1.
+
+**Later**: the history of the HW monitor charts (now collected by the GUI for 50 s) from the same buffers of the daemon,
+so the charts are full at once when the GUI opens.

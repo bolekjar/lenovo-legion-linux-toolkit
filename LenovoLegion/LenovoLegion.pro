@@ -7,7 +7,8 @@ SUBDIRS +=                          \
     LenovoLegion-DaemonSDK          \
     LenovoLegion-DaemonModules      \
     LenovoLegion-Daemon             \
-    LenovoLegion-Application
+    LenovoLegion-Application        \
+    LenovoLegion-UnitTests
 
 LenovoLegion-Messages.depends = LenovoLegion-PrepareBuild
 LenovoLegion-Application.depends = LenovoLegion-PrepareBuild LenovoLegion-Messages BJLibs
