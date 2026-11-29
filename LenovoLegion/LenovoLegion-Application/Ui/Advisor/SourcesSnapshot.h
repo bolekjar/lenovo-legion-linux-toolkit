@@ -35,6 +35,7 @@ public:
     QVariant value(const QString& dataType,const QString& path) const override;
     bool     changed(const QString& dataType,const QString& path) const override;
     int      count(const QString& dataType,const QString& path) const override;
+    QVariantList repeatedValues(const QString& dataType,const QString& path) const override;
 
 private:
 

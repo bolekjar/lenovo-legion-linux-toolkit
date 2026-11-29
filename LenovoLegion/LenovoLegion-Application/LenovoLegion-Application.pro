@@ -64,6 +64,7 @@ SOURCES += \
         Ui/Advisor/Rules/RuleConservationMode.cpp \
         Ui/Advisor/Rules/RuleCpuFrequencyCapped.cpp \
         Ui/Advisor/Rules/RuleEnergyPreference.cpp \
+        Ui/Advisor/Rules/RuleFanCurve.cpp \
         Ui/Advisor/Rules/RuleLowWattageAdapter.cpp \
         Ui/Advisor/Rules/RuleShortTermBelowLongTerm.cpp \
         Ui/AppSettings.cpp \

@@ -92,6 +92,19 @@ bool SourcesSnapshot::changed(const QString &dataType, const QString &path) cons
     return false;
 }
 
+QVariantList SourcesSnapshot::repeatedValues(const QString &dataType, const QString &path) const
+{
+    for(auto* source : sources(dataType))
+    {
+        if(const QVariantList values = source->repeatedValues(path); !values.isEmpty())
+        {
+            return values;
+        }
+    }
+
+    return {};
+}
+
 int SourcesSnapshot::count(const QString &dataType, const QString &path) const
 {
     for(auto* source : sources(dataType))

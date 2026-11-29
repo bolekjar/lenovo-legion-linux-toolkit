@@ -301,7 +301,9 @@ Requirements of the author (2026-11-29):
 4. More rules. Done: battery waste (PCIe ASPM performance, the dGPU runtime PM off, the dGPU only mode, a raised
    minimal frequency of the iGPU and of the uncore; on the battery only), the energy performance preference against
    the mode (a saving preference in a high power mode, performance on the battery), the battery conservation mode
-   (note). Next: the fan curve against high power limits.
+   (note), the fan curve of the Custom mode (a point below the minimum of the firmware: conflict; the points 6 - 10
+   lowered by 3 levels or more with the long term limit of the Performance mode or higher: warning; Fan full speed:
+   note).
 5. What the settings are good for (done, `Assessment`): the long term power limit of the CPU and the TGP (+ Dynamic
    Boost) of the GPU compared with the default values of the modes of the firmware
    (`mode_descriptor_map[mode].default_value`, e.g. CPU 55 / 90 / 145 / 160 W on 16IAX10H): the nearest mode, "above

@@ -52,6 +52,11 @@ public:
     virtual int      count(const QString& dataType,const QString& path) const = 0;
 
     /*
+     * Values of a repeated number field of the daemon (limits of the fan curve points)
+     */
+    virtual QVariantList repeatedValues(const QString& dataType,const QString& path) const = 0;
+
+    /*
      * Number value of a present field
      */
     std::optional<double> number(const QString& dataType,const QString& path) const

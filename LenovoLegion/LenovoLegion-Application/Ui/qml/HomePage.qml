@@ -121,7 +121,7 @@ Rectangle {
                         GpuPage    { title: ""; transparent: true; readonly property string tabText: "GPU"; readonly property string tabIcon: "gpu"; readonly property string advisorId: "gpu" }
                         SystemPage { title: ""; transparent: true; readonly property string tabText: "System"; readonly property string tabIcon: "plug"; readonly property string advisorId: "system" }
                         PowerPage  { title: ""; transparent: true; readonly property string tabText: "Power"; readonly property string tabIcon: "limits"; readonly property string advisorId: "power" }
-                        FanCurvePage { title: ""; transparent: true; readonly property string tabText: "Fan Curve"; readonly property string tabIcon: "fan" }
+                        FanCurvePage { title: ""; transparent: true; readonly property string tabText: "Fan Curve"; readonly property string tabIcon: "fan"; readonly property string advisorId: "fan-curve" }
                         DevicePage { title: ""; transparent: true; readonly property string tabText: "Device"; readonly property string tabIcon: "device"; readonly property string advisorId: "device" }
                     }
                 }
