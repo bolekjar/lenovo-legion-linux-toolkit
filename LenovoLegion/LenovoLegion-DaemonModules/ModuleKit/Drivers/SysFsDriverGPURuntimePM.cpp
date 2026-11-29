@@ -39,6 +39,12 @@ void SysFsDriverGPURuntimePM::init()
         m_descriptor["control"]        = device / "power" / "control";
         m_descriptor["runtime_status"] = device / "power" / "runtime_status";
 
+        if(std::filesystem::exists(device / "power" / "runtime_active_time") && std::filesystem::exists(device / "power" / "runtime_suspended_time"))
+        {
+            m_descriptor["runtime_active_time"]    = device / "power" / "runtime_active_time";
+            m_descriptor["runtime_suspended_time"] = device / "power" / "runtime_suspended_time";
+        }
+
         LOG_D(QString("Discrete NVIDIA GPU found: ") + device.c_str());
         break;
     }

@@ -24,6 +24,7 @@ SOURCES += \
     $${ADVISOR_PATH}/Assessment.cpp \
     $${ADVISOR_PATH}/Metrics/CpuFrequencyMetrics.cpp \
     $${ADVISOR_PATH}/Metrics/CpuPowerMetrics.cpp \
+    $${ADVISOR_PATH}/Metrics/GpuMeasuredMetrics.cpp \
     $${ADVISOR_PATH}/Metrics/GpuMetrics.cpp \
     $${ADVISOR_PATH}/Metrics/MeasuredMetrics.cpp \
     $${ADVISOR_PATH}/Rules/RuleBatteryPowerWaste.cpp \
@@ -32,6 +33,7 @@ SOURCES += \
     $${ADVISOR_PATH}/Rules/RuleEnergyPreference.cpp \
     $${ADVISOR_PATH}/Rules/RuleFanCurve.cpp \
     $${ADVISOR_PATH}/Rules/RuleLowWattageAdapter.cpp \
+    $${ADVISOR_PATH}/Rules/RuleMeasuredGpu.cpp \
     $${ADVISOR_PATH}/Rules/RuleMeasuredThrottling.cpp \
     $${ADVISOR_PATH}/Rules/RuleShortTermBelowLongTerm.cpp
 

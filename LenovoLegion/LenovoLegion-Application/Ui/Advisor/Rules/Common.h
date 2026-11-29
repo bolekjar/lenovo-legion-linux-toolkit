@@ -96,13 +96,13 @@ inline Finding makeFinding(const QString& id,Severity severity,const QString& ti
  * Window of the power statistics of the daemon (POWER_STATISTICS windows: 10, 60, 600 s), -1 without it; the path
  * prefix "windows[n]."
  */
-inline int statisticsWindow(const Snapshot& snapshot,int seconds)
+inline int statisticsWindow(const Snapshot& snapshot,int seconds,const QString& dataType = "POWER_STATISTICS",const QString& prefix = {})
 {
-    const int count = snapshot.count("POWER_STATISTICS","windows");
+    const int count = snapshot.count(dataType,prefix + "windows");
 
     for(int i = 0; i < count; ++i)
     {
-        if(snapshot.value("POWER_STATISTICS",QString("windows[%1].seconds").arg(i)).toInt() == seconds)
+        if(snapshot.value(dataType,prefix + QString("windows[%1].seconds").arg(i)).toInt() == seconds)
         {
             return i;
         }
@@ -111,9 +111,39 @@ inline int statisticsWindow(const Snapshot& snapshot,int seconds)
     return -1;
 }
 
+/*
+ * Window of the statistics of the discrete GPU of the module NvidiaNvml (NVIDIA_NWML statistics.windows), the path
+ * prefix "statistics.windows[n]."
+ */
+inline int gpuStatisticsWindow(const Snapshot& snapshot,int seconds)
+{
+    return statisticsWindow(snapshot,seconds,"NVIDIA_NWML","statistics.");
+}
+
+inline QString gpuStatisticsPath(int window,const QString& field)
+{
+    return QString("statistics.windows[%1].").arg(window) + field;
+}
+
 inline QString statisticsPath(int window,const QString& field)
 {
     return QString("windows[%1].").arg(window) + field;
+}
+
+/*
+ * Share (%) of the window the discrete GPU was awake (PCI runtime PM counters of POWER_STATISTICS)
+ */
+inline std::optional<double> dgpuAwakeShare(const Snapshot& snapshot,int window)
+{
+    const auto active    = snapshot.number("POWER_STATISTICS",statisticsPath(window,"dgpu_active_ms"));
+    const auto suspended = snapshot.number("POWER_STATISTICS",statisticsPath(window,"dgpu_suspended_ms"));
+
+    if(!active || !suspended || *active + *suspended <= 0)
+    {
+        return std::nullopt;
+    }
+
+    return 100.0 * *active / (*active + *suspended);
 }
 
 /*

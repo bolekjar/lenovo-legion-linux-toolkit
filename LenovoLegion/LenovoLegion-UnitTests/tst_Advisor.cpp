@@ -362,6 +362,47 @@ private slots:
     }
 
     /*
+     * Discrete GPU: awake on the battery (runtime PM counters), at its power cap (NVML statistics)
+     */
+    void measuredGpu()
+    {
+        MapSnapshot battery = notebook(BALANCED,ADAPTER_DISCONNECTED);
+        battery.set("POWER_STATISTICS","windows[0].seconds",600)
+               .set("POWER_STATISTICS","windows[0].dgpu_samples",600)
+               .set("POWER_STATISTICS","windows[0].dgpu_active_ms",480000)
+               .set("POWER_STATISTICS","windows[0].dgpu_suspended_ms",120000);      // 80 % awake
+
+        QVERIFY(find(findings("measured-gpu",battery),"measured-gpu:awake-on-battery") != nullptr);
+        QCOMPARE(metric("measured-dgpu-awake",battery)->text,QString("80 % of the time"));
+
+        MapSnapshot charger = battery;
+        charger.set("BATTERY","power_adapter",ADAPTER_CONNECTED);
+
+        QVERIFY(findings("measured-gpu",charger).isEmpty());
+
+        MapSnapshot gaming = notebook(PERFORMANCE);
+        gaming.set("NVIDIA_NWML","statistics.windows[0].seconds",60)
+              .set("NVIDIA_NWML","statistics.windows[0].samples",60)
+              .set("NVIDIA_NWML","statistics.windows[0].power_avg",120.0)
+              .set("NVIDIA_NWML","statistics.windows[0].power_max",140.0)
+              .set("NVIDIA_NWML","statistics.windows[1].seconds",600)
+              .set("NVIDIA_NWML","statistics.windows[1].samples",600)
+              .set("NVIDIA_NWML","statistics.windows[1].reasons[0].name","sw_power_cap")
+              .set("NVIDIA_NWML","statistics.windows[1].reasons[0].share",70.0);
+
+        QVERIFY(find(findings("measured-gpu",gaming),"measured-gpu:power-cap") != nullptr);
+
+        const auto power = metric("measured-dgpu-power",gaming);
+
+        QCOMPARE(power->text,QString("avg 120 W, max 140 W"));
+        QVERIFY(power->detail.contains("sw_power_cap"));
+
+        // Not measured (NVML closed): the metric says it
+        gaming.set("NVIDIA_NWML","statistics.windows[0].samples",0);
+        QCOMPARE(metric("measured-dgpu-power",gaming)->text,QString("not measured"));
+    }
+
+    /*
      * Levels by the defaults of the modes of the firmware
      */
     void assessment()

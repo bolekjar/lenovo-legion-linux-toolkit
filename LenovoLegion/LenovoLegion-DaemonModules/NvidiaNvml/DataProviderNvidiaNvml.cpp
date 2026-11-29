@@ -121,6 +121,8 @@ QByteArray DataProviderNvidiaNvml::serializeAndGetData()
         {
             gpuData.mutable_memory_offset()->set_value(*m_memOffset);
         }
+
+        fillStatistics(gpuData);
     }
     else
     {
@@ -250,6 +252,96 @@ void DataProviderNvidiaNvml::readDynamicData(legion::messages::NvidiaNvml &gpuDa
     }
 }
 
+void DataProviderNvidiaNvml::sampleStatistics()
+{
+    /*
+     * Never opens NVML and never queries a suspended GPU: a sample only when it is open anyway, the use time is not
+     * changed (NVML is closed after the idle time as before)
+     */
+    if(m_device == nullptr || isSuspended())
+    {
+        return;
+    }
+
+    Sample       sample;
+    unsigned int power = 0;
+
+    if(nvmlDeviceGetPowerUsage(m_device,&power) == NVML_SUCCESS)
+    {
+        sample.power = power / 1000.0;
+    }
+
+    if(nvmlDeviceGetCurrentClocksEventReasons(m_device,&sample.reasons) != NVML_SUCCESS)
+    {
+        sample.reasons = 0;
+    }
+
+    m_samples.push_back(sample);
+
+    while(m_samples.size() > STATISTICS_SAMPLES)
+    {
+        m_samples.pop_front();
+    }
+}
+
+void DataProviderNvidiaNvml::fillStatistics(legion::messages::NvidiaNvml &gpuData) const
+{
+    /*
+     * Reasons which limit the clocks (not idle, application clocks, sync boost, display); the hardware reasons have
+     * only the Throttle names in NVML
+     */
+    static const std::vector<std::pair<const char*,unsigned long long>> REASONS = {
+        { "sw_power_cap",   nvmlClocksEventReasonSwPowerCap                },
+        { "hw_slowdown",    nvmlClocksThrottleReasonHwSlowdown             },
+        { "sw_thermal",     nvmlClocksEventReasonSwThermalSlowdown         },
+        { "hw_thermal",     nvmlClocksThrottleReasonHwThermalSlowdown      },
+        { "hw_power_brake", nvmlClocksThrottleReasonHwPowerBrakeSlowdown   }
+    };
+
+    auto* statistics = gpuData.mutable_statistics();
+
+    for(const size_t seconds : { size_t(10), size_t(60), size_t(600) })
+    {
+        auto*        window = statistics->add_windows();
+        const size_t count  = std::min(seconds,m_samples.size());
+        double       sum    = 0;
+        double       max    = 0;
+
+        window->set_seconds(static_cast<uint32_t>(seconds));
+        window->set_samples(static_cast<uint32_t>(count));
+
+        std::vector<int> reasons(REASONS.size(),0);
+
+        for(auto it = m_samples.end() - static_cast<std::ptrdiff_t>(count); it != m_samples.end(); ++it)
+        {
+            sum += it->power;
+            max  = std::max(max,it->power);
+
+            for(size_t i = 0; i < REASONS.size(); ++i)
+            {
+                if(it->reasons & REASONS[i].second)
+                {
+                    ++reasons[i];
+                }
+            }
+        }
+
+        if(count > 0)
+        {
+            window->set_power_avg(sum / static_cast<double>(count));
+            window->set_power_max(max);
+
+            for(size_t i = 0; i < REASONS.size(); ++i)
+            {
+                auto* reason = window->add_reasons();
+
+                reason->set_name(REASONS[i].first);
+                reason->set_share(100.0 * reasons[i] / static_cast<double>(count));
+            }
+        }
+    }
+}
+
 bool DataProviderNvidiaNvml::isSuspended() const
 {
     if(m_runtimeStatusPath.empty())
@@ -272,6 +364,20 @@ QByteArray DataProviderNvidiaNvml::deserializeAndSetData(const QByteArray &data)
     if(!nvmlData.ParseFromArray(data.data(),data.size()))
     {
         THROW_EXCEPTION(exception_T,DataProvider::DataProvider::ERROR_CODES::INVALID_DATA,"Parse of data message error !");
+    }
+
+    /*
+     * Reset of the statistics: no NVML (the GPU is not woken)
+     */
+    if(nvmlData.has_reset_statistics() && nvmlData.reset_statistics())
+    {
+        LOG_D("NVIDIA statistics: reset");
+        m_samples.clear();
+    }
+
+    if(!nvmlData.has_gpu_offset() && !nvmlData.has_memory_offset())
+    {
+        return {};
     }
 
     /*
@@ -380,6 +486,8 @@ void DataProviderNvidiaNvml::settable(legion::messages::NvidiaNvml &nvml, Origin
 
     nvml.clear_hardware_monitor();
     nvml.clear_name();
+    nvml.clear_gpu_suspended();
+    nvml.clear_statistics();
 
     if(!check(nvml.has_gpu_offset(),nvml.mutable_gpu_offset(),m_minGpuOffset,m_maxGpuOffset,"GPU clock offset"))
     {
@@ -398,13 +506,20 @@ void DataProviderNvidiaNvml::init()
      * NVML is not opened here: the NVIDIA driver may not be ready at the daemon start (open is retried by requests)
      * and an idle NVML client is not kept for the daemon lifetime
      */
-    m_idleTimerId = startTimer(IDLE_CHECK);
+    m_idleTimerId       = startTimer(IDLE_CHECK);
+    m_statisticsTimerId = startTimer(std::chrono::seconds(1));
 
     LOG_D("NVIDIA NVML is opened by the first request");
 }
 
 void DataProviderNvidiaNvml::timerEvent(QTimerEvent *event)
 {
+    if(event->timerId() == m_statisticsTimerId)
+    {
+        sampleStatistics();
+        return;
+    }
+
     if(event->timerId() != m_idleTimerId || m_device == nullptr)
     {
         return;
@@ -632,6 +747,14 @@ void DataProviderNvidiaNvml::clean()
         killTimer(m_idleTimerId);
         m_idleTimerId = -1;
     }
+
+    if(m_statisticsTimerId != -1)
+    {
+        killTimer(m_statisticsTimerId);
+        m_statisticsTimerId = -1;
+    }
+
+    m_samples.clear();
 
     cleanUp();
 }

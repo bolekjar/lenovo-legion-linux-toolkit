@@ -96,8 +96,8 @@ public:
     Q_INVOKABLE void         applyFix(const QString& id,bool now);
 
     /*
-     * The daemon drops the collected power statistics of a part ("all", "cpu_power", "cpu_thermal", "igpu", the
-     * resetPart of a metric), its collection starts again (the measured values of a new test)
+     * The daemon drops the collected power statistics of a part ("all", "cpu_power", "cpu_thermal", "igpu", "dgpu",
+     * "dgpu_power" of NvidiaNvml; the resetPart of a metric), its collection starts again (a new test)
      */
     Q_INVOKABLE void         resetStatistics(const QString& part = "all");
 

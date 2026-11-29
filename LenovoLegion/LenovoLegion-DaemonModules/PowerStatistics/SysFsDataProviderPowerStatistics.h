@@ -25,8 +25,9 @@ namespace LenovoLegionDaemon::Kit {
  * Statistics of the power behaviour (UiDesign.md 9.3): a sample every second in memory (the last 10 minutes), the
  * windows of 10 s, 1 min and 10 min are computed on a request. Sources by the drivers, every one optional: RAPL energy
  * of the package (SysFsDriverIntelPowercapRapl), the package temperature and the thermal throttling counters
- * (SysFsDriverCPUThermal), the throttling reasons of the integrated GPU (SysFsDriverIGpuFrequency). The discrete GPU
- * is not sampled: NVML would keep it awake (runtime power management).
+ * (SysFsDriverCPUThermal), the throttling reasons of the integrated GPU (SysFsDriverIGpuFrequency), the time the
+ * discrete GPU is awake / suspended (SysFsDriverGPURuntimePM counters). NVML is not used: it would keep the discrete
+ * GPU awake (runtime power management), its power is collected by the module NvidiaNvml while NVML is open anyway.
  */
 class SysFsDataProviderPowerStatistics : public SysFsDataProvider
 {
@@ -66,6 +67,7 @@ private:
         std::optional<double>      power;   // W
         std::optional<Thermal>     thermal;
         std::optional<QStringList> igpu;    // throttling reasons of the iGPU active in the sample
+        std::optional<std::pair<quint32,quint32>> dgpu;   // ms of the discrete GPU awake, suspended
     };
 
     void   sample();
@@ -76,6 +78,7 @@ private:
     std::optional<double> power();
     std::optional<Thermal> thermal();
     std::optional<QStringList> igpuReasons() const;
+    std::optional<std::pair<quint32,quint32>> dgpuTime();
 
     /*
      * Increase of a monotonic counter since the previous reading (0 for the first one)

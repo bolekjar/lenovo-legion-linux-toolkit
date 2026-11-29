@@ -58,6 +58,7 @@ SOURCES += \
         Ui/Advisor/Assessment.cpp \
         Ui/Advisor/Metrics/CpuFrequencyMetrics.cpp \
         Ui/Advisor/Metrics/CpuPowerMetrics.cpp \
+        Ui/Advisor/Metrics/GpuMeasuredMetrics.cpp \
         Ui/Advisor/Metrics/GpuMetrics.cpp \
         Ui/Advisor/Metrics/MeasuredMetrics.cpp \
         Ui/Advisor/SourcesSnapshot.cpp \
@@ -67,6 +68,7 @@ SOURCES += \
         Ui/Advisor/Rules/RuleEnergyPreference.cpp \
         Ui/Advisor/Rules/RuleFanCurve.cpp \
         Ui/Advisor/Rules/RuleLowWattageAdapter.cpp \
+        Ui/Advisor/Rules/RuleMeasuredGpu.cpp \
         Ui/Advisor/Rules/RuleMeasuredThrottling.cpp \
         Ui/Advisor/Rules/RuleShortTermBelowLongTerm.cpp \
         Ui/AppSettings.cpp \

@@ -321,8 +321,14 @@ State: module `PowerStatistics` (`SysFsDataProviderPowerStatistics` with the dri
 `SysFsDriverIGpuFrequency` (iGPU throttling reasons)), the switch "Collect power statistics" in Settings (saved by the module), the assistant reads the statistics
 every 5 s (`PERIODIC_MS` of `Advisor`), metrics "Measured" (CPU power of the last minute, thermal throttling and the
 iGPU throttling of 10 minutes) and the rule `measured` (thermal throttling > 10 % below 90 % of the sustained limit,
-iGPU at PL1 > 20 %; at least 2 minutes collected). The discrete GPU is not sampled: NVML would keep the GPU awake
-(runtime power management, ToDo 15), its statistics need another source (later).
+iGPU at PL1 > 20 %; at least 2 minutes collected). Discrete GPU (2026-11-29): its time awake / suspended from the
+PCI runtime PM counters (`SysFsDriverGPURuntimePM`, part "dgpu" of `POWER_STATISTICS`, the GPU is not woken) always;
+its power and clock limit reasons (`nvmlDeviceGetCurrentClocksEventReasons`: power cap, thermal, hardware slowdown)
+by the module `NvidiaNvml` itself (`NVIDIA_NWML statistics`), only while NVML is open anyway and the GPU awake: NVML
+is never opened for the statistics (an open NVML keeps the GPU awake), so without the GUI (and without a clock
+offset) the power of the dGPU is not collected. Rule `measured-gpu`: awake > 50 % on the battery, the power cap
+> 50 % of the measured time. Reset of every part by its metric (↺), `dgpu_power` goes to `NVIDIA_NWML
+reset_statistics`.
 
 Goal: the assistant compares the settings with what really happens ("the limit is 120 W, the CPU throttles by the
 temperature at 85 W"). Requirement of the author: **the daemon collects the statistics** all the time (also without

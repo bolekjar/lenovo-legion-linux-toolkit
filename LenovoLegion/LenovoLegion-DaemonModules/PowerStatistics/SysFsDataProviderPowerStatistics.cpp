@@ -8,6 +8,7 @@
 #include "SysFsDataProviderPowerStatistics.h"
 
 #include <Drivers/SysFsDriverCPUThermal.h>
+#include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverIGpuFrequency.h>
 #include <Drivers/SysFsDriverIntelPowercapRapl.h>
 
@@ -161,6 +162,23 @@ std::optional<QStringList> SysFsDataProviderPowerStatistics::igpuReasons() const
     return reasons;
 }
 
+std::optional<std::pair<quint32,quint32>> SysFsDataProviderPowerStatistics::dgpuTime()
+{
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+    {
+        return std::nullopt;
+    }
+
+    const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
+
+    if(pm.m_activeTime.empty() || pm.m_suspendedTime.empty())
+    {
+        return std::nullopt;
+    }
+
+    return std::pair<quint32,quint32> { static_cast<quint32>(delta(pm.m_activeTime)),static_cast<quint32>(delta(pm.m_suspendedTime)) };
+}
+
 void SysFsDataProviderPowerStatistics::sample()
 {
     Sample sample;
@@ -168,6 +186,7 @@ void SysFsDataProviderPowerStatistics::sample()
     sample.power   = power();
     sample.thermal = thermal();
     sample.igpu    = igpuReasons();
+    sample.dgpu    = dgpuTime();
 
     if(m_since == 0)
     {
@@ -193,7 +212,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
 
     double  powerSum = 0, powerMax = 0, temperatureSum = 0, temperatureMax = 0;
     int     temperatureCount = 0;
-    quint32 powerSamples = 0, thermalSamples = 0, igpuSamples = 0;
+    quint32 powerSamples = 0, thermalSamples = 0, igpuSamples = 0, dgpuSamples = 0, dgpuActive = 0, dgpuSuspended = 0;
     quint32 events = 0, packageMs = 0, coreMs = 0, throttledSamples = 0;
 
     QHash<QString,int> reasons;
@@ -228,6 +247,13 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
             {
                 ++throttledSamples;
             }
+        }
+
+        if(it->dgpu)
+        {
+            ++dgpuSamples;
+            dgpuActive    += it->dgpu->first;
+            dgpuSuspended += it->dgpu->second;
         }
 
         if(it->igpu)
@@ -274,6 +300,14 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
             window.set_core_throttled_ms(coreMs);
             window.set_cpu_throttled_samples(throttledSamples);
         }
+    }
+
+    if(m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME) &&
+       !SysFsDriverGPURuntimePM::RuntimePM(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME)).m_activeTime.empty())
+    {
+        window.set_dgpu_samples(dgpuSamples);
+        window.set_dgpu_active_ms(dgpuActive);
+        window.set_dgpu_suspended_ms(dgpuSuspended);
     }
 
     /*
@@ -339,13 +373,13 @@ QByteArray SysFsDataProviderPowerStatistics::settableData(const QByteArray &data
             statistics.set_enabled(enabled);
         }
 
-        if(reset == "all" || reset == "cpu_power" || reset == "cpu_thermal" || reset == "igpu")
+        if(reset == "all" || reset == "cpu_power" || reset == "cpu_thermal" || reset == "igpu" || reset == "dgpu")
         {
             statistics.set_reset(reset);
         }
         else if(!reset.empty())
         {
-            skipField(origin,QString("power statistics reset=").append(QString::fromStdString(reset)),"parts: all, cpu_power, cpu_thermal, igpu");
+            skipField(origin,QString("power statistics reset=").append(QString::fromStdString(reset)),"parts: all, cpu_power, cpu_thermal, igpu, dgpu");
         }
     });
 }
@@ -393,6 +427,7 @@ void SysFsDataProviderPowerStatistics::reset(const QString &part)
         if(part == "cpu_power")   sample.power.reset();
         if(part == "cpu_thermal") sample.thermal.reset();
         if(part == "igpu")        sample.igpu.reset();
+        if(part == "dgpu")        sample.dgpu.reset();
     }
 }
 

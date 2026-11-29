@@ -30,7 +30,8 @@ constexpr int EVALUATE_DELAY_MS = 200;
  * statistics collected by the daemon, UiDesign.md 9.3)
  */
 const QHash<QString,int> PERIODIC_MS = {
-    { "POWER_STATISTICS", 5000 }
+    { "POWER_STATISTICS", 5000 },
+    { "NVIDIA_NWML",      5000 }      // statistics of the GPU power (the GET does not wake a suspended GPU)
 };
 
 }
@@ -401,9 +402,23 @@ void Advisor::applyFix(const QString &id, bool now)
 
 void Advisor::resetStatistics(const QString &part)
 {
-    if(DataSource* statistics = m_ownSources.value("POWER_STATISTICS"))
+    /*
+     * The power of the discrete GPU is collected by the module NvidiaNvml, the rest by PowerStatistics
+     */
+    if(part == "dgpu_power" || part == "all")
     {
-        statistics->applyValues({ { "reset", part } });
+        if(DataSource* gpu = m_ownSources.value("NVIDIA_NWML"))
+        {
+            gpu->applyValues({ { "reset_statistics", true } });
+        }
+    }
+
+    if(part != "dgpu_power")
+    {
+        if(DataSource* statistics = m_ownSources.value("POWER_STATISTICS"))
+        {
+            statistics->applyValues({ { "reset", part } });
+        }
     }
 }
 

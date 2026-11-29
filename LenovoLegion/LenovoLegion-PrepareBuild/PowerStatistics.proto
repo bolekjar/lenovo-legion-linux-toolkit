@@ -45,6 +45,11 @@ message PowerStatistics
         uint32 cpu_power_samples    = 12;
         uint32 cpu_thermal_samples  = 13;
         uint32 igpu_samples         = 14;
+
+        // Discrete GPU (PCI runtime power management counters, the GPU is not woken): time awake and suspended, ms
+        uint32 dgpu_samples         = 15;
+        uint32 dgpu_active_ms       = 16;
+        uint32 dgpu_suspended_ms    = 17;
     }
 
     bool   enabled          = 1 [(legion.ui.field) = { label: "Collect power statistics",
@@ -57,6 +62,6 @@ message PowerStatistics
     repeated Window windows = 4 [(legion.ui.field) = { widget: HIDDEN }];
 
     // Write only: drops the collected samples of a part, its collection starts again (never sent by the daemon, not
-    // saved): "all", "cpu_power", "cpu_thermal" (temperature and throttling), "igpu"
+    // saved): "all", "cpu_power", "cpu_thermal" (temperature and throttling), "igpu", "dgpu"
     string reset            = 5 [(legion.ui.field) = { widget: HIDDEN }];
 }

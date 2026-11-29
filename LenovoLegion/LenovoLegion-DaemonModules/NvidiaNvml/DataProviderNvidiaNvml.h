@@ -16,6 +16,7 @@
 #include <nvml.h>
 
 #include <chrono>
+#include <deque>
 #include <filesystem>
 #include <optional>
 namespace LenovoLegionDaemon::Kit {
@@ -74,6 +75,12 @@ private:
     bool isSuspended() const;
 
     /*
+     * Statistics of the power: a sample of the open NVML and the awake GPU, the windows of the samples
+     */
+    void sampleStatistics();
+    void fillStatistics(legion::messages::NvidiaNvml& gpuData) const;
+
+    /*
      * *************Static data*********************
      */
     quint32      m_maxGraphicsClock;
@@ -103,6 +110,16 @@ private:
     std::optional<int>      m_memOffset;
 
     using clock_T = std::chrono::steady_clock;
+
+    struct Sample {
+        double             power   = 0;     // W
+        unsigned long long reasons = 0;     // nvmlClocksEventReason* bits
+    };
+
+    static constexpr size_t STATISTICS_SAMPLES = 600;   // 10 minutes of samples every second
+
+    std::deque<Sample>          m_samples;
+    int                         m_statisticsTimerId = -1;
 
     int                         m_idleTimerId;
     clock_T::time_point         m_lastUse;          // last request which used NVML

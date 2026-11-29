@@ -75,6 +75,31 @@ message NvidiaNvml
     // GPU is in runtime D3 (power/runtime_status "suspended"), it is not queried (NVML would wake it up):
     // hardware_monitor contains only static data, offsets are the last known values
     bool   gpu_suspended                 = 5 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // Statistics of the power of the GPU (UiDesign.md 9.3): a sample every second, only while NVML is open anyway
+    // (a request in the last 30 s, e.g. the GUI, or a clock offset) and the GPU is awake: NVML is never opened for
+    // them, it would keep the GPU awake. Windows of 10 s, 1 min and 10 min.
+    message Statistics {
+        message Reason {
+            string name  = 1;       // "sw_power_cap", "hw_slowdown", "sw_thermal", "hw_thermal", "hw_power_brake"
+            double share = 2;       // % of the samples
+        }
+
+        message Window {
+            uint32 seconds   = 1;
+            uint32 samples   = 2;
+            double power_avg = 3;   // W
+            double power_max = 4;
+            repeated Reason reasons = 5;
+        }
+
+        repeated Window windows = 1;
+    }
+
+    Statistics statistics                = 6 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // Write only: true drops the statistics (never sent, not saved)
+    bool   reset_statistics              = 7 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
 
