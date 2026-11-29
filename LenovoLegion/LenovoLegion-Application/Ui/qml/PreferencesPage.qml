@@ -486,6 +486,39 @@ SettingsPage {
         }
     }
 
+    // Power assistant (UiDesign.md 9): settings of the GUI
+    Section {
+        Layout.fillWidth: true
+        Layout.columnSpan: page.columns
+        title: "Power Assistant"
+
+        SwitchRow {
+            title: "Show the power assistant"
+            description: "The bar under the pages of the home page tells what the settings really give and warns of conflicts, also of changes not applied yet."
+            checked: advisor.enabled
+            onToggled: value => advisor.enabled = value
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                text: advisor.ignoredCount > 0 ? advisor.ignoredCount + (advisor.ignoredCount === 1 ? " ignored finding is" : " ignored findings are") + " not shown."
+                                               : "No ignored findings."
+                color: theme.disabledText
+                wrapMode: Text.Wrap
+            }
+
+            ThemedButton {
+                text: "Show Ignored Again"
+                enabled: advisor.ignoredCount > 0
+                onClicked: advisor.restoreIgnored()
+            }
+        }
+    }
+
     Section {
         Layout.fillWidth: true
         Layout.columnSpan: page.columns

@@ -52,6 +52,14 @@ QMAKE_POST_LINK += $$quote($${SYSTEM_CP} $${PROJECT_ROOT_PATH}/LenovoLegion-Appl
 
 # Generic GUI (UiDesign.md): window, generic data model and state for QML
 SOURCES += \
+        Ui/Advisor/Advisor.cpp \
+        Ui/Advisor/AdvisorModel.cpp \
+        Ui/Advisor/AdvisorSettings.cpp \
+        Ui/Advisor/RuleRegistry.cpp \
+        Ui/Advisor/SourcesSnapshot.cpp \
+        Ui/Advisor/Rules/RuleCpuFrequencyCapped.cpp \
+        Ui/Advisor/Rules/RuleLowWattageAdapter.cpp \
+        Ui/Advisor/Rules/RuleShortTermBelowLongTerm.cpp \
         Ui/AppSettings.cpp \
         Ui/AppState.cpp \
         Ui/DataSource.cpp \
@@ -62,6 +70,14 @@ SOURCES += \
         Ui/Theme.cpp
 
 HEADERS += \
+        Ui/Advisor/Advisor.h \
+        Ui/Advisor/AdvisorModel.h \
+        Ui/Advisor/AdvisorSettings.h \
+        Ui/Advisor/Finding.h \
+        Ui/Advisor/Rule.h \
+        Ui/Advisor/Snapshot.h \
+        Ui/Advisor/SourcesSnapshot.h \
+        Ui/Advisor/Rules/Common.h \
         Ui/AppSettings.h \
         Ui/AppState.h \
         Ui/DataSource.h \

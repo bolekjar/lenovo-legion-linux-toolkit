@@ -25,7 +25,26 @@
 namespace LenovoLegionGui {
 
 class DataProvider;
+class DataSource;
 class FieldModel;
+
+/*
+ * Changes of all data sources for observers outside of the pages (power assistant, UiDesign.md 9): the data of the
+ * daemon, the changes of the user or the data type of any data source changed, a data source is deleted
+ */
+class DataSourceHub : public QObject
+{
+    Q_OBJECT
+
+public:
+
+    static DataSourceHub* instance();
+
+signals:
+
+    void sourceChanged(LenovoLegionGui::DataSource* source);
+    void sourceRemoved(LenovoLegionGui::DataSource* source);
+};
 
 /*
  * Message of one data type of the daemon for the generic GUI (UiDesign.md).
@@ -125,6 +144,11 @@ public:
      * False for an unknown data type, nothing is reloaded then.
      */
     static bool reloadDataTypes(const QString& types,const QString& origin);
+
+    /*
+     * All data sources (DataSourceHub announces their changes)
+     */
+    static QList<DataSource*> sources();
 
     QString dataType() const;
     void    setDataType(const QString& dataType);

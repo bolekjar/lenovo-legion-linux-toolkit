@@ -73,6 +73,13 @@ QHash<int,QString>     DataSource::s_providers;
 QHash<QString,QString> DataSource::s_notLoaded;
 bool                   DataSource::s_providersKnown = false;
 
+DataSourceHub *DataSourceHub::instance()
+{
+    static DataSourceHub hub;
+
+    return &hub;
+}
+
 DataSource::DataSource(QObject *parent) :
     QObject(parent),
     m_dataTypeValue(-1),
@@ -81,12 +88,17 @@ DataSource::DataSource(QObject *parent) :
 {
     connect(m_timer,&QTimer::timeout,this,&DataSource::reloadAsync);
 
+    connect(this,&DataSource::messageChanged,DataSourceHub::instance(),[this]() { emit DataSourceHub::instance()->sourceChanged(this); });
+    connect(this,&DataSource::dataTypeChanged,DataSourceHub::instance(),[this]() { emit DataSourceHub::instance()->sourceChanged(this); });
+
     s_dataSources.insert(this);
 }
 
 DataSource::~DataSource()
 {
     s_dataSources.remove(this);
+
+    emit DataSourceHub::instance()->sourceRemoved(this);
 
     /*
      * A periodic request still running in the worker thread uses the DataProvider and the communication thread:
@@ -95,6 +107,11 @@ DataSource::~DataSource()
      */
     m_timer->stop();
     m_request.waitForFinished();
+}
+
+QList<DataSource *> DataSource::sources()
+{
+    return s_dataSources.values();
 }
 
 void DataSource::setDataProvider(DataProvider *dataProvider)

@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright Jaroslav Bolek 2026
+ *
+ * Author(s):
+ *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
+ */
+#pragma once
+
+#include "AdvisorModel.h"
+#include "AdvisorSettings.h"
+
+#include <QObject>
+#include <QSet>
+#include <QTimer>
+
+namespace LenovoLegionGui {
+class DataSource;
+}
+
+namespace LenovoLegionGui::Advisor {
+
+/*
+ * Power assistant (UiDesign.md 9, context property "advisor"): evaluates the rules (RuleRegistry) on the data of all
+ * data sources of their data types, on the values of the daemon and with the changes of the user not applied yet.
+ * Independent of the pages: it watches the data sources by DataSourceHub and keeps own data sources of the data types
+ * of the rules (data also without an open page).
+ */
+class Advisor : public QObject
+{
+    Q_OBJECT
+
+    Q_PROPERTY(bool    enabled      READ enabled      WRITE setEnabled NOTIFY changed)
+    Q_PROPERTY(QObject* model       READ model        CONSTANT)
+    Q_PROPERTY(int     conflicts    READ conflicts    NOTIFY changed)
+    Q_PROPERTY(int     warnings     READ warnings     NOTIFY changed)
+    Q_PROPERTY(int     infos        READ infos        NOTIFY changed)
+    Q_PROPERTY(int     pending      READ pending      NOTIFY changed)   // caused by changes not applied yet
+    Q_PROPERTY(int     resolved     READ resolved     NOTIFY changed)   // fixed by changes not applied yet
+    Q_PROPERTY(int     worst        READ worst        NOTIFY changed)   // Severity of the worst finding, -1 none
+    Q_PROPERTY(QString summary      READ summary      NOTIFY changed)
+    Q_PROPERTY(int     ignoredCount READ ignoredCount NOTIFY changed)
+
+public:
+
+    explicit Advisor(QObject* parent = nullptr);
+
+    bool     enabled() const;
+    void     setEnabled(bool enabled);
+
+    QObject* model();
+    int      conflicts() const;
+    int      warnings() const;
+    int      infos() const;
+    int      pending() const;
+    int      resolved() const;
+    int      worst() const;
+    QString  summary() const;
+    int      ignoredCount() const;
+
+    /*
+     * The finding is not shown any more (Settings: restore)
+     */
+    Q_INVOKABLE void ignore(const QString& id);
+    Q_INVOKABLE void restoreIgnored();
+
+    /*
+     * Show the page of a finding (advisorId of the page, the host selects it)
+     */
+    Q_INVOKABLE void navigate(const QString& target);
+
+signals:
+
+    void changed();
+    void navigateRequested(const QString& target);
+
+private:
+
+    void schedule();
+    void evaluate();
+
+    int  count(Severity severity) const;
+    int  count(AdvisorModel::State state) const;
+
+private:
+
+    AdvisorSettings   m_settings;
+    AdvisorModel      m_model;
+    QTimer            m_timer;
+    QSet<QString>     m_dataTypes;        // data types of the rules
+    QStringList       m_ignored;
+    bool              m_enabled;
+};
+
+}

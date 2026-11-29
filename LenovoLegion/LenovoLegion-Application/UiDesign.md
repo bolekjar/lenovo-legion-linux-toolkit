@@ -228,3 +228,63 @@ Custom views (only a wrapper of the generic components with the same `DataSource
 - Themes: done, they are only in `Ui/Theme` (the stylesheets of the widgets are removed together with the widgets).
 - Rust CLI: may use the same metadata (labels, units, choices) for a generic listing and setting.
 - Notifications: done. The actions in `Notification.proto` have the annotation `(legion.ui.reload)` with the list of data types the GUI reads again after the notification (`DataSource::reloadForNotification`); actions without an annotation (driver added / removed) and a wrong annotation read everything. Sources with an interval (HW monitor, NVML, battery, keyboard colors) are read in a worker thread on notifications, `reloadAll` (connection) and `reloadAllSources`; the first load stays in the GUI thread (the bindings of the page get the data at once, e.g. the value of a slider is not clamped by an empty range).
+
+## 9. Power assistant (`Ui/Advisor`)
+
+Many settings depend on each other (power profile of the firmware, CPU / GPU power limits, P-State, EPP, frequencies,
+disabled threads, TCC, power adapter, ...). The user sets them on different pages and does not see the result. The
+assistant tells what the settings really give, what they are good for and where they conflict, and offers help.
+
+Requirements of the author (2026-11-29):
+
+- in the GUI only (the CLI is going to be rewritten),
+- independent of the pages and their elements: the pages know nothing about it, a new GUI element or data type needs
+  no change of it; new knowledge = a new rule (one file),
+- it reacts to every change, also to a change the user did not apply yet,
+- it offers a fix, not binding: the user confirms what is changed (later phase),
+- it can be switched off and single findings ignored (Settings),
+- spoken recommendations (what the settings are good for).
+
+### 9.1 Structure
+
+```
+ DataSource (all instances) ── DataSourceHub::sourceChanged (data of the daemon, changes of the user)
+        ▼
+ Advisor ── debounce 200 ms ── two snapshots: "applied" (daemon) and "pending" (with the changes of the user)
+        ▼
+ Rules (RuleRegistry, one file per rule) ── Finding { id, severity, title, text, recommendation, target, fix }
+        ▼
+ AdvisorModel (QML list) ── AdvisorBanner / AdvisorPanel (Home page)
+```
+
+- **`DataSourceHub`** (the only hook in `DataSource`): signals `sourceChanged(source)` (data, changes of the user or
+  data type of any data source) and `sourceRemoved(source)`; `DataSource::sources()` lists all instances.
+- **`Snapshot`** (interface, read only): `available(type)`, `present(type, path)`, `value(type, path)`,
+  `changed(type, path)`, `count(type, path)`. `SourcesSnapshot` reads the data sources of the GUI: "applied" takes the
+  values of the daemon, "pending" the change of the user of any instance of the data type first. Rules see no
+  `DataSource`, so they can be tested with a snapshot of fixed values.
+- **`Rule`** (interface): `id()`, `dataTypes()` (the data types it reads), `evaluate(snapshot)` → findings. A rule
+  registers itself (`ADVISOR_RULE(Class)` in its `.cpp`), the assistant creates own data sources of these data types
+  (data also without an open page).
+- **`Finding`**: `id` (stable, also for ignoring: `<rule>` or `<rule>:<key>`), `severity` (`Conflict`: a setting does
+  not work; `Warning`: a risk or a waste; `Info`), `title`, `text` (why), `recommendation` (what to do),
+  `target` (`advisorId` of a page), optional `fix` (`{text, changes: [{dataType, path, value}]}`).
+- **Two snapshots**: the rules are evaluated on both. A finding in both is `active`; only in "pending" is `pending`
+  (a change not applied yet causes it); only in "applied" is `resolved` (a change not applied yet fixes it).
+- **`Advisor`** (context property `advisor`): `enabled`, `model`, `conflicts`, `warnings`, `infos`, `pending`,
+  `worst`, `summary`, `ignore(id)`, `restoreIgnored()`, `ignoredCount`, `navigate(target)` → `navigateRequested`.
+- **`AdvisorSettings`** (group `Advisor` of the settings of the GUI): enabled, ignored findings.
+- **Navigation**: a page which can be the target of a finding has `advisorId` (e.g. `"power"`); the home page selects
+  the tab with this id on `navigateRequested`.
+
+### 9.2 Phases
+
+1. Framework (DataSourceHub, snapshots, rules, model, banner and panel on the Home page, settings) and the first rules:
+   custom power limits not used outside the Custom mode, short term limit below the long term limit, CPU frequency
+   capped (turbo / boost off, maximal performance below 100 %).
+2. Effective values (`Metric`: sustained / short term CPU power, maximal CPU frequency, ... with what limits them),
+   summary in the banner.
+3. Fixes (`Fix`, a dialog with the changes current → new value, apply or only fill in as changes of the user).
+4. More rules (battery, fans, TCC, iGPU, ASPM, GPU mode, ...).
+5. What the settings are good for: comparison with the default values of the modes of the firmware
+   (`mode_descriptor_map[...].default_value`).

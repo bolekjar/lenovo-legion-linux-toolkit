@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright Jaroslav Bolek 2026
+ *
+ * Author(s):
+ *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
+ */
+#include "Advisor.h"
+#include "Rule.h"
+#include "SourcesSnapshot.h"
+
+#include "../DataSource.h"
+
+#include <QHash>
+
+namespace LenovoLegionGui::Advisor {
+
+namespace {
+
+/*
+ * Changes come in bursts (a slider, a batch of fields, the reload of many data sources)
+ */
+constexpr int EVALUATE_DELAY_MS = 200;
+
+}
+
+Advisor::Advisor(QObject *parent) :
+    QObject(parent),
+    m_model(this),
+    m_ignored(m_settings.ignored()),
+    m_enabled(m_settings.enabled())
+{
+    m_timer.setSingleShot(true);
+    m_timer.setInterval(EVALUATE_DELAY_MS);
+    connect(&m_timer,&QTimer::timeout,this,&Advisor::evaluate);
+
+    /*
+     * Own data sources of the data types of the rules: their data are loaded also without an open page and follow the
+     * notifications of the daemon like the data sources of the pages
+     */
+    for(const auto& rule : RuleRegistry::rules())
+    {
+        for(const QString& dataType : rule->dataTypes())
+        {
+            if(!m_dataTypes.contains(dataType))
+            {
+                m_dataTypes.insert(dataType);
+                (new DataSource(this))->setDataType(dataType);
+            }
+        }
+    }
+
+    connect(DataSourceHub::instance(),&DataSourceHub::sourceChanged,this,[this](DataSource* source) {
+        if(m_dataTypes.contains(source->dataType()))
+        {
+            schedule();
+        }
+    });
+
+    /*
+     * A deleted page may take its changes not applied yet with it
+     */
+    connect(DataSourceHub::instance(),&DataSourceHub::sourceRemoved,this,&Advisor::schedule);
+
+    schedule();
+}
+
+bool Advisor::enabled() const
+{
+    return m_enabled;
+}
+
+void Advisor::setEnabled(bool enabled)
+{
+    if(enabled == m_enabled)
+    {
+        return;
+    }
+
+    m_enabled = enabled;
+    m_settings.setEnabled(enabled);
+
+    evaluate();
+}
+
+QObject *Advisor::model()
+{
+    return &m_model;
+}
+
+int Advisor::count(Severity severity) const
+{
+    return static_cast<int>(std::count_if(m_model.items().cbegin(),m_model.items().cend(),[severity](const AdvisorModel::Item& item) {
+        return item.state != AdvisorModel::State::Resolved && item.finding.severity == severity;
+    }));
+}
+
+int Advisor::count(AdvisorModel::State state) const
+{
+    return static_cast<int>(std::count_if(m_model.items().cbegin(),m_model.items().cend(),[state](const AdvisorModel::Item& item) {
+        return item.state == state;
+    }));
+}
+
+int Advisor::conflicts() const
+{
+    return count(Severity::Conflict);
+}
+
+int Advisor::warnings() const
+{
+    return count(Severity::Warning);
+}
+
+int Advisor::infos() const
+{
+    return count(Severity::Info);
+}
+
+int Advisor::pending() const
+{
+    return count(AdvisorModel::State::Pending);
+}
+
+int Advisor::resolved() const
+{
+    return count(AdvisorModel::State::Resolved);
+}
+
+int Advisor::worst() const
+{
+    int worst = -1;
+
+    for(const auto& item : m_model.items())
+    {
+        if(item.state != AdvisorModel::State::Resolved)
+        {
+            worst = std::max(worst,static_cast<int>(item.finding.severity));
+        }
+    }
+
+    return worst;
+}
+
+QString Advisor::summary() const
+{
+    auto counted = [](int count,const char* one,const char* more) {
+        return QString::number(count).append(' ').append(count == 1 ? one : more);
+    };
+
+    QStringList parts;
+
+    if(conflicts() > 0) parts.append(counted(conflicts(),"conflict","conflicts"));
+    if(warnings() > 0)  parts.append(counted(warnings(),"warning","warnings"));
+    if(infos() > 0)     parts.append(counted(infos(),"note","notes"));
+
+    QString text = parts.isEmpty() ? QString("No problems found in the settings") : parts.join(" · ");
+
+    if(pending() > 0)
+    {
+        text.append(" · ").append(QString::number(pending())).append(" caused by changes not applied yet");
+    }
+
+    if(resolved() > 0)
+    {
+        text.append(" · ").append(QString::number(resolved())).append(" fixed by changes not applied yet");
+    }
+
+    return text;
+}
+
+int Advisor::ignoredCount() const
+{
+    return static_cast<int>(m_ignored.size());
+}
+
+void Advisor::ignore(const QString &id)
+{
+    if(!m_ignored.contains(id))
+    {
+        m_ignored.append(id);
+        m_settings.setIgnored(m_ignored);
+        evaluate();
+    }
+}
+
+void Advisor::restoreIgnored()
+{
+    if(!m_ignored.isEmpty())
+    {
+        m_ignored.clear();
+        m_settings.setIgnored(m_ignored);
+        evaluate();
+    }
+}
+
+void Advisor::navigate(const QString &target)
+{
+    if(!target.isEmpty())
+    {
+        emit navigateRequested(target);
+    }
+}
+
+void Advisor::schedule()
+{
+    if(m_enabled)
+    {
+        m_timer.start();
+    }
+}
+
+void Advisor::evaluate()
+{
+    m_timer.stop();
+
+    QList<AdvisorModel::Item> items;
+
+    if(m_enabled)
+    {
+        const SourcesSnapshot applied(SourcesSnapshot::Kind::Applied);
+        const SourcesSnapshot pending(SourcesSnapshot::Kind::Pending);
+
+        QHash<QString,Finding> appliedFindings;
+        QHash<QString,Finding> pendingFindings;
+        QStringList            order;
+
+        for(const auto& rule : RuleRegistry::rules())
+        {
+            for(const Finding& finding : rule->evaluate(applied))
+            {
+                appliedFindings.insert(finding.id,finding);
+            }
+
+            for(const Finding& finding : rule->evaluate(pending))
+            {
+                pendingFindings.insert(finding.id,finding);
+                order.append(finding.id);
+            }
+        }
+
+        /*
+         * With the changes of the user: active or pending; only without them: resolved by the changes
+         */
+        for(const QString& id : std::as_const(order))
+        {
+            if(!m_ignored.contains(id))
+            {
+                items.append({ pendingFindings.value(id), appliedFindings.contains(id) ? AdvisorModel::State::Active : AdvisorModel::State::Pending });
+            }
+        }
+
+        for(auto it = appliedFindings.cbegin(); it != appliedFindings.cend(); ++it)
+        {
+            if(!pendingFindings.contains(it.key()) && !m_ignored.contains(it.key()))
+            {
+                items.append({ it.value(), AdvisorModel::State::Resolved });
+            }
+        }
+    }
+
+    m_model.setItems(std::move(items));
+
+    emit changed();
+}
+
+}

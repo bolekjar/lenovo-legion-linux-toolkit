@@ -117,13 +117,33 @@ Rectangle {
                         // The tab names the page, no title (the first section is aligned with the power profiles)
                         CpuControlPage   { title: ""; transparent: true; readonly property string tabText: "CPU Control"; readonly property string tabIcon: "cpu" }
                         CpuFrequencyPage { title: ""; transparent: true; readonly property string tabText: "CPU Freq Control"; readonly property string tabIcon: "frequency" }
-                        CpuPowerPage     { title: ""; transparent: true; readonly property string tabText: "CPU Power"; readonly property string tabIcon: "power" }
+                        CpuPowerPage     { title: ""; transparent: true; readonly property string tabText: "CPU Power"; readonly property string tabIcon: "power"; readonly property string advisorId: "cpu-power" }
                         GpuPage    { title: ""; transparent: true; readonly property string tabText: "GPU"; readonly property string tabIcon: "gpu" }
                         SystemPage { title: ""; transparent: true; readonly property string tabText: "System"; readonly property string tabIcon: "plug" }
-                        PowerPage  { title: ""; transparent: true; readonly property string tabText: "Power"; readonly property string tabIcon: "limits" }
+                        PowerPage  { title: ""; transparent: true; readonly property string tabText: "Power"; readonly property string tabIcon: "limits"; readonly property string advisorId: "power" }
                         FanCurvePage { title: ""; transparent: true; readonly property string tabText: "Fan Curve"; readonly property string tabIcon: "fan" }
                         DevicePage { title: ""; transparent: true; readonly property string tabText: "Device"; readonly property string tabIcon: "device" }
                     }
+                }
+
+                // Power assistant under the pages (UiDesign.md 9), the list of the findings opens above it
+                AdvisorBanner {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 8
+                }
+            }
+        }
+    }
+
+    // Finding of the power assistant: the tab of the page with the settings (advisorId of the page)
+    Connections {
+        target: advisor
+
+        function onNavigateRequested(target) {
+            for (let i = 0; i < pages.children.length; ++i) {
+                if (pages.children[i].advisorId === target) {
+                    tabs.currentIndex = i
+                    return
                 }
             }
         }
