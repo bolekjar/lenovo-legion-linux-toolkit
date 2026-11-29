@@ -12,10 +12,13 @@
 #include <MessageRegistry.pb.h>
 #include <Other.pb.h>
 
+#include <optional>
+
 namespace LenovoLegionDaemon::Kit {
 
 /*
- * PCIe ASPM policy of the kernel: the current one ([...]) and the offered ones
+ * PCIe ASPM policy of the kernel: the current one ([...]) and the offered ones. Not sent when the BIOS keeps the control
+ * of ASPM (ACPI FADT): the kernel refuses every policy then (EPERM).
  */
 class SysFsDataProviderPCIeASPM : public SysFsDataProvider
 {
@@ -33,6 +36,10 @@ private:
 
     legion::messages::PcieAspm read() const;
     void settable(legion::messages::PcieAspm& aspm,Origin origin) const;
+
+    bool osControl() const;
+
+    mutable std::optional<bool> m_osControl;      // probed once
 };
 
 }

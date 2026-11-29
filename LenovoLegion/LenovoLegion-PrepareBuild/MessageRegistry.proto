@@ -47,5 +47,5 @@ enum DataType {
   IGPU_FREQUENCY      = 27 [(legion.ui.module) = "IGPUFrequency", (legion.ui.message) = "legion.messages.IGpuFrequency",
                             (legion.ui.available_from) = "max_limit", (legion.ui.unavailable_reason) = "No Intel integrated GPU (i915, xe) was found"];
   PCIE_ASPM           = 28 [(legion.ui.module) = "PCIeASPM", (legion.ui.message) = "legion.messages.PcieAspm",
-                            (legion.ui.available_from) = "policy", (legion.ui.unavailable_reason) = "PCIe ASPM is not available (disabled by the kernel or the BIOS)"];
+                            (legion.ui.available_from) = "policy", (legion.ui.unavailable_reason) = "The BIOS keeps the control of PCIe ASPM (ACPI FADT) or the kernel has it disabled, the policy can not be changed"];
 }

@@ -11,15 +11,63 @@
 
 #include <KitLog.h>
 
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+
 namespace LenovoLegionDaemon::Kit {
 
 SysFsDataProviderPCIeASPM::SysFsDataProviderPCIeASPM(SysFsDriverManager* sysFsDriverManager) : SysFsDataProvider(sysFsDriverManager,dataType) {}
+
+bool SysFsDataProviderPCIeASPM::osControl() const
+{
+    if(m_osControl.has_value())
+    {
+        return *m_osControl;
+    }
+
+    const SysFsDriverPcieAspm::Aspm driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverPcieAspm::DRIVER_NAME));
+
+    /*
+     * The current policy written again: the kernel changes nothing (the same policy), but refuses it with EPERM when the
+     * BIOS keeps the control of ASPM (ACPI FADT) or with pcie_aspm=off
+     */
+    QString current;
+
+    for(const QString& policy : getData(driver.m_policy).split(' ',Qt::SkipEmptyParts))
+    {
+        if(policy.startsWith('[') && policy.endsWith(']'))
+        {
+            current = policy.mid(1,policy.size() - 2);
+        }
+    }
+
+    bool control = true;
+    const int fd = ::open(driver.m_policy.c_str(),O_WRONLY);
+
+    if(fd >= 0)
+    {
+        const QByteArray data = current.toUtf8();
+
+        control = ::write(fd,data.constData(),static_cast<size_t>(data.size())) >= 0 || errno != EPERM;
+        ::close(fd);
+    }
+
+    if(!control)
+    {
+        LOG_I("PCIe ASPM is controlled by the BIOS (ACPI FADT), the kernel does not allow to change the policy");
+    }
+
+    m_osControl = control;
+
+    return control;
+}
 
 legion::messages::PcieAspm SysFsDataProviderPCIeASPM::read() const
 {
     legion::messages::PcieAspm aspm;
 
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverPcieAspm::DRIVER_NAME))
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverPcieAspm::DRIVER_NAME) || !osControl())
     {
         return aspm;
     }
@@ -67,9 +115,6 @@ QByteArray SysFsDataProviderPCIeASPM::deserializeAndSetData(const QByteArray &da
 
     const SysFsDriverPcieAspm::Aspm driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverPcieAspm::DRIVER_NAME));
 
-    /*
-     * The kernel refuses it when the BIOS does not allow ASPM (FADT) or pcie_aspm=off (the error is sent to the client)
-     */
     setData(driver.m_policy,std::string_view(aspm.policy()));
 
     return {};
@@ -98,7 +143,12 @@ void SysFsDataProviderPCIeASPM::settable(legion::messages::PcieAspm &aspm, Origi
         available.append(QString::fromStdString(std::string(item)));
     }
 
-    if(!available.contains(policy))
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverPcieAspm::DRIVER_NAME) || !osControl())
+    {
+        skipField(origin,QString("PCIe ASPM policy=").append(policy),"controlled by the BIOS");
+        aspm.clear_policy();
+    }
+    else if(!available.contains(policy))
     {
         skipField(origin,QString("PCIe ASPM policy=").append(policy),QString("available: ").append(available.join(',')));
         aspm.clear_policy();

@@ -39,7 +39,30 @@ void SysFsDriverIGpuFrequency::init()
     for(const auto& card : cards)
     {
         /*
-         * i915: the files of the card
+         * i915 with more GTs (Meteor Lake and newer: render gt0, media gt1): the files of the render GT. The files of
+         * the card are written to all GTs, which have different ranges (e.g. render 550 - 1900 MHz, media 100 -
+         * 1300 MHz), so one of them always rejects the value (EINVAL).
+         */
+        const std::filesystem::path gt = card / "gt" / "gt0";
+
+        if(std::filesystem::exists(gt / "rps_max_freq_mhz") && std::filesystem::exists(gt / "rps_RP0_freq_mhz"))
+        {
+            m_descriptor["i915"]      = card;
+            m_descriptor["min"]       = gt / "rps_min_freq_mhz";
+            m_descriptor["max"]       = gt / "rps_max_freq_mhz";
+            m_descriptor["rpn"]       = gt / "rps_RPn_freq_mhz";
+            m_descriptor["rp0"]       = gt / "rps_RP0_freq_mhz";
+
+            if(std::filesystem::exists(gt / "rps_boost_freq_mhz")) m_descriptor["boost"]     = gt / "rps_boost_freq_mhz";
+            if(std::filesystem::exists(gt / "rps_RP1_freq_mhz"))   m_descriptor["efficient"] = gt / "rps_RP1_freq_mhz";
+            if(std::filesystem::exists(gt / "rps_act_freq_mhz"))   m_descriptor["current"]   = gt / "rps_act_freq_mhz";
+
+            LOG_D(QString("Intel iGPU frequency (i915, render GT) found: ") + gt.c_str());
+            return;
+        }
+
+        /*
+         * i915 with one GT: the files of the card
          */
         if(std::filesystem::exists(card / "gt_max_freq_mhz") && std::filesystem::exists(card / "gt_RP0_freq_mhz"))
         {

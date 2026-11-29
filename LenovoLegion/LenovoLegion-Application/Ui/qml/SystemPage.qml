@@ -9,11 +9,10 @@ SettingsPage {
 
     columnWidth: 540
 
-    // PCIe ASPM policy of the kernel, hidden when the kernel does not offer it
+    // PCIe ASPM policy of the kernel, the reason when it can not be changed (e.g. the BIOS keeps the control)
     AutoSection {
         title: "PCIe Power Saving"
         dataType: "PCIE_ASPM"
         applyBar: true
-        hideWhenAbsent: true
     }
 }

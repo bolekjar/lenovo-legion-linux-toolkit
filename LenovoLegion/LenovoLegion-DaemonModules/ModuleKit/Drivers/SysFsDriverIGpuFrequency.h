@@ -12,8 +12,9 @@
 namespace LenovoLegionDaemon::Kit {
 
 /*
- * Frequency of the Intel integrated GPU: i915 (gt_min / max / boost / RPn / RP0 / RP1 / act_freq_mhz of the DRM card) or
- * xe (device/tile0/gt0/freq0: min / max / rpn / rp0 / rpe / act_freq). The first DRM card of these drivers.
+ * Frequency of the Intel integrated GPU: i915 (gt/gt0/rps_min / max / boost / RPn / RP0 / RP1 / act_freq_mhz of the render
+ * GT, gt_*_freq_mhz of the DRM card with one GT) or xe (device/tile0/gt0/freq0: min / max / rpn / rp0 / rpe / act_freq).
+ * The first DRM card of these drivers.
  */
 class SysFsDriverIGpuFrequency : public SysFsDriver
 {
