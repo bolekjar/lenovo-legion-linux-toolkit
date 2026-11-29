@@ -14,7 +14,7 @@ Popup {
     readonly property var severityNames: ["Note", "Warning", "Conflict"]
 
     padding: 8
-    height: Math.min(maximumHeight, list.contentHeight + topPadding + bottomPadding + (empty.visible ? empty.implicitHeight : 0))
+    height: Math.min(maximumHeight, column.implicitHeight + topPadding + bottomPadding)
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
 
     background: Rectangle {
@@ -24,149 +24,247 @@ Popup {
         border.color: theme.groupBorder
     }
 
-    Label {
-        id: empty
-
-        width: parent.width
-        visible: list.count === 0
-        text: "No problems found in the settings."
-        color: theme.disabledText
-        horizontalAlignment: Text.AlignHCenter
-        padding: 12
-    }
-
-    ListView {
-        id: list
-
-        anchors.fill: parent
+    contentItem: Flickable {
         clip: true
-        spacing: 6
-        model: advisor.model
+        contentWidth: width
+        contentHeight: column.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
 
         ScrollBar.vertical: ThemedScrollBar {}
 
-        delegate: Rectangle {
-            id: card
+        ColumnLayout {
+            id: column
 
-            required property string findingId
-            required property int    severity
-            required property int    findingState
-            required property string title
-            required property string text
-            required property string recommendation
-            required property string target
+            width: parent.width - 12
+            spacing: 6
 
-            // AdvisorModel::State: 0 active, 1 caused by a change not applied yet, 2 fixed by a change not applied yet
-            readonly property bool pendingChange: findingState === 1
-            readonly property bool resolved: findingState === 2
-
-            width: ListView.view.width - 12
-            implicitHeight: content.implicitHeight + 16
-            radius: theme.radius
-            color: theme.groupBackground
-            border.width: 1
-            border.color: theme.groupBorder
-            opacity: resolved ? 0.65 : 1
-
-            Rectangle {
-                width: 5
-                height: parent.height
-                radius: 2
-                color: card.resolved ? "#3fb950" : panel.severityColors[card.severity]
+            // Effective values of the settings (Metric) by groups: value, a change not applied yet as "old → new",
+            // what limits the value and more about it
+            Label {
+                visible: advisor.metrics.length > 0
+                text: "Effective settings"
+                font.bold: true
+                color: theme.text
             }
 
-            ColumnLayout {
-                id: content
+            GridLayout {
+                Layout.fillWidth: true
+                visible: advisor.metrics.length > 0
+                columns: Math.max(1, Math.floor(width / 260))
+                columnSpacing: 6
+                rowSpacing: 6
 
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.leftMargin: 16
-                anchors.rightMargin: 10
-                anchors.topMargin: 8
-                spacing: 4
+                Repeater {
+                    model: advisor.metrics
 
-                RowLayout {
+                    delegate: Rectangle {
+                        id: tile
+
+                        required property var modelData
+
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        Layout.alignment: Qt.AlignTop
+                        implicitHeight: tileContent.implicitHeight + 12
+                        radius: theme.radius
+                        color: theme.groupBackground
+                        border.width: 1
+                        border.color: tile.modelData.changed ? theme.modified : theme.groupBorder
+
+                        ColumnLayout {
+                            id: tileContent
+
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 6
+                            anchors.leftMargin: 10
+                            spacing: 1
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: tile.modelData.group + " · " + tile.modelData.label
+                                font.pixelSize: theme.fontPixelSize - 1
+                                color: theme.disabledText
+                                elide: Text.ElideRight
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: tile.modelData.changed && tile.modelData.appliedText.length > 0
+                                      ? tile.modelData.appliedText + "  →  " + tile.modelData.text
+                                      : tile.modelData.text
+                                font.bold: true
+                                font.pixelSize: theme.fontPixelSize + 3
+                                color: tile.modelData.changed ? theme.modified : theme.text
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                visible: tile.modelData.limitedBy.length > 0
+                                text: "Limited by " + tile.modelData.limitedBy
+                                font.pixelSize: theme.fontPixelSize - 1
+                                color: panel.severityColors[1]
+                                wrapMode: Text.Wrap
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                visible: tile.modelData.detail.length > 0
+                                text: tile.modelData.detail
+                                font.pixelSize: theme.fontPixelSize - 1
+                                color: theme.disabledText
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                }
+            }
+
+            Label {
+                Layout.topMargin: 4
+                text: "Findings"
+                font.bold: true
+                color: theme.text
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: findings.count === 0
+                text: "No problems found in the settings."
+                color: theme.disabledText
+                padding: 6
+            }
+
+            Repeater {
+                id: findings
+
+                model: advisor.model
+
+                delegate: Rectangle {
+                    id: card
+
+                    required property string findingId
+                    required property int    severity
+                    required property int    findingState
+                    required property string title
+                    required property string text
+                    required property string recommendation
+                    required property string target
+
+                    // AdvisorModel::State: 0 active, 1 caused by a change not applied yet, 2 fixed by a change not applied yet
+                    readonly property bool pendingChange: findingState === 1
+                    readonly property bool resolved: findingState === 2
+
                     Layout.fillWidth: true
-                    spacing: 8
+                    implicitHeight: content.implicitHeight + 16
+                    radius: theme.radius
+                    color: theme.groupBackground
+                    border.width: 1
+                    border.color: theme.groupBorder
+                    opacity: resolved ? 0.65 : 1
 
-                    Label {
-                        text: panel.severityNames[card.severity]
-                        font.bold: true
-                        font.pixelSize: theme.fontPixelSize - 1
+                    Rectangle {
+                        width: 5
+                        height: parent.height
+                        radius: 2
                         color: card.resolved ? "#3fb950" : panel.severityColors[card.severity]
                     }
 
-                    Label {
-                        Layout.fillWidth: true
-                        text: card.title
-                        font.bold: true
-                        font.strikeout: card.resolved
-                        color: theme.text
-                        wrapMode: Text.Wrap
-                    }
+                    ColumnLayout {
+                        id: content
 
-                    // The finding depends on changes not applied yet
-                    Label {
-                        visible: card.pendingChange || card.resolved
-                        text: card.resolved ? "Fixed by your changes" : "After Apply"
-                        font.pixelSize: theme.fontPixelSize - 2
-                        color: card.resolved ? "#3fb950" : theme.modified
-                        padding: 2
-                        leftPadding: 6
-                        rightPadding: 6
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 10
+                        anchors.topMargin: 8
+                        spacing: 4
 
-                        background: Rectangle {
-                            radius: height / 2
-                            color: "transparent"
-                            border.width: 1
-                            border.color: card.resolved ? "#3fb950" : theme.modified
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Label {
+                                text: panel.severityNames[card.severity]
+                                font.bold: true
+                                font.pixelSize: theme.fontPixelSize - 1
+                                color: card.resolved ? "#3fb950" : panel.severityColors[card.severity]
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: card.title
+                                font.bold: true
+                                font.strikeout: card.resolved
+                                color: theme.text
+                                wrapMode: Text.Wrap
+                            }
+
+                            // The finding depends on changes not applied yet
+                            Label {
+                                visible: card.pendingChange || card.resolved
+                                text: card.resolved ? "Fixed by your changes" : "After Apply"
+                                font.pixelSize: theme.fontPixelSize - 2
+                                color: card.resolved ? "#3fb950" : theme.modified
+                                padding: 2
+                                leftPadding: 6
+                                rightPadding: 6
+
+                                background: Rectangle {
+                                    radius: height / 2
+                                    color: "transparent"
+                                    border.width: 1
+                                    border.color: card.resolved ? "#3fb950" : theme.modified
+                                }
+                            }
                         }
-                    }
-                }
 
-                Label {
-                    Layout.fillWidth: true
-                    text: card.text
-                    color: theme.text
-                    wrapMode: Text.Wrap
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    visible: !card.resolved && card.recommendation.length > 0
-                    text: "Recommendation: " + card.recommendation
-                    color: theme.disabledText
-                    wrapMode: Text.Wrap
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 2
-                    visible: !card.resolved
-                    spacing: 8
-
-                    Item {
-                        Layout.fillWidth: true
-                    }
-
-                    ThemedButton {
-                        visible: card.target.length > 0
-                        text: "Show"
-                        onClicked: {
-                            advisor.navigate(card.target)
-                            panel.close()
+                        Label {
+                            Layout.fillWidth: true
+                            text: card.text
+                            color: theme.text
+                            wrapMode: Text.Wrap
                         }
-                    }
 
-                    ThemedButton {
-                        text: "Ignore"
-                        onClicked: advisor.ignore(card.findingId)
+                        Label {
+                            Layout.fillWidth: true
+                            visible: !card.resolved && card.recommendation.length > 0
+                            text: "Recommendation: " + card.recommendation
+                            color: theme.disabledText
+                            wrapMode: Text.Wrap
+                        }
 
-                        ThemedToolTip {
-                            visible: parent.hovered
-                            delay: 500
-                            text: "Do not show this finding any more (Settings: Power assistant)"
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 2
+                            visible: !card.resolved
+                            spacing: 8
+
+                            Item {
+                                Layout.fillWidth: true
+                            }
+
+                            ThemedButton {
+                                visible: card.target.length > 0
+                                text: "Show"
+                                onClicked: {
+                                    advisor.navigate(card.target)
+                                    panel.close()
+                                }
+                            }
+
+                            ThemedButton {
+                                text: "Ignore"
+                                onClicked: advisor.ignore(card.findingId)
+
+                                ThemedToolTip {
+                                    visible: parent.hovered
+                                    delay: 500
+                                    text: "Do not show this finding any more (Settings: Power assistant)"
+                                }
+                            }
                         }
                     }
                 }

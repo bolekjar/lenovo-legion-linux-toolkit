@@ -55,7 +55,9 @@ SOURCES += \
         Ui/Advisor/Advisor.cpp \
         Ui/Advisor/AdvisorModel.cpp \
         Ui/Advisor/AdvisorSettings.cpp \
-        Ui/Advisor/RuleRegistry.cpp \
+        Ui/Advisor/Metrics/CpuFrequencyMetrics.cpp \
+        Ui/Advisor/Metrics/CpuPowerMetrics.cpp \
+        Ui/Advisor/Metrics/GpuMetrics.cpp \
         Ui/Advisor/SourcesSnapshot.cpp \
         Ui/Advisor/Rules/RuleCpuFrequencyCapped.cpp \
         Ui/Advisor/Rules/RuleLowWattageAdapter.cpp \
@@ -74,6 +76,9 @@ HEADERS += \
         Ui/Advisor/AdvisorModel.h \
         Ui/Advisor/AdvisorSettings.h \
         Ui/Advisor/Finding.h \
+        Ui/Advisor/Metric.h \
+        Ui/Advisor/Metrics/Common.h \
+        Ui/Advisor/Registry.h \
         Ui/Advisor/Rule.h \
         Ui/Advisor/Snapshot.h \
         Ui/Advisor/SourcesSnapshot.h \

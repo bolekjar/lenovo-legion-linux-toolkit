@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "Advisor.h"
+#include "Metric.h"
 #include "Rule.h"
 #include "SourcesSnapshot.h"
 
@@ -38,15 +39,24 @@ Advisor::Advisor(QObject *parent) :
      * Own data sources of the data types of the rules: their data are loaded also without an open page and follow the
      * notifications of the daemon like the data sources of the pages
      */
-    for(const auto& rule : RuleRegistry::rules())
+    QStringList dataTypes;
+
+    for(const auto& rule : RuleRegistry::items())
     {
-        for(const QString& dataType : rule->dataTypes())
+        dataTypes.append(rule->dataTypes());
+    }
+
+    for(const auto& metric : MetricRegistry::items())
+    {
+        dataTypes.append(metric->dataTypes());
+    }
+
+    for(const QString& dataType : std::as_const(dataTypes))
+    {
+        if(!m_dataTypes.contains(dataType))
         {
-            if(!m_dataTypes.contains(dataType))
-            {
-                m_dataTypes.insert(dataType);
-                (new DataSource(this))->setDataType(dataType);
-            }
+            m_dataTypes.insert(dataType);
+            (new DataSource(this))->setDataType(dataType);
         }
     }
 
@@ -169,6 +179,16 @@ QString Advisor::summary() const
     return text;
 }
 
+QVariantList Advisor::metrics() const
+{
+    return m_metrics;
+}
+
+QString Advisor::headline() const
+{
+    return m_headline;
+}
+
 int Advisor::ignoredCount() const
 {
     return static_cast<int>(m_ignored.size());
@@ -216,16 +236,64 @@ void Advisor::evaluate()
 
     QList<AdvisorModel::Item> items;
 
+    m_metrics.clear();
+    m_headline.clear();
+
     if(m_enabled)
     {
         const SourcesSnapshot applied(SourcesSnapshot::Kind::Applied);
         const SourcesSnapshot pending(SourcesSnapshot::Kind::Pending);
 
+        /*
+         * Effective values in the order of the metrics, the value with the changes not applied yet and without them
+         */
+        std::vector<const Metric*> metrics;
+
+        for(const auto& metric : MetricRegistry::items())
+        {
+            metrics.push_back(metric.get());
+        }
+
+        std::stable_sort(metrics.begin(),metrics.end(),[](const Metric* a,const Metric* b) { return a->order() < b->order(); });
+
+        QStringList headline;
+
+        for(const Metric* metric : metrics)
+        {
+            const auto value = metric->evaluate(pending);
+
+            if(!value)
+            {
+                continue;
+            }
+
+            const auto    appliedValue = metric->evaluate(applied);
+            const QString appliedText  = appliedValue ? appliedValue->text : QString();
+
+            m_metrics.append(QVariantMap {
+                { "id",          metric->id()                       },
+                { "group",       metric->group()                    },
+                { "label",       metric->label()                    },
+                { "text",        value->text                        },
+                { "appliedText", appliedText                        },
+                { "changed",     appliedText != value->text         },
+                { "limitedBy",   value->limitedBy                   },
+                { "detail",      value->detail                      }
+            });
+
+            if(metric->headline())
+            {
+                headline.append(metric->headlineText(*value));
+            }
+        }
+
+        m_headline = headline.join(" · ");
+
         QHash<QString,Finding> appliedFindings;
         QHash<QString,Finding> pendingFindings;
         QStringList            order;
 
-        for(const auto& rule : RuleRegistry::rules())
+        for(const auto& rule : RuleRegistry::items())
         {
             for(const Finding& finding : rule->evaluate(applied))
             {

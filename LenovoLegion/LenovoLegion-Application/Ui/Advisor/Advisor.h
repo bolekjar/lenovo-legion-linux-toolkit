@@ -13,6 +13,7 @@
 #include <QObject>
 #include <QSet>
 #include <QTimer>
+#include <QVariantList>
 
 namespace LenovoLegionGui {
 class DataSource;
@@ -41,6 +42,12 @@ class Advisor : public QObject
     Q_PROPERTY(QString summary      READ summary      NOTIFY changed)
     Q_PROPERTY(int     ignoredCount READ ignoredCount NOTIFY changed)
 
+    // Effective values (Metric): [{id, group, label, text, appliedText, changed, limitedBy, detail}] in the order of the
+    // metrics, text with the changes not applied yet, appliedText without them
+    Q_PROPERTY(QVariantList metrics READ metrics NOTIFY changed)
+    // The main effective values in one line ("CPU 45 W sustained · up to 5.4 GHz · GPU 140 W")
+    Q_PROPERTY(QString headline     READ headline     NOTIFY changed)
+
 public:
 
     explicit Advisor(QObject* parent = nullptr);
@@ -57,6 +64,9 @@ public:
     int      worst() const;
     QString  summary() const;
     int      ignoredCount() const;
+
+    QVariantList metrics() const;
+    QString      headline() const;
 
     /*
      * The finding is not shown any more (Settings: restore)
@@ -89,6 +99,8 @@ private:
     QTimer            m_timer;
     QSet<QString>     m_dataTypes;        // data types of the rules
     QStringList       m_ignored;
+    QVariantList      m_metrics;
+    QString           m_headline;
     bool              m_enabled;
 };
 

@@ -273,6 +273,13 @@ Requirements of the author (2026-11-29):
   (a change not applied yet causes it); only in "applied" is `resolved` (a change not applied yet fixes it).
 - **`Advisor`** (context property `advisor`): `enabled`, `model`, `conflicts`, `warnings`, `infos`, `pending`,
   `worst`, `summary`, `ignore(id)`, `restoreIgnored()`, `ignoredCount`, `navigate(target)` → `navigateRequested`.
+- **`Metric`** (interface, `ADVISOR_METRIC(Class)`, the same registry as the rules, `Registry<T>`): an effective value
+  of the settings (`MetricValue`: `text`, `limitedBy`, `detail`), `group` (CPU, GPU), `label`, `order`; `headline`
+  metrics are in the banner. Evaluated on both snapshots, a value changed by the changes not applied yet is shown as
+  "old → new". Metrics now: CPU sustained power (long term limit, the short term limit and the power source),
+  short term power, highest frequency (Max of the threads, turbo / boost, MAX performance), throttling temperature
+  (temperature limit, TCC offset), threads (disabled, SMT), GPU highest power (TGP + Dynamic Boost), GPU
+  temperature limit. `Advisor.metrics`, `Advisor.headline`.
 - **`AdvisorSettings`** (group `Advisor` of the settings of the GUI): enabled, ignored findings.
 - **Navigation**: a page which can be the target of a finding has `advisorId` (e.g. `"power"`); the home page selects
   the tab with this id on `navigateRequested`.

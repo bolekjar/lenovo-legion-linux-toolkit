@@ -8,12 +8,12 @@
 #pragma once
 
 #include "Finding.h"
+#include "Registry.h"
 #include "Snapshot.h"
 
 #include <QStringList>
 
 #include <memory>
-#include <vector>
 
 namespace LenovoLegionGui::Advisor {
 
@@ -38,21 +38,7 @@ public:
     virtual QList<Finding>  evaluate(const Snapshot& snapshot) const = 0;
 };
 
-/*
- * Rules registered by ADVISOR_RULE (static initialization of the application)
- */
-class RuleRegistry
-{
-public:
-
-    static const std::vector<std::unique_ptr<Rule>>& rules();
-
-    static bool add(std::unique_ptr<Rule> rule);
-
-private:
-
-    static std::vector<std::unique_ptr<Rule>>& storage();
-};
+using RuleRegistry = Registry<Rule>;
 
 }
 

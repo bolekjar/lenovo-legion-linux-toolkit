@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
-// Power assistant (UiDesign.md 9): one line with the summary of the findings in the color of the worst one, a click
-// opens the list of the findings (AdvisorPanel) above the banner. Independent of the pages, data from "advisor".
+// Power assistant (UiDesign.md 9): one line with the main effective values of the settings and the number of the
+// findings in the color of the worst one, a click opens the effective values and the findings (AdvisorPanel) above
+// it. Independent of the pages, data from "advisor".
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -11,6 +12,16 @@ Rectangle {
     // Colors of the severities (Advisor::Severity: 0 info, 1 warning, 2 conflict), also used by AdvisorPanel
     readonly property var severityColors: ["#58a6ff", "#ffb347", "#e5534b"]
     readonly property color stateColor: advisor.worst >= 0 ? severityColors[advisor.worst] : "#3fb950"
+
+    readonly property string findingsText: {
+        const parts = []
+
+        if (advisor.conflicts > 0) parts.push(advisor.conflicts + (advisor.conflicts === 1 ? " conflict" : " conflicts"))
+        if (advisor.warnings > 0)  parts.push(advisor.warnings + (advisor.warnings === 1 ? " warning" : " warnings"))
+        if (advisor.infos > 0)     parts.push(advisor.infos + (advisor.infos === 1 ? " note" : " notes"))
+
+        return parts.length > 0 ? parts.join(" · ") : "No problems"
+    }
 
     visible: advisor.enabled
     implicitHeight: 34
@@ -54,11 +65,30 @@ Rectangle {
             color: hover.hovered ? theme.itemHoverText : theme.text
         }
 
+        // The main effective values, the findings without them
         Label {
             Layout.fillWidth: true
-            text: advisor.summary
+            text: advisor.headline.length > 0 ? advisor.headline : advisor.summary
             elide: Text.ElideRight
             color: theme.disabledText
+        }
+
+        // Number of the findings in the color of the worst one
+        Label {
+            visible: advisor.headline.length > 0
+            text: banner.findingsText
+            font.pixelSize: theme.fontPixelSize - 1
+            color: banner.stateColor
+            padding: 2
+            leftPadding: 8
+            rightPadding: 8
+
+            background: Rectangle {
+                radius: height / 2
+                color: "transparent"
+                border.width: 1
+                border.color: banner.stateColor
+            }
         }
 
         Label {
