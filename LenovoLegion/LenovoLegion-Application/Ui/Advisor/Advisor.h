@@ -95,6 +95,11 @@ public:
     Q_INVOKABLE bool         canFillFix(const QString& id) const;
     Q_INVOKABLE void         applyFix(const QString& id,bool now);
 
+    /*
+     * The daemon drops the collected power statistics, the collection starts again (the measured values of a new test)
+     */
+    Q_INVOKABLE void         resetStatistics();
+
 signals:
 
     void changed();

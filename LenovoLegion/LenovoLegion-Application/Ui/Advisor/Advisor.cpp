@@ -399,6 +399,14 @@ void Advisor::applyFix(const QString &id, bool now)
     schedule();
 }
 
+void Advisor::resetStatistics()
+{
+    if(DataSource* statistics = m_ownSources.value("POWER_STATISTICS"))
+    {
+        statistics->applyValues({ { "reset", true } });
+    }
+}
+
 void Advisor::schedule()
 {
     if(m_enabled)

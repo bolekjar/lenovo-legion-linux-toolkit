@@ -504,6 +504,7 @@ SettingsPage {
             id: statistics
 
             dataType: "POWER_STATISTICS"
+            interval: 5000      // the number of the collected samples grows
         }
 
         SwitchRow {
@@ -512,6 +513,27 @@ SettingsPage {
             description: "The daemon samples the CPU power, temperature and throttling every second and keeps the last 10 minutes in memory, also without the application. The assistant compares them with the settings."
             checked: statistics.value("enabled", statistics.revision) === true
             onToggled: value => statistics.applyValues({ "enabled": value })
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: statistics.available && statistics.value("enabled", statistics.revision) === true
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                text: "Collected " + statistics.value("sample_count", statistics.revision) + " s of the last 10 minutes."
+                color: theme.disabledText
+                wrapMode: Text.Wrap
+            }
+
+            ThemedButton {
+                text: "Reset Statistics"
+                onClicked: {
+                    statistics.applyValues({ "reset": true })
+                    notifications.notify("Power Assistant", "The collected statistics were reset", "info")
+                }
+            }
         }
 
         RowLayout {

@@ -280,16 +280,22 @@ QByteArray SysFsDataProviderPowerStatistics::settableData(const QByteArray &data
 {
     return settableMessage<legion::messages::PowerStatistics>(data,[](legion::messages::PowerStatistics& statistics) {
         /*
-         * Only the switch is written, the statistics are read only
+         * Only the switch and the reset are written, the statistics are read only
          */
         const bool has     = statistics.has_enabled();
         const bool enabled = statistics.enabled();
+        const bool reset   = statistics.has_reset() && statistics.reset();
 
         statistics.Clear();
 
         if(has)
         {
             statistics.set_enabled(enabled);
+        }
+
+        if(reset)
+        {
+            statistics.set_reset(true);
         }
     });
 }
@@ -301,6 +307,12 @@ QByteArray SysFsDataProviderPowerStatistics::deserializeAndSetData(const QByteAr
     if(statistics.has_enabled())
     {
         setEnabled(statistics.enabled());
+    }
+
+    if(statistics.has_reset() && statistics.reset())
+    {
+        LOG_D("Power statistics: reset");
+        reset();
     }
 
     return {};

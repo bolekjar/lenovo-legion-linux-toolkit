@@ -48,4 +48,7 @@ message PowerStatistics
 
     // Windows of the last 10 s, 1 min and 10 min (in this order)
     repeated Window windows = 4 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // Write only: true drops the collected samples, the collection starts again (never sent by the daemon, not saved)
+    bool   reset            = 5 [(legion.ui.field) = { widget: HIDDEN }];
 }

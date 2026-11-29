@@ -132,11 +132,30 @@ Popup {
 
             // Effective values of the settings (Metric) by groups: value, a change not applied yet as "old → new",
             // what limits the value and more about it
-            Label {
+            RowLayout {
+                Layout.fillWidth: true
                 visible: advisor.metrics.length > 0
-                text: "Effective settings"
-                font.bold: true
-                color: theme.text
+                spacing: 8
+
+                Label {
+                    Layout.fillWidth: true
+                    text: "Effective settings"
+                    font.bold: true
+                    color: theme.text
+                }
+
+                // The measured values (statistics of the daemon) of a new test
+                ThemedButton {
+                    visible: advisor.metrics.some(metric => metric.group === "Measured")
+                    text: "Reset Measured"
+                    onClicked: advisor.resetStatistics()
+
+                    ThemedToolTip {
+                        visible: parent.hovered
+                        delay: 500
+                        text: "The daemon drops the collected statistics and starts again, e.g. before a new test"
+                    }
+                }
             }
 
             GridLayout {
