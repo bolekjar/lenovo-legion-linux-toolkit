@@ -81,6 +81,16 @@
   each with an effect (static, breath, wave with direction, smooth), speed, brightness and the colors of the 4 zones;
   the presets are kept by the daemon (the keyboard can not be read).
 
+**Power assistant**
+- A bar under the tabs of the Home page tells what the settings really give: the effective CPU and GPU power, the
+  highest frequency, the throttling temperature and what limits them, also for changes not applied yet.
+- What the settings are good for, compared with the default values of the modes of the firmware of the notebook.
+- Conflicts, warnings and notes (e.g. a short term limit below the long term limit, turbo off in a high power mode,
+  a fan curve too low for the limits, settings which waste the battery) with fixes shown before they are applied.
+- Measured by the daemon all the time (the last 10 minutes in memory): CPU power, temperature and thermal throttling
+  (also per core), iGPU throttling, the time the discrete GPU is awake; the NVIDIA power only while the application
+  runs (NVML would keep the GPU awake). Sampling interval and refresh in Settings.
+
 **Monitoring**
 - Live charts of the CPU and GPU temperatures, fan speeds, CPU power and frequencies with warning and critical
   thresholds.
@@ -127,7 +137,7 @@
             │ local socket /run/lenovo-legion/
  ┌──────────▼───────────────────────────┼──────────┐
  │ LenovoLegion-Daemon (root, systemd)  │          │
- │ framework + modules/*.so (19 modules)│          │
+ │ framework + modules/*.so (27 modules)│          │
  └──────────┬───────────────────────────┼──────────┘
             │ sysfs, hwmon, powercap, NVML, HID
  ┌──────────▼───────────────────────────▼──────────┐

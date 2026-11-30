@@ -180,6 +180,9 @@ below apply a profile saved on the Profiles page at once.
 
 The tabs:
 
+The **Power assistant** bar under the tabs tells what the settings really give and where they conflict (see Power \
+Assistant).
+
 - **CPU Control** – SMT (Hyper-Threading), cores on/off and the governor of every CPU; P-cores and E-cores are \
 shown separately on hybrid Intel CPUs
 - **CPU Freq Control** – minimum and maximum frequency of every CPU
@@ -194,6 +197,46 @@ firmware), labeled by the sensor temperatures of the points; fan full speed
 - **Device** – touchpad, Windows key, Fn lock, camera power, display overdrive, battery conservation mode (charging stops at about 80 %), rapid charge, USB charging when off, turning the notebook on (Instant Boot by the charger or USB-C, Flip to Start by opening the lid) and the GPU mode (hybrid, iGPU only, dGPU only; needs a restart)
 
 Tabs with the Lenovo icon need the Lenovo Legion kernel driver; without it they are shown grayed with the reason." },
+
+        { title: "Power Assistant", icon: "power", text:
+"## Power Assistant
+
+Many settings depend on each other: the power profile, the CPU and GPU power limits, the P-State and the energy \
+preference, the frequencies, disabled threads, the TCC offset, the fan curve and the power adapter. The **Power \
+assistant** bar under the tabs of the Home page tells what they really give, what they are good for and where they \
+conflict. It reacts to every change at once, also to a change you did not apply yet.
+
+The bar shows the main values (e.g. *CPU 90 W sustained · up to 5.4 GHz · GPU 175 W*) and the number of the findings \
+in the color of the worst one. A click opens the panel:
+
+- **Good for** – the CPU and GPU limits compared with the modes of the firmware of your notebook (*CPU like \
+Performance · GPU like Balanced*) and what the settings suit (gaming, work on the CPU, quiet work)
+- **Effective settings** – sustained and short term CPU power, highest frequency, throttling temperature, threads, \
+GPU power and temperature limit, each with what limits it; a change not applied yet is shown as *old → new*
+- **Measured** – what really happened (see below); ↺ resets one measurement, **Reset All Measured** all of them, \
+**Details ▸** opens a table (e.g. the throttling of every core)
+- **Findings** – conflicts, warnings and notes with the reason and a recommendation. **Help Me** shows the changes of \
+a fix (current → proposed value) and applies them at once or only fills them in on the page; nothing is changed \
+without your confirmation. **Show** opens the tab with the setting, **Ignore** hides the finding. *After Apply* marks \
+a finding caused by a change not applied yet, *Fixed by your changes* one which your change removes.
+
+**Measured values** are collected by the daemon all the time, also without the application, and kept in memory for \
+the last 10 minutes (nothing is saved):
+
+- CPU power (RAPL), the package temperature and the thermal throttling: *% at the limit* is the time at the \
+throttling temperature (TjMax − TCC offset); short throttles of single cores (temperature peaks) and of the whole CPU \
+(its temperature or the PROCHOT signal: the notebook tells the CPU to slow down, e.g. for a hot GPU or the power \
+supply at its limit) are only informative
+- throttling of the integrated GPU (only while it works) and the time the discrete GPU is awake (it is not woken)
+- power and clock limits of the NVIDIA GPU only while the application runs: reading it otherwise would keep the GPU \
+awake and drain the battery
+
+What the machine does not have is not shown: AMD processors have no throttling counters (only the temperature), \
+without an integrated or discrete GPU their values are missing.
+
+**Settings → Power Assistant** switches the assistant off, shows the ignored findings again, switches the collection \
+of the daemon off and sets the sampling interval of the daemon (default 1 s) and how often the application reads \
+the measured values (default 5 s)." },
 
         { title: "Keyboard", icon: "device", text:
 "## Keyboard
@@ -240,6 +283,12 @@ theme is applied at once to all pages.
 
 - Start minimized to the system tray, minimize to the tray on close
 - Debug and trace logging of the GUI
+
+**Power Assistant**
+
+- Show the power assistant, show the ignored findings again
+- Collect power statistics (the daemon samples the CPU power, temperature and throttling), the sampling interval of \
+the daemon, how often the measured values are read, reset of the statistics
 
 **Daemon**
 
