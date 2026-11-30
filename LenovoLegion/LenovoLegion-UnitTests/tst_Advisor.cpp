@@ -344,7 +344,8 @@ private slots:
 
         const auto withCores = metric("measured-cpu-throttling",snapshot);
 
-        QVERIFY(withCores->detail.contains("186 short throttle events"));
+        QVERIFY(withCores->detail.contains("81× the whole CPU"));
+        QVERIFY(withCores->detail.contains("105× single cores"));
         QCOMPARE(withCores->rows.size(),2);
         QCOMPARE(withCores->rows.first().first(),QString("Core 28"));
         QCOMPARE(withCores->columns.size(),withCores->rows.first().size());

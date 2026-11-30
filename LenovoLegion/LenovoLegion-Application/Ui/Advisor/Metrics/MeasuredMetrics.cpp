@@ -187,12 +187,26 @@ public:
         }
 
         /*
-         * Short throttles (informative): peaks of single cores at TjMax between the samples, PROCHOT of the EC
+         * Short throttles (informative): of the whole processor (the package: its temperature or PROCHOT of the embedded
+         * controller of the notebook, e.g. for a hot GPU or the power supply) and of single cores (peaks at TjMax
+         * between the samples); "package" is not a term of the other pages
          */
         if(core || pkg)
         {
-            value.detail.append(QString("%1 short throttle events (cores %2, package %3) · ")
-                                    .arg(core.value_or(0) + pkg.value_or(0)).arg(core.value_or(0)).arg(pkg.value_or(0)));
+            QStringList parts;
+
+            if(pkg.value_or(0) > 0)
+            {
+                parts.append(QString("%1× the whole CPU (its temperature or the notebook's PROCHOT signal)").arg(pkg.value_or(0)));
+            }
+
+            if(core.value_or(0) > 0)
+            {
+                parts.append(QString("%1× single cores (short temperature peaks)").arg(core.value_or(0)));
+            }
+
+            value.detail.append(parts.isEmpty() ? QString("No short throttles · ")
+                                                 : QString("Short throttles: ").append(parts.join(", ")).append(" · "));
         }
 
         if(max)
