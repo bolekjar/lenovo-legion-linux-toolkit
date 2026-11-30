@@ -394,6 +394,8 @@ Popup {
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredWidth: 1
+        // The wrapped texts need their whole height: the grid takes the highest tile for all of them
+        Layout.minimumHeight: implicitHeight
         implicitHeight: tileContent.implicitHeight + 12
         radius: theme.radius
         color: theme.groupBackground
@@ -456,6 +458,8 @@ Popup {
                 font.bold: true
                 font.pixelSize: theme.fontPixelSize + 3
                 color: tile.modelData.changed ? theme.modified : theme.text
+                // A long value ("avg 45 W, max 90 W", "old → new") wraps inside of the tile
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             }
 
             Label {
