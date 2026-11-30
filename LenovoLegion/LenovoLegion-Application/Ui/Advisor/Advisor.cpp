@@ -196,6 +196,18 @@ QString Advisor::summary() const
     return text;
 }
 
+QVariantList Advisor::rows(const QList<QStringList> &rows)
+{
+    QVariantList result;
+
+    for(const QStringList& row : rows)
+    {
+        result.append(row);
+    }
+
+    return result;
+}
+
 QVariantList Advisor::metrics() const
 {
     return m_metrics;
@@ -480,7 +492,9 @@ void Advisor::evaluate()
                 { "changed",     appliedText != value->text         },
                 { "limitedBy",   value->limitedBy                   },
                 { "detail",      value->detail                      },
-                { "resetPart",   metric->resetPart()                }
+                { "resetPart",   metric->resetPart()                },
+                { "columns",     value->columns                     },
+                { "rows",        rows(value->rows)                  }
             });
 
             if(metric->headline())

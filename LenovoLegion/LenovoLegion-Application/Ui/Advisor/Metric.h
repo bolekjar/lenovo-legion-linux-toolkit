@@ -24,6 +24,11 @@ struct MetricValue {
     QString text;           // shown value ("45 W", "5.4 GHz")
     QString limitedBy;      // what limits the value, empty: nothing of the settings
     QString detail;         // more about the value ("while the GPU is loaded: 35 W")
+
+    // Optional table of details (the tile can be opened): the names of the columns and the rows of texts, e.g. the
+    // throttling of every core
+    QStringList       columns = {};
+    QList<QStringList> rows   = {};
 };
 
 /*

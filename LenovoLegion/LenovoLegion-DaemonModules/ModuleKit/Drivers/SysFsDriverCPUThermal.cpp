@@ -10,13 +10,34 @@
 
 #include <SysFs.h>
 
+#include <QHash>
 #include <QSet>
 
 #include <algorithm>
 
 namespace LenovoLegionDaemon::Kit {
 
-SysFsDriverCPUThermal::SysFsDriverCPUThermal() : SysFsDriver(DRIVER_NAME,"/sys/devices/system/cpu",{}) {}
+SysFsDriverCPUThermal::SysFsDriverCPUThermal() : SysFsDriver(DRIVER_NAME,"/sys/devices/system/cpu",{"cpu",{}}) {}
+
+void SysFsDriverCPUThermal::handleKernelEvent(const KernelEvent::Event &event)
+{
+    if(m_blockKernelEvent || event.m_driver != CPU_DRIVER)
+    {
+        return;
+    }
+
+    LOG_D(QString("CPU thermal: CPU ").append(event.m_sysName).append(' ').append(event.m_action).append(", the cores are found again"));
+
+    init();
+    validate();
+
+    emit kernelEvent({
+        .m_driverName = DRIVER_NAME,
+        .m_action = SubsystemEvent::Action::RELOADED,
+        .m_DriverSpecificEventType = "reloaded",
+        .m_DriverSpecificEventValue = {}
+    });
+}
 
 void SysFsDriverCPUThermal::init()
 {
@@ -77,7 +98,49 @@ void SysFsDriverCPUThermal::init()
         }
     }
 
-    std::sort(cpus.begin(),cpus.end());
+    std::sort(cpus.begin(),cpus.end(),[](const std::filesystem::path& a,const std::filesystem::path& b) {
+        return QString(a.filename().c_str()).mid(3).toInt() < QString(b.filename().c_str()).mid(3).toInt();
+    });
+
+    /*
+     * Temperatures of the cores of coretemp by their core_id ("Core 8"), the package of the hwmon by "Package id N"
+     */
+    QHash<QString,std::filesystem::path> coreTemperatures;
+
+    for(const auto& hwmon : std::filesystem::directory_iterator("/sys/class/hwmon",error))
+    {
+        if(Module::SysFs::readOptional(hwmon.path() / "name") != QString("coretemp"))
+        {
+            continue;
+        }
+
+        QString                                 package = "0";
+        QHash<QString,std::filesystem::path>    cores;
+
+        for(int i = 1; i < 256; ++i)
+        {
+            const auto label = Module::SysFs::readOptional(hwmon.path() / QString("temp%1_label").arg(i).toStdString());
+
+            if(!label)
+            {
+                continue;
+            }
+
+            if(label->startsWith("Package id "))
+            {
+                package = label->mid(11);
+            }
+            else if(label->startsWith("Core "))
+            {
+                cores.insert(label->mid(5),hwmon.path() / QString("temp%1_input").arg(i).toStdString());
+            }
+        }
+
+        for(auto it = cores.cbegin(); it != cores.cend(); ++it)
+        {
+            coreTemperatures.insert(package + ':' + it.key(),it.value());
+        }
+    }
 
     QSet<QString> packages;
     QSet<QString> cores;
@@ -99,8 +162,14 @@ void SysFsDriverCPUThermal::init()
         if(!cores.contains(core) && std::filesystem::exists(throttle / "core_throttle_count"))
         {
             cores.insert(core);
-            m_descriptor["core_count/" + core] = throttle / "core_throttle_count";
-            m_descriptor["core_time/" + core]  = throttle / "core_throttle_total_time_ms";
+            m_descriptor["core_count/" + core]   = throttle / "core_throttle_count";
+            m_descriptor["core_time/" + core]    = throttle / "core_throttle_total_time_ms";
+            m_descriptor["core_threads/" + core] = cpu / "topology" / "thread_siblings_list";
+
+            if(coreTemperatures.contains(core))
+            {
+                m_descriptor["core_temp/" + core] = coreTemperatures.value(core);
+            }
         }
     }
 

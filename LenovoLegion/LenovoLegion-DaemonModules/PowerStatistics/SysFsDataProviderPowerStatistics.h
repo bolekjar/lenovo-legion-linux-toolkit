@@ -18,6 +18,7 @@
 #include <chrono>
 #include <deque>
 #include <optional>
+#include <vector>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -53,12 +54,21 @@ private:
     /*
      * Temperature and throttling of the CPU in a sample
      */
+    struct CoreSample {
+        QString               id;           // "<package>:<core_id>" (the cores change with CPUs switched on / off)
+        quint32               events = 0;
+        quint32               ms     = 0;
+        std::optional<double> temperature;  // °C
+    };
+
     struct Thermal {
         std::optional<double> temperature;  // °C
-        quint32               events     = 0;
+        quint32               events     = 0;   // package and cores
+        quint32               packageEvents = 0;
         quint32               packageMs  = 0;
         quint32               coreMs     = 0;
         bool                  atLimit    = false;   // at the throttling temperature
+        std::vector<CoreSample> cores;      // the cores online in the sample
     };
 
     /*

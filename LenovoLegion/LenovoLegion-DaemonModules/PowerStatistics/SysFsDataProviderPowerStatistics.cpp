@@ -16,6 +16,7 @@
 #include <KitLog.h>
 
 #include <QDateTime>
+#include <QMap>
 
 #include <algorithm>
 
@@ -127,10 +128,31 @@ std::optional<SysFsDataProviderPowerStatistics::Thermal> SysFsDataProviderPowerS
         thermal.atLimit = true;
     }
 
-    for(const auto& path : driver.m_packageCount) thermal.events += static_cast<quint32>(delta(path));
-    for(const auto& path : driver.m_coreCount)    thermal.events += static_cast<quint32>(delta(path));
+    for(const auto& path : driver.m_packageCount) thermal.packageEvents += static_cast<quint32>(delta(path));
     for(const auto& path : driver.m_packageTime)  thermal.packageMs = std::max(thermal.packageMs,static_cast<quint32>(delta(path)));
-    for(const auto& path : driver.m_coreTime)     thermal.coreMs    = std::max(thermal.coreMs,static_cast<quint32>(delta(path)));
+
+    thermal.events = thermal.packageEvents;
+
+    for(const auto& core : driver.m_cores)
+    {
+        CoreSample sample;
+
+        sample.id     = core.id;
+        sample.events = static_cast<quint32>(delta(core.count));
+        sample.ms     = core.time.empty() ? 0 : static_cast<quint32>(delta(core.time));
+
+        if(!core.temperature.empty())
+        {
+            if(const auto value = number(getOptionalData(core.temperature)))
+            {
+                sample.temperature = static_cast<double>(*value) / 1000.0;
+            }
+        }
+
+        thermal.events += sample.events;
+        thermal.coreMs  = std::max(thermal.coreMs,sample.ms);
+        thermal.cores.push_back(sample);
+    }
 
     return thermal;
 }
@@ -252,7 +274,20 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
     double  powerSum = 0, powerMax = 0, temperatureSum = 0, temperatureMax = 0;
     int     temperatureCount = 0;
     quint32 powerSamples = 0, thermalSamples = 0, igpuSamples = 0, dgpuSamples = 0, dgpuActive = 0, dgpuSuspended = 0;
-    quint32 events = 0, packageMs = 0, coreMs = 0, throttledSamples = 0;
+    quint32 events = 0, packageEvents = 0, packageMs = 0, coreMs = 0, throttledSamples = 0;
+
+    /*
+     * Per core: events, throttled time, temperature sum / count / maximum
+     */
+    struct CoreWindow {
+        quint32 events = 0;
+        quint32 ms     = 0;
+        double  sum    = 0;
+        int     count  = 0;
+        double  max    = 0;
+    };
+
+    QMap<QString,CoreWindow> cores;     // by the id of the core
 
     QHash<QString,int> reasons;
 
@@ -278,13 +313,33 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
                 ++temperatureCount;
             }
 
-            events    += thermal.events;
-            packageMs += thermal.packageMs;
-            coreMs    += thermal.coreMs;
+            events        += thermal.events;
+            packageEvents += thermal.packageEvents;
+            packageMs     += thermal.packageMs;
+            coreMs        += thermal.coreMs;
 
-            if(thermal.atLimit || thermal.events > 0 || thermal.packageMs > 0 || thermal.coreMs > 0)
+            /*
+             * A sustained limit only: at the throttling temperature (the events are short throttles of a few ms, the
+             * throttled time is counted separately where the kernel has it)
+             */
+            if(thermal.atLimit)
             {
                 ++throttledSamples;
+            }
+
+            for(const CoreSample& core : thermal.cores)
+            {
+                CoreWindow& window = cores[core.id];
+
+                window.events += core.events;
+                window.ms     += core.ms;
+
+                if(core.temperature)
+                {
+                    window.sum += *core.temperature;
+                    window.max  = std::max(window.max,*core.temperature);
+                    ++window.count;
+                }
             }
         }
 
@@ -338,6 +393,32 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
             window.set_package_throttled_ms(packageMs);
             window.set_core_throttled_ms(coreMs);
             window.set_cpu_throttled_samples(throttledSamples);
+            window.set_package_throttle_events(packageEvents);
+            window.set_core_throttle_events(events - packageEvents);
+        }
+
+        /*
+         * Every core of the window, also one switched off since (its threads are of the driver when it is online)
+         */
+        for(auto it = cores.cbegin(); it != cores.cend(); ++it)
+        {
+            auto* core = window.add_cores();
+
+            const auto online = std::find_if(driver.m_cores.begin(),driver.m_cores.end(),[&it](const SysFsDriverCPUThermal::Core& core) {
+                return core.id == it.key();
+            });
+
+            core->set_name(QString("Core %1").arg(it.key().section(':',1)).toStdString());
+            core->set_threads(online != driver.m_cores.end() ? getOptionalData(online->threads).value_or(QString()).toStdString()
+                                                              : std::string("off"));
+            core->set_events(it->events);
+            core->set_throttled_ms(it->ms);
+
+            if(it->count > 0)
+            {
+                core->set_temp_avg(it->sum / it->count);
+                core->set_temp_max(it->max);
+            }
         }
     }
 

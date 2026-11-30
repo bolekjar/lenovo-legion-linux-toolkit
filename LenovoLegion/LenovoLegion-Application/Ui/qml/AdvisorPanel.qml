@@ -158,7 +158,7 @@ Popup {
                 Repeater {
                     model: panel.settingMetrics
 
-                    delegate: MetricTile {}
+                    delegate: MetricTile { host: panel }
                 }
             }
 
@@ -210,7 +210,7 @@ Popup {
                 Repeater {
                     model: panel.measuredMetrics
 
-                    delegate: MetricTile {}
+                    delegate: MetricTile { host: panel }
                 }
             }
 
@@ -388,6 +388,9 @@ Popup {
 
         required property var modelData
 
+        // The panel (an inline component does not see the ids of the file): colors, details of a metric
+        property var host: null
+
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredWidth: 1
@@ -460,7 +463,7 @@ Popup {
                 visible: tile.modelData.limitedBy.length > 0
                 text: "Limited by " + tile.modelData.limitedBy
                 font.pixelSize: theme.fontPixelSize - 1
-                color: panel.severityColors[1]
+                color: tile.host.severityColors[1]
                 wrapMode: Text.Wrap
             }
 
@@ -471,6 +474,159 @@ Popup {
                 font.pixelSize: theme.fontPixelSize - 1
                 color: theme.disabledText
                 wrapMode: Text.Wrap
+            }
+
+            // Table of details of the metric (e.g. every core): opened in a window over the panel
+            Label {
+                visible: tile.modelData.rows.length > 0
+                Layout.topMargin: 2
+                text: "Details ▸"
+                font.pixelSize: theme.fontPixelSize - 1
+                font.underline: detailsHover.hovered
+                color: theme.accent
+
+                HoverHandler {
+                    id: detailsHover
+
+                    cursorShape: Qt.PointingHandCursor
+                }
+
+                TapHandler {
+                    onTapped: tile.host.showDetails(tile.modelData.id)
+                }
+            }
+        }
+    }
+
+    // Details of a metric: its columns and rows (the cores of the thermal throttling, ...)
+    function showDetails(metricId) {
+        metricDetails.metricId = metricId
+        metricDetails.open()
+    }
+
+    Popup {
+        id: metricDetails
+
+        // The live metric (the statistics are read again every few seconds)
+        property string metricId
+        readonly property var metric: advisor.metrics.find(item => item.id === metricId) ?? null
+
+        parent: Overlay.overlay
+        x: parent !== null ? Math.round((parent.width - width) / 2) : 0
+        y: parent !== null ? Math.round((parent.height - height) / 2) : 0
+        width: Math.min(720, parent !== null ? parent.width - 40 : 720)
+        height: Math.min(detailsColumn.implicitHeight + topPadding + bottomPadding, parent !== null ? parent.height - 40 : 600)
+        padding: 16
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        Overlay.modal: Rectangle {
+            color: Qt.rgba(0, 0, 0, 0.45)
+        }
+
+        background: Rectangle {
+            radius: theme.radius
+            color: theme.groupBackground
+            border.width: theme.styled ? 2 : 1
+            border.color: theme.accent
+        }
+
+        contentItem: Flickable {
+            clip: true
+            contentWidth: width
+            contentHeight: detailsColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+
+            ScrollBar.vertical: ThemedScrollBar {}
+
+            ColumnLayout {
+                id: detailsColumn
+
+                width: parent.width - 12
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: metricDetails.metric !== null ? metricDetails.metric.group + " · " + metricDetails.metric.label : ""
+                        font.bold: true
+                        font.pixelSize: theme.fontPixelSize + 2
+                        color: theme.text
+                    }
+
+                    ThemedButton {
+                        text: "Close"
+                        onClicked: metricDetails.close()
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: metricDetails.metric !== null && metricDetails.metric.detail.length > 0
+                    text: metricDetails.metric !== null ? metricDetails.metric.detail : ""
+                    color: theme.disabledText
+                    wrapMode: Text.Wrap
+                }
+
+                // Columns of the same width, the header in bold, the rows with a separator
+                GridLayout {
+                    id: detailsTable
+
+                    readonly property var columnNames: metricDetails.metric !== null ? metricDetails.metric.columns : []
+                    readonly property var cells: {
+                        const cells = []
+
+                        if (metricDetails.metric === null)
+                            return cells
+
+                        for (const name of columnNames)
+                            cells.push({ text: name, header: true, row: -1 })
+
+                        metricDetails.metric.rows.forEach((row, index) => {
+                            for (const text of row)
+                                cells.push({ text: text, header: false, row: index })
+                        })
+
+                        return cells
+                    }
+
+                    Layout.fillWidth: true
+                    columns: Math.max(1, columnNames.length)
+                    columnSpacing: 0
+                    rowSpacing: 0
+                    uniformCellWidths: true
+
+                    Repeater {
+                        model: detailsTable.cells
+
+                        delegate: Rectangle {
+                            required property var modelData
+
+                            Layout.fillWidth: true
+                            implicitHeight: cellText.implicitHeight + 10
+                            color: modelData.header ? theme.tabBackground
+                                 : modelData.row % 2 === 1 ? Qt.rgba(theme.text.r, theme.text.g, theme.text.b, 0.04) : "transparent"
+
+                            Label {
+                                id: cellText
+
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                text: modelData.text
+                                font.bold: modelData.header
+                                font.pixelSize: modelData.header ? theme.fontPixelSize - 1 : theme.fontPixelSize
+                                color: modelData.header ? theme.disabledText : theme.text
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
             }
         }
     }

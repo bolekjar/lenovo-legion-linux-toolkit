@@ -326,14 +326,28 @@ private slots:
         QCOMPARE(thermal->target,QString("fan-curve"));
         QVERIFY(find(list,"measured:igpu-pl1") != nullptr);
 
-        QCOMPARE(metric("measured-cpu-throttling",snapshot)->text,QString("20 % of the time"));
+        QCOMPARE(metric("measured-cpu-throttling",snapshot)->text,QString("20 % at the limit"));
 
         // The kernel counts the events only (the time stays 0): the seconds with an event
         snapshot.set("POWER_STATISTICS","windows[2].package_throttled_ms",0)
                 .set("POWER_STATISTICS","windows[2].core_throttled_ms",0)
                 .set("POWER_STATISTICS","windows[2].cpu_throttled_samples",150);      // 25 %
 
-        QCOMPARE(metric("measured-cpu-throttling",snapshot)->text,QString("25 % of the time"));
+        QCOMPARE(metric("measured-cpu-throttling",snapshot)->text,QString("25 % at the limit"));
+
+        // Short throttles are informative, the cores in the details table (the most throttled first)
+        snapshot.set("POWER_STATISTICS","windows[2].core_throttle_events",105)
+                .set("POWER_STATISTICS","windows[2].package_throttle_events",81)
+                .set("POWER_STATISTICS","windows[2].cores[0].name","Core 0").set("POWER_STATISTICS","windows[2].cores[0].events",0)
+                .set("POWER_STATISTICS","windows[2].cores[1].name","Core 28").set("POWER_STATISTICS","windows[2].cores[1].events",105)
+                .set("POWER_STATISTICS","windows[2].cores[1].temp_max",104.0);
+
+        const auto withCores = metric("measured-cpu-throttling",snapshot);
+
+        QVERIFY(withCores->detail.contains("186 short throttle events"));
+        QCOMPARE(withCores->rows.size(),2);
+        QCOMPARE(withCores->rows.first().first(),QString("Core 28"));
+        QCOMPARE(withCores->columns.size(),withCores->rows.first().size());
         QVERIFY(find(findings("measured",snapshot),"measured:cpu-thermal") != nullptr);
 
         // A TCC offset is the reason: the finding names it and offers the offset 0

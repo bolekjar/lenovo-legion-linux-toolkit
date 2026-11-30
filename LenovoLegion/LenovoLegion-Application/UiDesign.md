@@ -289,6 +289,13 @@ Requirements of the author (2026-11-29):
   source of the assistant (`applyValues`) and drops changes of the same fields not applied yet on the pages (their
   Apply would write the old value); "Fill In" (only with an open page of the data type, `canFillFix`) fills the
   values in as changes of the user (`setValues`), the user changes them or sends them by Apply.
+- **Details of a metric**: `MetricValue.columns` / `rows` (a table of texts, e.g. every core of the CPU throttling:
+  core, threads, throttle events, throttled ms, max / average temperature, the most throttled first); the tile shows
+  "Details ▸" and opens the table in a window over the panel, bound to the live metric.
+- **CPU thermal throttling** (2026-11-30): "% at the limit" are the seconds at the throttling temperature (TjMax - TCC
+  offset) or the throttled time where the kernel counts it, a sustained limit; the events of the counters are short
+  throttles (peaks of single cores at TjMax between the samples, PROCHOT of the embedded controller) and only
+  informative (detail and the table of the cores), a second with an event is not "throttled".
 - **`AdvisorSettings`** (group `Advisor` of the settings of the GUI): enabled, ignored findings.
 - **Navigation**: a page which can be the target of a finding has `advisorId` (e.g. `"power"`); the home page selects
   the tab with this id on `navigateRequested`.

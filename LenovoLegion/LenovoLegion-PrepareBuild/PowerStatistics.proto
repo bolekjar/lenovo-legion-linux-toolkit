@@ -17,6 +17,17 @@ message PowerStatistics
         double share = 2;        // %
     }
 
+    // Core of the CPU (Intel coretemp and thermal_throttle): its throttling events, the throttled time when the kernel
+    // counts it and its temperature
+    message Core {
+        string name         = 1;    // "Core 8" (core_id)
+        string threads      = 2;    // CPUs of the core ("4-5")
+        uint32 events       = 3;    // new throttling events in the window
+        uint32 throttled_ms = 4;
+        double temp_avg     = 5;    // °C
+        double temp_max     = 6;
+    }
+
     message Window {
         uint32 seconds              = 1;    // length of the window
         uint32 samples              = 2;    // samples in the window (fewer after the start of the daemon)
@@ -38,8 +49,8 @@ message PowerStatistics
 
         repeated Reason igpu_reasons = 10;
 
-        uint32 cpu_throttled_samples = 11;  // samples (seconds) with a new throttling event of the CPU or at the
-                                            // throttling temperature
+        uint32 cpu_throttled_samples = 11;  // samples (seconds) at the throttling temperature: a sustained limit
+                                            // (the events are short throttles, see the events)
 
         // Samples of the window per part (a part reset alone has fewer): power, temperature and throttling, iGPU (only
         // the samples with the integrated GPU working, the share of its reasons is of them)
@@ -51,6 +62,12 @@ message PowerStatistics
         uint32 dgpu_samples         = 15;
         uint32 dgpu_active_ms       = 16;
         uint32 dgpu_suspended_ms    = 17;
+
+        // Throttling events of the window: of the package (also PROCHOT of the embedded controller) and of the cores
+        // (short peaks of single cores at TjMax between the samples), informative
+        uint32 package_throttle_events = 18;
+        uint32 core_throttle_events    = 19;
+        repeated Core cores            = 20;
     }
 
     bool   enabled          = 1 [(legion.ui.field) = { label: "Collect power statistics",

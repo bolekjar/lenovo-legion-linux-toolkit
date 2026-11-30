@@ -9,6 +9,8 @@
 #include "../Rules/Common.h"
 #include "Common.h"
 
+#include <algorithm>
+
 namespace LenovoLegionGui::Advisor::Metrics {
 
 using namespace Rules;
@@ -88,6 +90,56 @@ public:
  */
 class MetricMeasuredThrottling : public Metric
 {
+private:
+
+    /*
+     * Table of the cores: the most throttled first, then by the temperature
+     */
+    static void cores(const Snapshot& snapshot,int window,MetricValue& value)
+    {
+        struct Row {
+            QStringList texts;
+            double      events;
+            double      max;
+        };
+
+        const int  count = snapshot.count("POWER_STATISTICS",statisticsPath(window,"cores"));
+        QList<Row> rows;
+
+        for(int i = 0; i < count; ++i)
+        {
+            const QString core   = QString("cores[%1].").arg(i);
+            const auto    events = snapshot.number("POWER_STATISTICS",statisticsPath(window,core + "events")).value_or(0);
+            const auto    ms     = snapshot.number("POWER_STATISTICS",statisticsPath(window,core + "throttled_ms")).value_or(0);
+            const auto    max    = snapshot.number("POWER_STATISTICS",statisticsPath(window,core + "temp_max"));
+            const auto    avg    = snapshot.number("POWER_STATISTICS",statisticsPath(window,core + "temp_avg"));
+
+            rows.append({ { snapshot.value("POWER_STATISTICS",statisticsPath(window,core + "name")).toString(),
+                            snapshot.value("POWER_STATISTICS",statisticsPath(window,core + "threads")).toString(),
+                            QString::number(events,'f',0),
+                            ms > 0 ? QString::number(ms,'f',0) : QString("–"),
+                            max ? QString::number(*max,'f',0) : QString("–"),
+                            avg ? QString::number(*avg,'f',0) : QString("–") },
+                          events, max.value_or(0) });
+        }
+
+        std::stable_sort(rows.begin(),rows.end(),[](const Row& a,const Row& b) {
+            return a.events != b.events ? a.events > b.events : a.max > b.max;
+        });
+
+        if(rows.isEmpty())
+        {
+            return;
+        }
+
+        value.columns = { "Core", "CPUs", "Throttle events", "Throttled ms", "Max °C", "Avg °C" };
+
+        for(const Row& row : rows)
+        {
+            value.rows.append(row.texts);
+        }
+    }
+
 public:
 
     QString     id() const override       { return "measured-cpu-throttling"; }
@@ -114,6 +166,8 @@ public:
 
         const auto share = throttledShare(snapshot,window);
         const auto max   = snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_temp_max"));
+        const auto core  = snapshot.number("POWER_STATISTICS",statisticsPath(window,"core_throttle_events"));
+        const auto pkg   = snapshot.number("POWER_STATISTICS",statisticsPath(window,"package_throttle_events"));
 
         if(!share && !max)
         {
@@ -125,11 +179,20 @@ public:
         /*
          * Without the throttling counters (AMD, older kernel) only the temperature is known
          */
-        value.text = share ? QString::number(*share,'f',*share < 10 ? 1 : 0).append(" % of the time") : QString("not reported");
+        value.text = share ? QString::number(*share,'f',*share < 10 ? 1 : 0).append(" % at the limit") : QString("not reported");
 
         if(!share)
         {
             value.detail = "The CPU has no throttling counters (e.g. AMD). ";
+        }
+
+        /*
+         * Short throttles (informative): peaks of single cores at TjMax between the samples, PROCHOT of the EC
+         */
+        if(core || pkg)
+        {
+            value.detail.append(QString("%1 short throttle events (cores %2, package %3) · ")
+                                    .arg(core.value_or(0) + pkg.value_or(0)).arg(core.value_or(0)).arg(pkg.value_or(0)));
         }
 
         if(max)
@@ -151,6 +214,8 @@ public:
         {
             value.detail.append(value.detail.isEmpty() ? "" : " · ").append(QString("collected for %1 s").arg(*samples));
         }
+
+        cores(snapshot,window,value);
 
         return value;
     }

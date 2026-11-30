@@ -111,6 +111,8 @@ private:
     void schedule();
     void evaluate();
 
+    static QVariantList rows(const QList<QStringList>& rows);
+
     int  count(Severity severity) const;
     int  count(AdvisorModel::State state) const;
 
