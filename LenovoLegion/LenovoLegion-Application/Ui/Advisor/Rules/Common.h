@@ -131,6 +131,14 @@ inline QString statisticsPath(int window,const QString& field)
 }
 
 /*
+ * Seconds of a number of samples of POWER_STATISTICS (the sample interval of the daemon, 1 s without it)
+ */
+inline double statisticsSeconds(const Snapshot& snapshot,double samples)
+{
+    return samples * snapshot.number("POWER_STATISTICS","sample_interval_ms").value_or(1000) / 1000.0;
+}
+
+/*
  * Share (%) of the window the discrete GPU was awake (PCI runtime PM counters of POWER_STATISTICS)
  */
 inline std::optional<double> dgpuAwakeShare(const Snapshot& snapshot,int window)
@@ -163,7 +171,7 @@ inline std::optional<double> throttledShare(const Snapshot& snapshot,int window)
     }
 
     const double bySeconds = 100.0 * throttled.value_or(0) / *samples;
-    const double byTime    = 100.0 * std::max(package.value_or(0),core.value_or(0)) / (*samples * 1000.0);
+    const double byTime    = 100.0 * std::max(package.value_or(0),core.value_or(0)) / (statisticsSeconds(snapshot,*samples) * 1000.0);
 
     return std::min(100.0,std::max(bySeconds,byTime));
 }

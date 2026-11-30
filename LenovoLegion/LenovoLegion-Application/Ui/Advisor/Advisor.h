@@ -43,6 +43,9 @@ class Advisor : public QObject
     Q_PROPERTY(QString summary      READ summary      NOTIFY changed)
     Q_PROPERTY(int     ignoredCount READ ignoredCount NOTIFY changed)
 
+    // How often the statistics collected by the daemon are read (ms, 1000 - 60000, saved)
+    Q_PROPERTY(int     statisticsRefreshMs READ statisticsRefreshMs WRITE setStatisticsRefreshMs NOTIFY changed)
+
     // Effective values (Metric): [{id, group, label, text, appliedText, changed, limitedBy, detail}] in the order of the
     // metrics, text with the changes not applied yet, appliedText without them
     Q_PROPERTY(QVariantList metrics READ metrics NOTIFY changed)
@@ -68,6 +71,9 @@ public:
     int      worst() const;
     QString  summary() const;
     int      ignoredCount() const;
+
+    int      statisticsRefreshMs() const;
+    void     setStatisticsRefreshMs(int milliseconds);
 
     QVariantList metrics() const;
     QString      headline() const;
@@ -138,6 +144,7 @@ private:
     QString           m_headline;
     QVariantMap       m_assessment;
     bool              m_enabled;
+    int               m_statisticsRefreshMs;
 };
 
 }

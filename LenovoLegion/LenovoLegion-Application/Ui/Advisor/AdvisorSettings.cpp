@@ -33,4 +33,14 @@ void AdvisorSettings::setIgnored(const QStringList &ignored)
     m_settings.setValue("Ignored",ignored);
 }
 
+int AdvisorSettings::statisticsRefreshMs()
+{
+    return m_settings.value("StatisticsRefreshMs",DEFAULT_STATISTICS_REFRESH_MS).toInt();
+}
+
+void AdvisorSettings::setStatisticsRefreshMs(int milliseconds)
+{
+    m_settings.setValue("StatisticsRefreshMs",milliseconds);
+}
+
 }

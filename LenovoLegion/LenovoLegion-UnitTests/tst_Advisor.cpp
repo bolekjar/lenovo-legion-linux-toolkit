@@ -365,6 +365,17 @@ private slots:
         snapshot.set("POWER_STATISTICS","windows[2].cpu_power_avg",115.0);
         QVERIFY(find(findings("measured",snapshot),"measured:cpu-thermal") == nullptr);
 
+        // The sample interval of the daemon: 240 samples of 0.5 s are 2 minutes, 200 are not enough
+        MapSnapshot halfSecond = snapshot;
+        halfSecond.set("POWER_STATISTICS","sample_interval_ms",500).set("POWER_STATISTICS","windows[2].cpu_power_avg",80.0)
+                  .set("POWER_STATISTICS","windows[2].cpu_thermal_samples",240)
+                  .set("POWER_STATISTICS","windows[2].cpu_throttled_samples",60);
+
+        QVERIFY(find(findings("measured",halfSecond),"measured:cpu-thermal") != nullptr);
+
+        halfSecond.set("POWER_STATISTICS","windows[2].cpu_thermal_samples",200);
+        QVERIFY(find(findings("measured",halfSecond),"measured:cpu-thermal") == nullptr);
+
         // Collected shortly: no judgement yet
         snapshot.set("POWER_STATISTICS","windows[2].cpu_power_avg",80.0)
                 .set("POWER_STATISTICS","windows[2].cpu_thermal_samples",60).set("POWER_STATISTICS","windows[2].igpu_samples",60);

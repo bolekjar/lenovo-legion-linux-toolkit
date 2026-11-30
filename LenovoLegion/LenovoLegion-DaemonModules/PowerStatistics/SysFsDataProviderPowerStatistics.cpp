@@ -24,7 +24,6 @@ namespace LenovoLegionDaemon::Kit {
 
 namespace {
 
-constexpr std::chrono::milliseconds SAMPLE_INTERVAL(1000);
 
 std::optional<quint64> number(const std::optional<QString>& text)
 {
@@ -256,7 +255,7 @@ void SysFsDataProviderPowerStatistics::sample()
 
     m_samples.push_back(std::move(sample));
 
-    while(m_samples.size() > SAMPLES)
+    while(m_samples.size() > samplesOf(HISTORY_MS))
     {
         m_samples.pop_front();
     }
@@ -266,7 +265,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
 {
     legion::messages::PowerStatistics::Window window;
 
-    const size_t count = std::min<size_t>(seconds,m_samples.size());
+    const size_t count = std::min<size_t>(samplesOf(seconds * 1000),m_samples.size());
 
     window.set_seconds(seconds);
     window.set_samples(static_cast<uint32_t>(count));
@@ -459,6 +458,7 @@ QByteArray SysFsDataProviderPowerStatistics::serializeAndGetData()
     legion::messages::PowerStatistics statistics;
 
     statistics.set_enabled(m_enabled);
+    statistics.set_sample_interval_ms(m_intervalMs);
     statistics.set_collecting_since(static_cast<uint64_t>(m_since));
     statistics.set_sample_count(static_cast<uint32_t>(m_samples.size()));
 
@@ -493,9 +493,22 @@ QByteArray SysFsDataProviderPowerStatistics::settableData(const QByteArray &data
 
         statistics.Clear();
 
+        const bool     hasInterval = statistics.has_sample_interval_ms();
+        const uint32_t interval    = statistics.sample_interval_ms();
+
         if(has)
         {
             statistics.set_enabled(enabled);
+        }
+
+        if(hasInterval && (interval < MIN_INTERVAL_MS || interval > MAX_INTERVAL_MS))
+        {
+            skipField(origin,QString("power statistics sample_interval_ms=").append(QString::number(interval)),
+                      QString("range <%1,%2>").arg(MIN_INTERVAL_MS).arg(MAX_INTERVAL_MS));
+        }
+        else if(hasInterval)
+        {
+            statistics.set_sample_interval_ms(interval);
         }
 
         if(reset == "all" || reset == "cpu_power" || reset == "cpu_thermal" || reset == "igpu" || reset == "dgpu")
@@ -512,6 +525,11 @@ QByteArray SysFsDataProviderPowerStatistics::settableData(const QByteArray &data
 QByteArray SysFsDataProviderPowerStatistics::deserializeAndSetData(const QByteArray &data)
 {
     const auto statistics = parseMessage<legion::messages::PowerStatistics>(data);
+
+    if(statistics.has_sample_interval_ms())
+    {
+        setInterval(statistics.sample_interval_ms());
+    }
 
     if(statistics.has_enabled())
     {
@@ -556,6 +574,28 @@ void SysFsDataProviderPowerStatistics::reset(const QString &part)
     }
 }
 
+void SysFsDataProviderPowerStatistics::setInterval(uint32_t intervalMs)
+{
+    if(intervalMs == m_intervalMs)
+    {
+        return;
+    }
+
+    LOG_D(QString("Power statistics: sample interval ").append(QString::number(intervalMs)).append(" ms"));
+
+    /*
+     * The samples of the old interval are dropped (a window counts the samples of one interval)
+     */
+    m_intervalMs = intervalMs;
+    reset();
+
+    if(m_timerId != -1)
+    {
+        killTimer(m_timerId);
+        m_timerId = startTimer(std::chrono::milliseconds(m_intervalMs));
+    }
+}
+
 void SysFsDataProviderPowerStatistics::setEnabled(bool enabled)
 {
     m_enabled = enabled;
@@ -563,7 +603,7 @@ void SysFsDataProviderPowerStatistics::setEnabled(bool enabled)
     if(enabled && m_timerId == -1)
     {
         LOG_D("Power statistics: collecting");
-        m_timerId = startTimer(SAMPLE_INTERVAL);
+        m_timerId = startTimer(std::chrono::milliseconds(m_intervalMs));
     }
     else if(!enabled && m_timerId != -1)
     {
@@ -583,7 +623,7 @@ void SysFsDataProviderPowerStatistics::init()
 
     if(m_enabled)
     {
-        m_timerId = startTimer(SAMPLE_INTERVAL);
+        m_timerId = startTimer(std::chrono::milliseconds(m_intervalMs));
     }
 }
 

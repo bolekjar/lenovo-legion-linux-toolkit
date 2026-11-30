@@ -16,6 +16,7 @@
 #include <QString>
 
 #include <chrono>
+#include <algorithm>
 #include <deque>
 #include <optional>
 #include <vector>
@@ -105,7 +106,19 @@ private:
 
 private:
 
-    static constexpr size_t SAMPLES = 600;      // 10 minutes of samples every second
+    static constexpr uint32_t DEFAULT_INTERVAL_MS = 1000;
+    static constexpr uint32_t MIN_INTERVAL_MS     = 250;
+    static constexpr uint32_t MAX_INTERVAL_MS     = 10000;
+    static constexpr uint32_t HISTORY_MS          = 600000;   // 10 minutes kept
+
+    /*
+     * Samples of a time (the history, a window)
+     */
+    size_t samplesOf(uint32_t milliseconds) const { return std::max<size_t>(1,milliseconds / m_intervalMs); }
+
+    void   setInterval(uint32_t intervalMs);
+
+    uint32_t m_intervalMs = DEFAULT_INTERVAL_MS;
 
     bool                   m_enabled = true;
     int                    m_timerId = -1;

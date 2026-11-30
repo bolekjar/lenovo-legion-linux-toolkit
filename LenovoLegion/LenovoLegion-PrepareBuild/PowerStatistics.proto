@@ -83,6 +83,10 @@ message PowerStatistics
     // throttled: the kernel of some CPUs does not count the throttling by the TCC offset (Legion Pro 7 16IAX10H)
     double cpu_throttle_temperature = 6 [(legion.ui.field) = { widget: HIDDEN }];
 
+    // Interval of the samples (ms, 250 - 10000, default 1000), saved with the settings; a change drops the samples.
+    // The windows stay 10 s, 1 min and 10 min, "samples" of a window are samples of this interval.
+    uint32 sample_interval_ms = 7 [(legion.ui.field) = { widget: HIDDEN }];
+
     // Write only: drops the collected samples of a part, its collection starts again (never sent by the daemon, not
     // saved): "all", "cpu_power", "cpu_thermal" (temperature and throttling), "igpu", "dgpu"
     string reset            = 5 [(legion.ui.field) = { widget: HIDDEN }];

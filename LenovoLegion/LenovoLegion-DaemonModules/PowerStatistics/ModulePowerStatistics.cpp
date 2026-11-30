@@ -50,7 +50,8 @@ protected:
     {
         legion::messages::PowerStatistics statistics;
 
-        if (storage.contains("enabled")) statistics.set_enabled(storage.value("enabled").toBool());
+        if (storage.contains("enabled"))  statistics.set_enabled(storage.value("enabled").toBool());
+        if (storage.contains("interval")) statistics.set_sample_interval_ms(storage.value("interval").toUInt());
 
         return serialize(statistics);
     }
@@ -59,7 +60,8 @@ protected:
     {
         const auto statistics = parse<legion::messages::PowerStatistics>(message);
 
-        if (statistics.has_enabled()) storage.setValue("enabled", statistics.enabled());
+        if (statistics.has_enabled())            storage.setValue("enabled", statistics.enabled());
+        if (statistics.has_sample_interval_ms()) storage.setValue("interval", statistics.sample_interval_ms());
     }
 };
 

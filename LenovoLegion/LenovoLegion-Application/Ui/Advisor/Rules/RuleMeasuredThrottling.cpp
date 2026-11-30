@@ -11,7 +11,8 @@
 namespace LenovoLegionGui::Advisor::Rules {
 
 /*
- * Measured behaviour (POWER_STATISTICS of the daemon, the last 10 minutes, at least 2 minutes collected):
+ * Measured behaviour (POWER_STATISTICS of the daemon, the last 10 minutes, at least 2 minutes collected, by the
+ * sample interval of the daemon):
  *  - the CPU throttled by the temperature for more than 10 % of the time while its average power stayed below 90 % of
  *    the sustained limit: the cooling, not the limit, sets the performance,
  *  - the integrated GPU limited by PL1 for more than 20 % of the time it worked (at least 2 minutes of its work): it
@@ -39,12 +40,12 @@ public:
          */
         QList<Finding> findings;
 
-        if(snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_thermal_samples")).value_or(0) >= 120)
+        if(statisticsSeconds(snapshot,snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_thermal_samples")).value_or(0)) >= 120)
         {
             thermal(snapshot,findings,window);
         }
 
-        if(snapshot.number("POWER_STATISTICS",statisticsPath(window,"igpu_samples")).value_or(0) >= 120)
+        if(statisticsSeconds(snapshot,snapshot.number("POWER_STATISTICS",statisticsPath(window,"igpu_samples")).value_or(0)) >= 120)
         {
             igpu(snapshot,findings,window);
         }

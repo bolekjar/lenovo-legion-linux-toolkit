@@ -65,6 +65,51 @@ SettingsPage {
           window: "#2d2d30", group: "#3a3a3d", text: "#e0e0e0", accent: "#ff8800", accentText: "#ffffff" }
     ]
 
+    // Row with a choice: title, description and a combo box of [{text, value}] on the right
+    component ChoiceRow: RowLayout {
+        id: choiceRow
+
+        property string title
+        property string description
+        property var    choices: []
+        property var    value
+        signal selected(var value)
+
+        Layout.fillWidth: true
+        Layout.leftMargin: 8
+        Layout.rightMargin: 8
+        spacing: 12
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.minimumWidth: 0
+            spacing: 2
+
+            Label {
+                Layout.fillWidth: true
+                text: choiceRow.title
+                font.bold: true
+                color: theme.text
+                wrapMode: Text.Wrap
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: choiceRow.description
+                color: theme.disabledText
+                wrapMode: Text.Wrap
+            }
+        }
+
+        ThemedComboBox {
+            implicitWidth: 150
+            model: choiceRow.choices.map(choice => choice.text)
+            currentIndex: choiceRow.choices.findIndex(choice => choice.value === choiceRow.value)
+            onActivated: index => choiceRow.selected(choiceRow.choices[index].value)
+        }
+    }
+
     // Row with a switch: title, description, the whole row toggles
     component SwitchRow: Rectangle {
         id: row
@@ -510,9 +555,40 @@ SettingsPage {
         SwitchRow {
             visible: statistics.available
             title: "Collect power statistics"
-            description: "The daemon samples the CPU power, temperature and throttling every second and keeps the last 10 minutes in memory, also without the application. The assistant compares them with the settings."
+            description: "The daemon samples the CPU power, temperature and throttling and keeps the last 10 minutes in memory, also without the application. The assistant compares them with the settings."
             checked: statistics.value("enabled", statistics.revision) === true
             onToggled: value => statistics.applyValues({ "enabled": value })
+        }
+
+        // How often the daemon samples (saved by the daemon, a change starts the collection again)
+        ChoiceRow {
+            visible: statistics.available && statistics.value("enabled", statistics.revision) === true
+            title: "Sampling interval"
+            description: "How often the daemon takes a sample. Shorter catches shorter peaks with a little more work of the daemon; a change starts the collection again."
+            choices: [
+                { text: "0.5 s", value: 500 },
+                { text: "1 s (default)", value: 1000 },
+                { text: "2 s", value: 2000 },
+                { text: "5 s", value: 5000 }
+            ]
+            value: statistics.value("sample_interval_ms", statistics.revision)
+            onSelected: value => statistics.applyValues({ "sample_interval_ms": value })
+        }
+
+        // How often the assistant reads the statistics (setting of the application)
+        ChoiceRow {
+            visible: statistics.available && statistics.value("enabled", statistics.revision) === true
+            title: "Refresh of the measured values"
+            description: "How often the power assistant reads the statistics of the daemon while the application runs."
+            choices: [
+                { text: "1 s", value: 1000 },
+                { text: "2 s", value: 2000 },
+                { text: "5 s (default)", value: 5000 },
+                { text: "10 s", value: 10000 },
+                { text: "30 s", value: 30000 }
+            ]
+            value: advisor.statisticsRefreshMs
+            onSelected: value => advisor.statisticsRefreshMs = value
         }
 
         RowLayout {
@@ -522,7 +598,7 @@ SettingsPage {
 
             Label {
                 Layout.fillWidth: true
-                text: "Collected " + statistics.value("sample_count", statistics.revision) + " s of the last 10 minutes."
+                text: "Collected " + Math.round(statistics.value("sample_count", statistics.revision) * (statistics.value("sample_interval_ms", statistics.revision) || 1000) / 1000) + " s of the last 10 minutes."
                 color: theme.disabledText
                 wrapMode: Text.Wrap
             }

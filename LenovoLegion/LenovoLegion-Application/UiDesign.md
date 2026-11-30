@@ -296,6 +296,10 @@ Requirements of the author (2026-11-29):
   offset) or the throttled time where the kernel counts it, a sustained limit; the events of the counters are short
   throttles (peaks of single cores at TjMax between the samples, PROCHOT of the embedded controller) and only
   informative (detail and the table of the cores), a second with an event is not "throttled".
+- **Intervals** (Settings → Power Assistant, the defaults as before): the sample interval of the daemon
+  (`POWER_STATISTICS sample_interval_ms`, 250 - 10000 ms, default 1000, saved by the module, a change drops the
+  samples; the windows stay 10 s / 1 min / 10 min, the GUI converts the samples to seconds by it) and how often the
+  assistant reads the statistics (`Advisor.statisticsRefreshMs`, 1 - 60 s, default 5 s, `AdvisorSettings`).
 - **`AdvisorSettings`** (group `Advisor` of the settings of the GUI): enabled, ignored findings.
 - **Navigation**: a page which can be the target of a finding has `advisorId` (e.g. `"power"`); the home page selects
   the tab with this id on `navigateRequested`.

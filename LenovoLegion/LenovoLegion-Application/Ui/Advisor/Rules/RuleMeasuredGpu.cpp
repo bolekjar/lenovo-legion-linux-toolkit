@@ -41,7 +41,7 @@ private:
         const int window = statisticsWindow(snapshot,600);
 
         if(window < 0 || !onBattery(snapshot) ||
-           snapshot.number("POWER_STATISTICS",statisticsPath(window,"dgpu_samples")).value_or(0) < 120)
+           statisticsSeconds(snapshot,snapshot.number("POWER_STATISTICS",statisticsPath(window,"dgpu_samples")).value_or(0)) < 120)
         {
             return;
         }

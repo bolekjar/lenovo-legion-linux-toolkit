@@ -46,12 +46,12 @@ public:
 
         if(*samples <= 0 || !share)
         {
-            return MetricValue { "collecting…", {}, "No samples yet, the daemon collects every second" };
+            return MetricValue { "collecting…", {}, "No samples yet, the daemon is collecting" };
         }
 
         return MetricValue { QString("%1 % of the time").arg(*share,0,'f',0), {},
                              *share < 1 ? QString("Powered down (runtime power management works)")
-                                        : QString("Collected for %1 s").arg(*samples) };
+                                        : QString("Collected for %1 s").arg(statisticsSeconds(snapshot,*samples),0,'f',0) };
     }
 };
 

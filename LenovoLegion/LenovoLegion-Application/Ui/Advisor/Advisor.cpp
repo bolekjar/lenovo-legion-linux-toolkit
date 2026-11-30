@@ -15,6 +15,9 @@
 #include "../FieldModel.h"
 
 #include <QHash>
+#include <QSet>
+
+#include <algorithm>
 
 namespace LenovoLegionGui::Advisor {
 
@@ -27,12 +30,10 @@ constexpr int EVALUATE_DELAY_MS = 200;
 
 /*
  * Data types which change without a notification of the daemon: read periodically by the own data source (the
- * statistics collected by the daemon, UiDesign.md 9.3)
+ * statistics collected by the daemon, UiDesign.md 9.3; NVIDIA_NWML: the statistics of the GPU power, the GET does not
+ * wake a suspended GPU), every statisticsRefreshMs
  */
-const QHash<QString,int> PERIODIC_MS = {
-    { "POWER_STATISTICS", 5000 },
-    { "NVIDIA_NWML",      5000 }      // statistics of the GPU power (the GET does not wake a suspended GPU)
-};
+const QSet<QString> PERIODIC = { "POWER_STATISTICS", "NVIDIA_NWML" };
 
 }
 
@@ -40,7 +41,8 @@ Advisor::Advisor(QObject *parent) :
     QObject(parent),
     m_model(this),
     m_ignored(m_settings.ignored()),
-    m_enabled(m_settings.enabled())
+    m_enabled(m_settings.enabled()),
+    m_statisticsRefreshMs(std::clamp(m_settings.statisticsRefreshMs(),1000,60000))
 {
     m_timer.setSingleShot(true);
     m_timer.setInterval(EVALUATE_DELAY_MS);
@@ -73,7 +75,7 @@ Advisor::Advisor(QObject *parent) :
             m_dataTypes.insert(dataType);
             m_ownSources.insert(dataType,source);
             source->setDataType(dataType);
-            source->setInterval(PERIODIC_MS.value(dataType,0));
+            source->setInterval(PERIODIC.contains(dataType) ? m_statisticsRefreshMs : 0);
         }
     }
 
@@ -108,6 +110,34 @@ void Advisor::setEnabled(bool enabled)
     m_settings.setEnabled(enabled);
 
     evaluate();
+}
+
+int Advisor::statisticsRefreshMs() const
+{
+    return m_statisticsRefreshMs;
+}
+
+void Advisor::setStatisticsRefreshMs(int milliseconds)
+{
+    milliseconds = std::clamp(milliseconds,1000,60000);
+
+    if(milliseconds == m_statisticsRefreshMs)
+    {
+        return;
+    }
+
+    m_statisticsRefreshMs = milliseconds;
+    m_settings.setStatisticsRefreshMs(milliseconds);
+
+    for(auto it = m_ownSources.cbegin(); it != m_ownSources.cend(); ++it)
+    {
+        if(PERIODIC.contains(it.key()))
+        {
+            it.value()->setInterval(milliseconds);
+        }
+    }
+
+    emit changed();
 }
 
 QObject *Advisor::model()

@@ -32,7 +32,7 @@ std::optional<double> partSamples(const Snapshot& snapshot,int window,const char
 
 MetricValue collecting()
 {
-    return { "collecting…", {}, "No samples yet, the daemon collects every second" };
+    return { "collecting…", {}, "No samples yet, the daemon is collecting" };
 }
 
 }
@@ -224,9 +224,9 @@ public:
             value.detail.append(value.detail.isEmpty() ? "" : " · ").append(QString("throttles at %1 °C").arg(*limit,0,'f',0));
         }
 
-        if(*samples < 600)
+        if(const double seconds = statisticsSeconds(snapshot,*samples); seconds < 600)
         {
-            value.detail.append(value.detail.isEmpty() ? "" : " · ").append(QString("collected for %1 s").arg(*samples));
+            value.detail.append(value.detail.isEmpty() ? "" : " · ").append(QString("collected for %1 s").arg(seconds,0,'f',0));
         }
 
         cores(snapshot,window,value);
@@ -285,11 +285,11 @@ public:
 
         if(share <= 0)
         {
-            return MetricValue { "none", {}, QString("The iGPU worked %1 s").arg(*samples) };
+            return MetricValue { "none", {}, QString("The iGPU worked %1 s").arg(statisticsSeconds(snapshot,*samples),0,'f',0) };
         }
 
         return MetricValue { QString("%1 % of its work").arg(share,0,'f',0), {},
-                             QString("Most often by %1 · the iGPU worked %2 s").arg(name.toUpper()).arg(*samples) };
+                             QString("Most often by %1 · the iGPU worked %2 s").arg(name.toUpper()).arg(statisticsSeconds(snapshot,*samples),0,'f',0) };
     }
 };
 
