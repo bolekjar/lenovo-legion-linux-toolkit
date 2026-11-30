@@ -197,7 +197,8 @@ public:
 
             if(pkg.value_or(0) > 0)
             {
-                parts.append(QString("%1× the whole CPU (its temperature or the notebook's PROCHOT signal)").arg(pkg.value_or(0)));
+                parts.append(QString("%1× the whole CPU (its temperature or the PROCHOT signal: the notebook tells the CPU to slow "
+                                    "down, e.g. for a hot GPU or the power supply at its limit)").arg(pkg.value_or(0)));
             }
 
             if(core.value_or(0) > 0)
