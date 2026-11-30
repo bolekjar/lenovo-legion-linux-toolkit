@@ -56,7 +56,7 @@ private:
      * Temperature and throttling of the CPU in a sample
      */
     struct CoreSample {
-        QString               id;           // "<package>:<core_id>" (the cores change with CPUs switched on / off)
+        quint16               core   = 0;   // index of the id of the core in m_coreIds (not a string in every sample)
         quint32               events = 0;
         quint32               ms     = 0;
         std::optional<double> temperature;  // °C
@@ -128,6 +128,14 @@ private:
     std::optional<quint64> m_lastEnergy;
     std::chrono::steady_clock::time_point m_lastEnergyTime;
     QHash<QString,quint64> m_counters;          // last values of the throttling counters by the path
+
+    /*
+     * Ids of the cores ("<package>:<core_id>") of the samples: the cores change with CPUs switched on / off, a sample
+     * keeps only the index; grows only with new cores
+     */
+    QStringList            m_coreIds;
+
+    quint16 coreIndex(const QString& id);
 };
 
 }

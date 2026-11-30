@@ -136,7 +136,7 @@ std::optional<SysFsDataProviderPowerStatistics::Thermal> SysFsDataProviderPowerS
     {
         CoreSample sample;
 
-        sample.id     = core.id;
+        sample.core   = coreIndex(core.id);
         sample.events = static_cast<quint32>(delta(core.count));
         sample.ms     = core.time.empty() ? 0 : static_cast<quint32>(delta(core.time));
 
@@ -154,6 +154,19 @@ std::optional<SysFsDataProviderPowerStatistics::Thermal> SysFsDataProviderPowerS
     }
 
     return thermal;
+}
+
+quint16 SysFsDataProviderPowerStatistics::coreIndex(const QString &id)
+{
+    qsizetype index = m_coreIds.indexOf(id);
+
+    if(index < 0)
+    {
+        m_coreIds.append(id);
+        index = m_coreIds.size() - 1;
+    }
+
+    return static_cast<quint16>(index);
 }
 
 std::optional<double> SysFsDataProviderPowerStatistics::throttleTemperature() const
@@ -286,7 +299,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
         double  max    = 0;
     };
 
-    QMap<QString,CoreWindow> cores;     // by the id of the core
+    QMap<quint16,CoreWindow> cores;     // by the index of the id of the core
 
     QHash<QString,int> reasons;
 
@@ -328,7 +341,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
 
             for(const CoreSample& core : thermal.cores)
             {
-                CoreWindow& window = cores[core.id];
+                CoreWindow& window = cores[core.core];
 
                 window.events += core.events;
                 window.ms     += core.ms;
@@ -403,11 +416,12 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
         {
             auto* core = window.add_cores();
 
-            const auto online = std::find_if(driver.m_cores.begin(),driver.m_cores.end(),[&it](const SysFsDriverCPUThermal::Core& core) {
-                return core.id == it.key();
+            const QString id     = m_coreIds.value(it.key());
+            const auto    online = std::find_if(driver.m_cores.begin(),driver.m_cores.end(),[&id](const SysFsDriverCPUThermal::Core& core) {
+                return core.id == id;
             });
 
-            core->set_name(QString("Core %1").arg(it.key().section(':',1)).toStdString());
+            core->set_name(QString("Core %1").arg(id.section(':',1)).toStdString());
             core->set_threads(online != driver.m_cores.end() ? getOptionalData(online->threads).value_or(QString()).toStdString()
                                                               : std::string("off"));
             core->set_events(it->events);
@@ -550,6 +564,7 @@ void SysFsDataProviderPowerStatistics::reset()
     m_since = 0;
     m_lastEnergy.reset();
     m_counters.clear();
+    m_coreIds.clear();
 }
 
 void SysFsDataProviderPowerStatistics::reset(const QString &part)
