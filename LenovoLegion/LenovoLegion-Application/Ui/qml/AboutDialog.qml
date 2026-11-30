@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
-// About the application (replaces AboutWindow): logo, name, version, description, license, link to the project
+// About the application (replaces AboutWindow): logo, name, version; sections What it does (the features), Tested on
+// (the notebooks: tested, should work, experimental) and License; links to the project and its issues
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -12,7 +13,7 @@ Popup {
     parent: Overlay.overlay
     x: parent !== null ? Math.round((parent.width - width) / 2) : 0
     y: parent !== null ? Math.round((parent.height - height) / 2) : 0
-    width: Math.min(480, parent !== null ? parent.width - 40 : 480)
+    width: Math.min(560, parent !== null ? parent.width - 40 : 560)
     padding: 24
     modal: true
     focus: true
@@ -80,28 +81,120 @@ Popup {
 
         Label {
             Layout.fillWidth: true
-            Layout.topMargin: 4
-            text: "Unofficial control application for Lenovo Legion notebooks on Linux: power profiles, power limits, "
-                + "fan curve, CPU and GPU settings, voltage offsets and the RGB keyboard. Tested on Legion Pro 7 Gen 9 and Gen 10 "
-                + "(Intel) and Legion Slim 5 Gen 8 (AMD), other notebooks of Gen 8 and newer should work as well; "
-                + "experimentally on the older firmware of Gen 7 (e.g. Legion 5 15IAH7H) – feedback is welcome."
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            color: theme.text
-        }
-
-        Label {
-            Layout.fillWidth: true
-            text: "This project is not affiliated with Lenovo in any way."
+            text: "Unofficial control application for Lenovo Legion notebooks on Linux"
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             color: theme.disabledText
         }
 
+        // What the application does: the main features as chips
+        Separator {}
+
+        SectionTitle {
+            text: "What it does"
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Repeater {
+                model: ["Power profiles", "Power limits", "Fan curve", "CPU control", "CPU and GPU frequencies",
+                        "Undervolt", "NVIDIA GPU", "RGB keyboard", "Power assistant", "HW monitoring", "Battery",
+                        "Profiles"]
+
+                delegate: Label {
+                    required property string modelData
+
+                    text: modelData
+                    font.pixelSize: theme.fontPixelSize - 1
+                    color: theme.text
+                    padding: 3
+                    leftPadding: 10
+                    rightPadding: 10
+
+                    background: Rectangle {
+                        radius: height / 2
+                        color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.10)
+                        border.width: 1
+                        border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.40)
+                    }
+                }
+            }
+        }
+
+        // Notebooks: tested, should work, experimental
+        Separator {}
+
+        SectionTitle {
+            text: "Tested on"
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            columnSpacing: 12
+            rowSpacing: 4
+
+            Repeater {
+                model: [
+                    { name: "Legion Pro 7 Gen 10 (16IAX10H, Intel)",   state: "Tested",       color: "#3fb950" },
+                    { name: "Legion Pro 7 Gen 9 (Intel)",              state: "Tested",       color: "#3fb950" },
+                    { name: "Legion Slim 5 Gen 8 (16APH8, AMD)",       state: "Tested",       color: "#3fb950" },
+                    { name: "Other Legion notebooks of Gen 8 and newer", state: "Should work", color: "#58a6ff" },
+                    { name: "Gen 7, older firmware (e.g. Legion 5 15IAH7H)", state: "Experimental", color: "#ffb347" }
+                ]
+
+                delegate: RowLayout {
+                    required property var modelData
+
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: 8
+                        implicitHeight: 8
+                        radius: 4
+                        color: modelData.color
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: modelData.name
+                        color: theme.text
+                        wrapMode: Text.Wrap
+                    }
+
+                    Label {
+                        text: modelData.state
+                        font.pixelSize: theme.fontPixelSize - 1
+                        color: modelData.color
+                    }
+                }
+            }
+        }
+
         Label {
             Layout.fillWidth: true
-            text: "© Jaroslav Bolek · GPL-2.0 · This program comes with absolutely no warranty."
-            horizontalAlignment: Text.AlignHCenter
+            text: "Feedback from other notebooks is welcome – please attach the Information page (Copy All) to an issue."
+            font.pixelSize: theme.fontPixelSize - 1
+            wrapMode: Text.Wrap
+            color: theme.disabledText
+        }
+
+        // License and the disclaimer
+        Separator {}
+
+        SectionTitle {
+            text: "License"
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: "© Jaroslav Bolek · GPL-2.0 · This program comes with absolutely no warranty.\n"
+                + "This project is not affiliated with Lenovo in any way."
             wrapMode: Text.Wrap
             color: theme.disabledText
         }
@@ -116,6 +209,11 @@ Popup {
                 onClicked: Qt.openUrlExternally(dialog.projectUrl)
             }
 
+            ThemedButton {
+                text: "Report a Bug"
+                onClicked: Qt.openUrlExternally(dialog.projectUrl + "/issues")
+            }
+
             Item {
                 Layout.fillWidth: true
             }
@@ -125,5 +223,22 @@ Popup {
                 onClicked: dialog.close()
             }
         }
+    }
+
+    // Thin line between the sections
+    component Separator: Rectangle {
+        Layout.fillWidth: true
+        Layout.topMargin: 4
+        implicitHeight: 1
+        color: theme.groupBorder
+    }
+
+    // Title of a section in small capitals of the accent
+    component SectionTitle: Label {
+        font.bold: true
+        font.pixelSize: theme.fontPixelSize - 2
+        font.letterSpacing: 1
+        font.capitalization: Font.AllUppercase
+        color: theme.accent
     }
 }
