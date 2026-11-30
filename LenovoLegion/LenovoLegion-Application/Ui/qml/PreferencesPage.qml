@@ -643,17 +643,25 @@ SettingsPage {
 
             Label {
                 Layout.fillWidth: true
-                text: "Reset the settings of the application (theme, tray, logging) to their defaults. The configuration of the daemon is not changed."
+                text: "Reset the settings of the application (theme, tray, logging), of the power assistant (on, no ignored findings, statistics collected every 1 s and read every 5 s) and of the daemon (apply the settings on start, save them on exit, no debug logging) to their defaults. The hardware settings and the saved profiles are not changed."
                 color: theme.disabledText
                 wrapMode: Text.Wrap
             }
 
             ThemedButton {
                 text: "Reset to Defaults"
-                onClicked: confirm.ask("Reset to Defaults", "Reset all settings of the application to their default values?",
+                onClicked: confirm.ask("Reset to Defaults", "Reset the settings of the application, of the power assistant and of the daemon to their default values?",
                                        "Reset", true, () => {
                     appSettings.resetToDefaults()
-                    notifications.notify("Settings", "Settings of the application reset to defaults", "info")
+                    advisor.resetToDefaults()
+
+                    // The daemon only while connected (the page opens also without it)
+                    if (daemon.available)
+                        page.sendDaemon({ "apply_settings_on_start": true, "save_settings_on_exit": true,
+                                          "debug_logging": false, "trace_logging": false })
+
+                    notifications.notify("Settings", daemon.available ? "Settings reset to defaults"
+                                                                      : "Settings of the application reset to defaults (the daemon is not connected)", "info")
                 })
             }
         }

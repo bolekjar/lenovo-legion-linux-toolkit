@@ -477,6 +477,33 @@ void Advisor::setStatisticsEnabled(bool enabled)
     }
 }
 
+void Advisor::resetToDefaults()
+{
+    m_ignored.clear();
+    m_settings.setIgnored(m_ignored);
+
+    setStatisticsRefreshMs(AdvisorSettings::DEFAULT_STATISTICS_REFRESH_MS);
+
+    if(DataSource* statistics = m_ownSources.value("POWER_STATISTICS"); statistics != nullptr && statistics->available())
+    {
+        statistics->applyValues({ { "enabled", true }, { "sample_interval_ms", 1000 } });
+    }
+
+    if(DataSource* gpu = m_ownSources.value("NVIDIA_NWML"); gpu != nullptr && gpu->available())
+    {
+        gpu->applyValues({ { "statistics_enabled", true } });
+    }
+
+    if(!m_enabled)
+    {
+        setEnabled(true);
+    }
+    else
+    {
+        evaluate();
+    }
+}
+
 void Advisor::schedule()
 {
     if(m_enabled)

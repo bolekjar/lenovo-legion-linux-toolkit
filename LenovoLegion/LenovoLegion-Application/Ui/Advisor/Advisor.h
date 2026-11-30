@@ -113,6 +113,12 @@ public:
      */
     Q_INVOKABLE void         setStatisticsEnabled(bool enabled);
 
+    /*
+     * Defaults of the assistant (on, no ignored findings, refresh 5 s) and of the statistics of the daemon (collected,
+     * sample interval 1 s)
+     */
+    Q_INVOKABLE void         resetToDefaults();
+
 signals:
 
     void changed();
