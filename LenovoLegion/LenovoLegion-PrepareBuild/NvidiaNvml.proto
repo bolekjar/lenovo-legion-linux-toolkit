@@ -100,6 +100,10 @@ message NvidiaNvml
 
     // Write only: true drops the statistics (never sent, not saved)
     bool   reset_statistics              = 7 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // The statistics are collected (default true, saved): the switch "Collect power statistics" of the GUI, together
+    // with POWER_STATISTICS enabled; off drops them
+    bool   statistics_enabled            = 8 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
 

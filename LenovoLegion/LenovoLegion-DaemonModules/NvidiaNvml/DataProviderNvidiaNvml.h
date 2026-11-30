@@ -119,6 +119,7 @@ private:
     static constexpr size_t STATISTICS_SAMPLES = 600;   // 10 minutes of samples every second
 
     std::deque<Sample>          m_samples;
+    bool                        m_statisticsEnabled = true;
     int                         m_statisticsTimerId = -1;
 
     int                         m_idleTimerId;

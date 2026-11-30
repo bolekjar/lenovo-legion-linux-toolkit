@@ -464,6 +464,19 @@ void Advisor::resetStatistics(const QString &part)
     }
 }
 
+void Advisor::setStatisticsEnabled(bool enabled)
+{
+    if(DataSource* statistics = m_ownSources.value("POWER_STATISTICS"))
+    {
+        statistics->applyValues({ { "enabled", enabled } });
+    }
+
+    if(DataSource* gpu = m_ownSources.value("NVIDIA_NWML"); gpu != nullptr && gpu->available())
+    {
+        gpu->applyValues({ { "statistics_enabled", enabled } });
+    }
+}
+
 void Advisor::schedule()
 {
     if(m_enabled)

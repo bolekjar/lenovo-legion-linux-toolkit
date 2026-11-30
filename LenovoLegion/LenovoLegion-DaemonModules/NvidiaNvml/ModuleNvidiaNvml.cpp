@@ -40,6 +40,7 @@ protected:
 
         if (storage.contains("gpu_offset"))    nvml.mutable_gpu_offset()->set_value(storage.value("gpu_offset").toInt());
         if (storage.contains("memory_offset")) nvml.mutable_memory_offset()->set_value(storage.value("memory_offset").toInt());
+        if (storage.contains("statistics"))    nvml.set_statistics_enabled(storage.value("statistics").toBool());
 
         return serialize(nvml);
     }
@@ -50,6 +51,7 @@ protected:
 
         if (nvml.has_gpu_offset())    storage.setValue("gpu_offset", nvml.gpu_offset().value());
         if (nvml.has_memory_offset()) storage.setValue("memory_offset", nvml.memory_offset().value());
+        if (nvml.has_statistics_enabled()) storage.setValue("statistics", nvml.statistics_enabled());
     }
 };
 

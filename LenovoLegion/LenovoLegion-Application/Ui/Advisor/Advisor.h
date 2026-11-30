@@ -107,6 +107,12 @@ public:
      */
     Q_INVOKABLE void         resetStatistics(const QString& part = "all");
 
+    /*
+     * The daemon collects the statistics or not: PowerStatistics and the GPU power of NvidiaNvml together (two modules,
+     * one switch for the user)
+     */
+    Q_INVOKABLE void         setStatisticsEnabled(bool enabled);
+
 signals:
 
     void changed();

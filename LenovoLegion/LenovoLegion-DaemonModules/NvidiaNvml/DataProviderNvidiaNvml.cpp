@@ -122,12 +122,17 @@ QByteArray DataProviderNvidiaNvml::serializeAndGetData()
             gpuData.mutable_memory_offset()->set_value(*m_memOffset);
         }
 
-        fillStatistics(gpuData);
+        if(m_statisticsEnabled)
+        {
+            fillStatistics(gpuData);
+        }
     }
     else
     {
         LOG_T("No NVIDIA GPU detected, skipping data collection.");
     }
+
+    gpuData.set_statistics_enabled(m_statisticsEnabled);
 
 
     byteArray.resize(gpuData.ByteSizeLong());
@@ -258,7 +263,7 @@ void DataProviderNvidiaNvml::sampleStatistics()
      * Never opens NVML and never queries a suspended GPU: a sample only when it is open anyway, the use time is not
      * changed (NVML is closed after the idle time as before)
      */
-    if(m_device == nullptr || isSuspended())
+    if(!m_statisticsEnabled || m_device == nullptr || isSuspended())
     {
         return;
     }
@@ -373,6 +378,21 @@ QByteArray DataProviderNvidiaNvml::deserializeAndSetData(const QByteArray &data)
     {
         LOG_D("NVIDIA statistics: reset");
         m_samples.clear();
+    }
+
+    /*
+     * Off: the samples are dropped (they would describe an old state)
+     */
+    if(nvmlData.has_statistics_enabled())
+    {
+        m_statisticsEnabled = nvmlData.statistics_enabled();
+
+        if(!m_statisticsEnabled)
+        {
+            m_samples.clear();
+        }
+
+        LOG_D(QString("NVIDIA statistics: ").append(m_statisticsEnabled ? "collecting" : "stopped"));
     }
 
     if(!nvmlData.has_gpu_offset() && !nvmlData.has_memory_offset())
