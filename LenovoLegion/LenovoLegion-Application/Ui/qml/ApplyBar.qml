@@ -53,8 +53,9 @@ RowLayout {
 
                 ++compared
 
-                // Displayed values of scaled fields are rounded (-49804 uV shown as -50 mV)
-                if (typeof shown === "number" && typeof wanted === "number" ? Math.abs(shown - wanted) >= 0.5 : shown !== wanted) {
+                // Displayed values of scaled fields are rounded and the hardware has its own steps (-30 mV written as
+                // -29296 uV, 1/1024 V, shown as -29 mV): a difference below one shown unit is the preset
+                if (typeof shown === "number" && typeof wanted === "number" ? Math.abs(shown - wanted) >= 1 : shown !== wanted) {
                     matches = false
                     break
                 }

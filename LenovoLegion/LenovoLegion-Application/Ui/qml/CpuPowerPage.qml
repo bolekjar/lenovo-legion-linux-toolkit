@@ -96,9 +96,9 @@ SettingsPage {
 
         presets: [
             { text: "None",         apply: false, values: {} },
-            { text: "Conservative", apply: false, values: { "cpu.offset": -40,  "uncore.offset": -40,  "cache.offset": -40,  "gpu.offset": -40,  "analogio.offset": 0 } },
-            { text: "Moderate",     apply: false, values: { "cpu.offset": -60,  "uncore.offset": -60,  "cache.offset": -50,  "gpu.offset": -50,  "analogio.offset": 0 } },
-            { text: "Aggressive",   apply: false, values: { "cpu.offset": -80,  "uncore.offset": -80,  "cache.offset": -60,  "gpu.offset": -60,  "analogio.offset": 0 } },
+            { text: "Conservative", apply: false, values: { "cpu.offset": -30,  "uncore.offset": 0,    "cache.offset": -30,  "gpu.offset": 0,    "analogio.offset": 0 } },
+            { text: "Moderate",     apply: false, values: { "cpu.offset": -50,  "uncore.offset": 0,    "cache.offset": -50,  "gpu.offset": 0,    "analogio.offset": 0 } },
+            { text: "Aggressive",   apply: false, values: { "cpu.offset": -70,  "uncore.offset": 0,    "cache.offset": -70,  "gpu.offset": 0,    "analogio.offset": 0 } },
             { text: "Reset",        apply: false, values: { "cpu.offset": 0,    "uncore.offset": 0,    "cache.offset": 0,    "gpu.offset": 0,    "analogio.offset": 0 } }
         ]
     }
