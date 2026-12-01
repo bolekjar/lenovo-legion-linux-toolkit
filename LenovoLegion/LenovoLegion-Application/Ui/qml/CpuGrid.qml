@@ -285,12 +285,13 @@ Section {
 
                 implicitWidth: 220
                 model: ["Enabled", "Disabled"]
-                currentIndex: find(grid.shownOnline)
+                // count: evaluated again when the items are created (find() is not tracked)
+                currentIndex: count > 0 ? find(grid.shownOnline) : -1
                 displayText: currentIndex >= 0 ? currentText : "Mixed"
                 onActivated: index => {
                     grid.setOnline(index === 0)
                     // The selection of the user replaced the binding
-                    currentIndex = Qt.binding(() => onlineCombo.find(grid.shownOnline))
+                    currentIndex = Qt.binding(() => onlineCombo.count > 0 ? onlineCombo.find(grid.shownOnline) : -1)
                 }
 
                 ThemedToolTip {
