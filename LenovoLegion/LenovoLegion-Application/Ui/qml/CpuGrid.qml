@@ -314,6 +314,40 @@ Section {
         return result
     }
 
+    // Tool tip of a thread card
+    function threadDetails(cpu) {
+        const field = { "core": "cpu_core_id", "cluster": "cluster_id", "die": "die_id", "package": "physical_package_id" }
+        const id    = (thread, name) => options.daemonValue("cpus[" + thread + "]." + field[name], options.revision)
+        const kind  = kinds[cpu]
+        const lines = ["CPU " + cpu + " · " + ({ "P": hybrid ? "Performance thread" : "Thread", "E": "Efficiency thread", "D": "Disabled thread" })[kind],
+                       CellLayout.topologyText(cpu, cpuCount, id)]
+
+        if (kind !== "D") {
+            const governor  = options.value("cpus[" + cpu + "].governor", options.revision)
+            const available = options.value("cpus[" + cpu + "].available_governors", options.revision)
+
+            lines.push("")
+            lines.push("Governor: " + (governor !== undefined && governor !== "" ? governor : "—"))
+
+            if (available !== undefined && available !== "")
+                lines.push("Available governors: " + available.trim().split(/\s+/).join(", "))
+        } else {
+            lines.push("")
+            lines.push("Offline: the thread runs no tasks and saves power")
+        }
+
+        if (cpu === 0)
+            lines.push("CPU0 can not be switched off")
+
+        const online   = options.field("cpus[" + cpu + "].cpu_online", options.revision)
+        const governor = options.field("cpus[" + cpu + "].governor", options.revision)
+
+        if ((online !== null && online.modified) || (governor !== null && governor.modified))
+            lines.push("● Changed, applied by Apply")
+
+        return lines.join("\n")
+    }
+
     // Width of a thread card
     readonly property int cellWidth: 200
 
@@ -388,9 +422,7 @@ Section {
                     modified: (onlineField !== null && onlineField.modified) || (governorField !== null && governorField.modified)
                     subtitle: "Core " + coreId + " · "
                               + (kind !== "D" && governorField !== null && governorField.visible ? governorField.value : "—")
-                    details: ({ "P": "Performance", "E": "Efficiency", "D": "Disabled" })[kind] + " thread " + index
-                             + "\nCore ID " + coreId + ", Die ID " + options.daemonValue("cpus[" + index + "].die_id", options.revision)
-                             + (index === 0 ? "\nCPU0 can not be switched off" : "")
+                    details: grid.threadDetails(index)
 
                     // Enabled (CPU0 can not be switched off), applied by Apply
                     headerContent: ThemedSwitch {

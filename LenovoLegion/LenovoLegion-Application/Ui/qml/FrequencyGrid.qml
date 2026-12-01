@@ -75,6 +75,36 @@ Section {
         return result
     }
 
+    // Tool tip of a thread card
+    function threadDetails(cpu) {
+        const field = { "core": "core_id", "cluster": "cluster_id", "die": "die_id", "package": "physical_package_id" }
+        const id    = (thread, name) => frequency.daemonValue("cpus[" + thread + "]." + field[name], frequency.revision)
+        const min   = minField(cpu)
+        const max   = maxField(cpu)
+        const lines = ["CPU " + cpu + " · " + (kind(cpu) === "E" ? "Efficiency thread" : hybrid ? "Performance thread" : "Thread"),
+                       CellLayout.topologyText(cpu, frequency.count("cpus", frequency.revision), id), ""]
+
+        if (min !== null && max !== null) {
+            lines.push("Limits: " + min.value + " – " + max.value + " MHz")
+            lines.push("Hardware range: " + min.min + " – " + max.max + " MHz")
+        }
+
+        const base = baseFrequency(cpu)
+
+        if (base > 0)
+            lines.push("Base: " + base + " MHz" + (max !== null && max.max > base ? ", boost up to " + max.max + " MHz" : ""))
+
+        const current = frequency.value("cpus[" + cpu + "].scaling_cur_freq", frequency.revision)
+
+        if (current !== undefined && current > 0)
+            lines.push("Current: " + Math.round(current / 1000) + " MHz (when the page was loaded)")
+
+        if ((min !== null && min.modified) || (max !== null && max.modified))
+            lines.push("● Changed, applied by Apply")
+
+        return lines.join("\n")
+    }
+
     // Width of a thread card (the range slider and "800 – 5400 MHz" fit)
     readonly property int cellWidth: 290
 
@@ -446,8 +476,7 @@ Section {
                     modified: (minModel !== null && minModel.modified) || (maxModel !== null && maxModel.modified)
                     subtitle: "Core " + coreId
                               + (grid.baseFrequency(modelData) > 0 ? " · base " + grid.baseFrequency(modelData) + " MHz" : "")
-                    details: (kind === "E" ? "Efficiency" : "Performance") + " thread " + modelData
-                             + "\nCore ID " + coreId + ", Die ID " + frequency.daemonValue("cpus[" + modelData + "].die_id", frequency.revision)
+                    details: grid.threadDetails(modelData)
 
                     // "Min – Max MHz", a changed value not applied yet in the change color
                     headerContent: Row {
