@@ -3,7 +3,8 @@
 //  - grid of the active threads (8 rows), P-threads (active_cpus_core, all active threads without it) and E-threads,
 //  - per thread: Min and Max in MHz in the range of the thread (annotations of CPUFrequency.proto), Min <= Max,
 //  - global Min/Max in the range of all threads, applied to the threads of "Show threads" (clamped to their range),
-//  - preset buttons Min/X and X/X set the global Min/Max, the reset of the group (Section) the range of every thread,
+//  - Preset combo box (generated from the range of the shown threads): Full range, Base frequency, Up to X, Fixed X,
+//    set as changes of every shown thread (applied by Apply), the reset of the group (Section) the range of every thread,
 //  - Apply sends the changed threads only.
 import QtQuick
 import QtQuick.Controls
@@ -49,7 +50,33 @@ Section {
     property int globalMin: 0
     property int globalMax: 0
 
-    readonly property var presets: [2500, 3000, 3500, 4000, 4500, 5000]
+    // Presets of the shown threads, generated from their range: {text, kind, level}
+    //  full:  the whole range of every thread (the default),
+    //  base:  maximum at the base frequency of every thread (no boost), only when all threads report it,
+    //  upTo:  maximum at the level (at most the maximum of the thread), minimum the lowest,
+    //  fixed: minimum and maximum at the level, levels up to the highest maximum of the threads only
+    readonly property int  presetStep: 500
+    readonly property var  presets: {
+        const result = [{ text: "Full range", kind: "full", level: 0 }]
+        const cpus   = targets()
+
+        if (cpus.length > 0 && cpus.every(cpu => baseFrequency(cpu) > 0))
+            result.push({ text: "Base frequency (no boost)", kind: "base", level: 0 })
+
+        const first = Math.ceil((rangeMin + 1) / presetStep) * presetStep
+        const levels = []
+
+        for (let level = first; level < rangeMax; level += presetStep)
+            levels.push(level)
+
+        for (const level of levels)
+            result.push({ text: "Up to " + (level / 1000).toFixed(1) + " GHz", kind: "upTo", level: level })
+
+        for (const level of levels)
+            result.push({ text: "Fixed " + (level / 1000).toFixed(1) + " GHz", kind: "fixed", level: level })
+
+        return result
+    }
 
     // Width of a thread cell (the whole title "P-Thread: 15, CoreId: 11, DieId: 0" fits)
     readonly property int cellWidth: 290
@@ -170,14 +197,68 @@ Section {
     // values follow
     extraDefaults: targets().length > 0
     extraAtDefault: targets().every(cpu => minField(cpu) === null || (minField(cpu).isDefault && maxField(cpu).isDefault))
-    onResetExtraDefaults: setGlobal(rangeMin, rangeMax)
+    onResetExtraDefaults: setPreset(presets[0])
 
-    // Preset buttons: Min and Max in one batch
-    function setGlobal(min, max) {
+    function baseFrequency(cpu) {
+        const value = frequency.value("cpus[" + cpu + "].base_freq", frequency.revision)
+
+        return value !== undefined ? Math.ceil(value / 1000) : 0   // shown rounded up as the limits (FieldModel)
+    }
+
+    // Min and Max of a thread by a preset, in the range of the thread
+    function presetLimits(preset, cpu) {
+        const min = minField(cpu)
+        const max = maxField(cpu)
+        const clamp = value => Math.max(min.min, Math.min(max.max, value))
+
+        switch (preset.kind) {
+        case "base":  return { min: min.min, max: clamp(baseFrequency(cpu)) }
+        case "upTo":  return { min: min.min, max: clamp(preset.level) }
+        case "fixed": return { min: clamp(preset.level), max: clamp(preset.level) }
+        default:      return { min: min.min, max: max.max }
+        }
+    }
+
+    // Index of the preset of the shown values, -1 = Custom
+    readonly property int shownPreset: {
+        const cpus = targets().filter(cpu => minField(cpu) !== null && maxField(cpu) !== null)
+
+        if (cpus.length === 0)
+            return -1
+
+        for (let index = 0; index < presets.length; ++index) {
+            if (cpus.every(cpu => {
+                const limits = presetLimits(presets[index], cpu)
+                return minField(cpu).value === limits.min && maxField(cpu).value === limits.max
+            }))
+                return index
+        }
+
+        return -1
+    }
+
+    // Preset as changes of the shown threads in one batch, the global values follow the first thread
+    function setPreset(preset) {
+        const cpus = targets().filter(cpu => minField(cpu) !== null && maxField(cpu) !== null)
+
+        if (cpus.length === 0)
+            return
+
         frequency.beginChanges()
-        setGlobalMin(min)
-        setGlobalMax(max)
+
+        for (const cpu of cpus) {
+            const limits = presetLimits(preset, cpu)
+
+            minField(cpu).value = limits.min
+            maxField(cpu).value = limits.max
+        }
+
         frequency.endChanges()
+
+        const limits = presetLimits(preset, cpus[0])
+
+        globalMin = limits.min
+        globalMax = limits.max
     }
 
     function resetGlobal() {
@@ -222,6 +303,14 @@ Section {
         text: grid.rangeMax + " MHz"
     }
 
+    // Width of the longer label of the combo boxes (they are aligned below each other)
+    TextMetrics {
+        id: selectorLabel
+
+        font.pixelSize: theme.fontPixelSize
+        text: "Show threads"
+    }
+
     GridLayout {
         Layout.fillWidth: true
 
@@ -247,10 +336,13 @@ Section {
         }
 
         RowLayout {
-            Label { text: "Show threads" }
+            Label {
+                Layout.preferredWidth: selectorLabel.advanceWidth
+                text: "Show threads"
+            }
 
             ThemedComboBox {
-                implicitWidth: 150
+                implicitWidth: 220
                 model: grid.filters
                 currentIndex: grid.filters.indexOf(grid.filter)
                 onActivated: index => grid.filter = grid.filters[index]
@@ -275,7 +367,27 @@ Section {
             horizontalAlignment: Text.AlignRight
         }
 
-        Item {}
+        RowLayout {
+            Label {
+                Layout.preferredWidth: selectorLabel.advanceWidth
+                text: "Preset"
+            }
+
+            ThemedComboBox {
+                id: presetCombo
+
+                implicitWidth: 220
+                model: grid.presets
+                textRole: "text"
+                currentIndex: grid.shownPreset
+                displayText: currentIndex >= 0 ? currentText : "Custom"
+                onActivated: index => {
+                    grid.setPreset(grid.presets[index])
+                    // The selection of the user replaced the binding
+                    currentIndex = Qt.binding(() => grid.shownPreset)
+                }
+            }
+        }
     }
 
     // Cells column by column, P and E threads in their own columns, columns by the width (up to 4)
@@ -388,45 +500,6 @@ Section {
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-
-    // Line between the thread cells and the presets (the same as above the cells, ScrollArea)
-    Rectangle {
-        Layout.fillWidth: true
-        Layout.topMargin: 8
-        implicitHeight: 1
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0.0;  color: "transparent" }
-            GradientStop { position: 0.12; color: theme.groupBorder }
-            GradientStop { position: 0.88; color: theme.groupBorder }
-            GradientStop { position: 1.0;  color: "transparent" }
-        }
-    }
-
-    // Presets (buttons of CPUFrequencyControl) under the thread cells
-    Flow {
-        Layout.fillWidth: true
-        Layout.topMargin: 6
-        spacing: 6
-
-        Repeater {
-            model: grid.presets
-
-            delegate: Row {
-                spacing: 6
-
-                ThemedButton {
-                    text: "Min/" + modelData
-                    onClicked: grid.setGlobal(grid.rangeMin, modelData)
-                }
-
-                ThemedButton {
-                    text: modelData + "/" + modelData
-                    onClicked: grid.setGlobal(modelData, modelData)
                 }
             }
         }
