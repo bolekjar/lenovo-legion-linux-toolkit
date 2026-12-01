@@ -62,6 +62,7 @@ Layers:
 | `widget` | `AUTO` (by the type), `SWITCH`, `SLIDER`, `SPIN`, `COMBO`, `RADIO` (a button for every choice), `LABEL`, `HIDDEN`. |
 | `readonly` | Display only. |
 | `min`, `max` | A number, or a path to the field with the limit (`"max_perf_pct"`, `"min"`). `-` at the beginning negates the value of the field (`"-max_undervolt"`). |
+| `not_above`, `not_below` | Path to the other field of a pair (a minimum and its maximum). Both sliders keep the whole range of the hardware, a higher minimum moves the maximum up with it and a lower maximum moves the minimum down (`CPUUncore`, `IGpuFrequency`). A limit `max: "max_freq"` would collapse the range when both values are equal. |
 | `choices_from` | Path to a `repeated` field (strings or enum) with the allowed values (`"settable_statuses"`, `"supported_profiles"`). |
 | `supported_from` | Path to a `bool` field, the control is hidden when `false`. Inherited from the parent field. |
 | `visible_when` | Simple condition `path == value` or `path != value`. |

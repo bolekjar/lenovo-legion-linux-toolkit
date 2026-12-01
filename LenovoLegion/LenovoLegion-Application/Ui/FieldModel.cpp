@@ -71,7 +71,38 @@ void FieldModel::setValue(const QVariant &value)
     /*
      * value_from: always written, the written field may already have the value (smart fan) while the shown one differs (thermal mode)
      */
-    m_source.setValue(m_path,toStored(value),valueFrom);
+    const QVariant stored = toStored(value);
+
+    m_source.setValue(m_path,stored,valueFrom);
+
+    /*
+     * Order of a pair (a minimum and its maximum, both over the whole range): the other field moves with this one
+     */
+    const Option notAbove = leaf([](const legion::ui::FieldUi& ui) { return ui.not_above(); });
+    const Option notBelow = leaf([](const legion::ui::FieldUi& ui) { return ui.not_below(); });
+
+    bool          ok    = false;
+    const double  mine  = stored.toDouble(&ok);
+
+    if(ok && !notAbove.value.isEmpty())
+    {
+        const QString other = absolute(notAbove.value,notAbove.level);
+
+        if(m_source.present(other) && mine > m_source.value(other).toDouble())
+        {
+            m_source.setValue(other,stored);
+        }
+    }
+
+    if(ok && !notBelow.value.isEmpty())
+    {
+        const QString other = absolute(notBelow.value,notBelow.level);
+
+        if(m_source.present(other) && mine < m_source.value(other).toDouble())
+        {
+            m_source.setValue(other,stored);
+        }
+    }
 }
 
 QString FieldModel::path() const
