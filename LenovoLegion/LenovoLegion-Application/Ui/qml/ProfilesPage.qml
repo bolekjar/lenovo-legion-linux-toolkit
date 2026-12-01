@@ -381,13 +381,8 @@ SettingsPage {
             wrapMode: Text.Wrap
         }
 
-        GridLayout {
-            id: presetCards
-
+        CardFlow {
             Layout.fillWidth: true
-            columns: Math.max(1, Math.floor((width + columnSpacing) / (cards.cardWidth + columnSpacing)))
-            columnSpacing: 10
-            rowSpacing: 10
 
             Repeater {
                 model: page.presets
@@ -395,9 +390,6 @@ SettingsPage {
                 delegate: ProfileCard {
                     required property var modelData
 
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: cards.cardWidth
-                    Layout.alignment: Qt.AlignLeft | Qt.AlignTop
 
                     name: modelData.name
                     description: modelData.description
@@ -439,17 +431,9 @@ SettingsPage {
             }
         }
 
-        // Cards of the same width on the left (not stretched over a wide page), as many columns as fit
-        GridLayout {
-            id: cards
-
-            readonly property int cardWidth: 340
-
+        CardFlow {
             Layout.fillWidth: true
             visible: page.list.length > 0
-            columns: Math.max(1, Math.floor((width + columnSpacing) / (cardWidth + columnSpacing)))
-            columnSpacing: 10
-            rowSpacing: 10
 
             Repeater {
                 model: page.list
@@ -457,9 +441,6 @@ SettingsPage {
                 delegate: ProfileCard {
                     required property var modelData
 
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: cards.cardWidth
-                    Layout.alignment: Qt.AlignLeft | Qt.AlignTop
 
                     name: modelData.name
                     description: modelData.description
@@ -474,6 +455,25 @@ SettingsPage {
         }
     }
 
+    // Cards of the same width next to each other from the left (not stretched over a wide page), wrapped when they do
+    // not fit, all of the height of the highest one
+    component CardFlow: Flow {
+        id: flow
+
+        readonly property int  cardWidth: 340
+        readonly property real cardHeight: {
+            let height = 0
+
+            for (const child of children)
+                if (child.isProfileCard === true)
+                    height = Math.max(height, child.implicitHeight)
+
+            return height
+        }
+
+        spacing: 10
+    }
+
     // Card of a profile or a preset: stripe and initial in the accent color, name, description, time of the save,
     // chips (contents or changes), Edit / Delete on hover (editable), Load as the main action
     component ProfileCard: Rectangle {
@@ -485,6 +485,12 @@ SettingsPage {
         property var    chips: []
         property color  accent
         property bool   editable: true
+
+        readonly property bool isProfileCard: true
+
+        // Size given by the CardFlow
+        width: parent !== null && parent.cardWidth !== undefined ? parent.cardWidth : 340
+        height: parent !== null && parent.cardHeight !== undefined ? parent.cardHeight : implicitHeight
 
         signal loadClicked()
         signal editClicked()
