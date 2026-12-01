@@ -13,9 +13,9 @@ message CPUFrequency
         uint32                 min_freq             =2 [(legion.ui.field) = { widget: HIDDEN }];
         uint32                 max_freq             =3 [(legion.ui.field) = { widget: HIDDEN }];
         uint32                 scaling_cur_freq     =4 [(legion.ui.field) = { label: "Current", unit: "MHz", widget: LABEL, scale: 0.001 }];
-        uint32                 scaling_min_freq     =5 [(legion.ui.field) = { label: "Min", unit: "MHz", widget: SLIDER, scale: 0.001, min: "min_freq", max: "max_freq",
+        uint32                 scaling_min_freq     =5 [(legion.ui.field) = { label: "Min", unit: "MHz", widget: SLIDER, scale: 0.001, min: "min_freq", max: "max_freq", default_value: "min_freq",
                                                               tooltip: "The lowest frequency of the thread. The default is the lowest frequency of the hardware (cpuinfo_min_freq)." }];
-        uint32                 scaling_max_freq     =6 [(legion.ui.field) = { label: "Max", unit: "MHz", widget: SLIDER, scale: 0.001, min: "min_freq", max: "max_freq",
+        uint32                 scaling_max_freq     =6 [(legion.ui.field) = { label: "Max", unit: "MHz", widget: SLIDER, scale: 0.001, min: "min_freq", max: "max_freq", default_value: "max_freq",
                                                               tooltip: "The highest frequency of the thread. The default is the highest frequency of the hardware (cpuinfo_max_freq)." }];
         bool                   online               =7 [(legion.ui.field) = { widget: HIDDEN }];
         uint32                 core_id              =8 [(legion.ui.field) = { label: "CoreId", widget: LABEL }];

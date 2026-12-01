@@ -186,15 +186,24 @@ ColumnLayout {
         source: curve
         stretchContent: true
 
-        // Default curve: levels 1..10 (the curve FanControl shows outside the custom mode), sent at once (whole curve)
-        presets: [{ text: "Default", values: (function () {
+        // Reset of the group: the default curve, levels 1..10 (the curve FanControl shows outside the custom mode),
+        // applied by Apply (whole curve)
+        extraDefaults: true
+        extraAtDefault: {
+            for (let i = 0; i < editor.points.length; ++i)
+                if (editor.pointModel(i) === null || editor.pointModel(i).value !== i + 1)
+                    return false
+
+            return true
+        }
+        onResetExtraDefaults: {
             const values = {}
 
             for (let i = 0; i < editor.points.length; ++i)
                 values["current_value." + editor.points[i]] = i + 1
 
-            return values
-        })() }]
+            curve.setValues(values)
+        }
 
         // Disabled as a whole outside the custom mode and with Maximum (all points at 10), the same as groupBox_fanCurve
         enabled: editor.editable

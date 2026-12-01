@@ -3,7 +3,7 @@
 //  - grid of the active threads (8 rows), P-threads (active_cpus_core, all active threads without it) and E-threads,
 //  - per thread: Min and Max in MHz in the range of the thread (annotations of CPUFrequency.proto), Min <= Max,
 //  - global Min/Max in the range of all threads, applied to the threads of "Show threads" (clamped to their range),
-//  - preset buttons Min/X, X/X and Default set the global Min/Max,
+//  - preset buttons Min/X and X/X set the global Min/Max, the reset of the group (Section) the range of every thread,
 //  - Apply sends the changed threads only.
 import QtQuick
 import QtQuick.Controls
@@ -165,6 +165,12 @@ Section {
 
         frequency.endChanges()
     }
+
+    // Reset of the group: the whole range of every shown thread (default_value of CPUFrequency.proto), the global
+    // values follow
+    extraDefaults: targets().length > 0
+    extraAtDefault: targets().every(cpu => minField(cpu) === null || (minField(cpu).isDefault && maxField(cpu).isDefault))
+    onResetExtraDefaults: setGlobal(rangeMin, rangeMax)
 
     // Preset buttons: Min and Max in one batch
     function setGlobal(min, max) {
@@ -423,11 +429,6 @@ Section {
                     onClicked: grid.setGlobal(modelData, modelData)
                 }
             }
-        }
-
-        ThemedButton {
-            text: "Default"
-            onClicked: grid.setGlobal(grid.rangeMin, grid.rangeMax)
         }
     }
 }

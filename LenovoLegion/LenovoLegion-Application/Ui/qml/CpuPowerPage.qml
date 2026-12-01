@@ -16,20 +16,6 @@ SettingsPage {
         dataType: "CPU_PSTATE"
         applyBar: true
         hideWhenAbsent: true
-
-        // The same values as OtherControl::CPU_PSTATE_PRESET
-        presets: [
-            {
-                text: "Default",
-                values: {
-                    "hwp_dynamic_boost": false,
-                    "no_turbo": false,
-                    "max_perf_pct": 100,
-                    "min_perf_pct": 14,
-                    "status": "active"
-                }
-            }
-        ]
     }
 
     // AMD P-State (amd-pstate): mode, boost, energy performance preference, preferred core (CPUOptions.proto)
@@ -38,16 +24,6 @@ SettingsPage {
         dataType: "CPU_AMD_PSTATE"
         applyBar: true
         hideWhenAbsent: true
-
-        presets: [
-            {
-                text: "Default",
-                values: {
-                    "status": "active",
-                    "boost": true
-                }
-            }
-        ]
     }
 
     // Order of the planes and presets (mV) the same as OffsetsControl::CPU_VOLTAGE_PRESETS
