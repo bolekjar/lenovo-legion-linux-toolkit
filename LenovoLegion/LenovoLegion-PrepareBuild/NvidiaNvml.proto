@@ -62,7 +62,7 @@ message NvidiaNvml
     message OffsetSettings {
         int32   max                  = 1 [(legion.ui.field) = { widget: HIDDEN }];
         int32   min                  = 2 [(legion.ui.field) = { widget: HIDDEN }];
-        int32   value                = 3 [(legion.ui.field) = { widget: SLIDER, min: "min", max: "max", step: 10,
+        int32   value                = 3 [(legion.ui.field) = { widget: SLIDER, min: "min", max: "max", step: 10, default_value: "0",
                                                    tooltip: "Clock offset of the NVIDIA GPU, a higher value overclocks (too much makes the GPU unstable). The default is 0 MHz." }];   // step of OffsetsControl
     }
 
@@ -115,7 +115,7 @@ message GpuRuntimePM
     // A discrete NVIDIA GPU was found (sent only then)
     bool   present        = 1 [(legion.ui.field) = { widget: HIDDEN }];
 
-    bool   auto_suspend   = 2 [(legion.ui.field) = { label: "Power down when idle",
+    bool   auto_suspend   = 2 [(legion.ui.field) = { label: "Power down when idle", default_value: "true",
                                tooltip: "Runtime power management of the discrete GPU (PCI power/control = auto): in the hybrid mode the GPU is powered down when no application uses it, which saves 5 - 15 W on the battery.\n\nThe NVIDIA driver enables it itself (DynamicPowerManagement); disabled (on) the GPU stays powered all the time. Keep it enabled unless you debug a problem of the GPU. The default is on." }];
     string runtime_status = 3 [(legion.ui.field) = { label: "State", widget: LABEL,
                                tooltip: "active: the GPU is powered (an application uses it, or the power management is disabled)\nsuspended: the GPU is powered down (saves power)\nIn the dGPU only mode (G-Sync) the GPU drives the display and is always active." }];
@@ -127,11 +127,11 @@ message GpuRuntimePM
 // Frequency of the integrated GPU (Intel i915: gt_*_freq_mhz of the DRM card, xe: device/tile0/gt0/freq0), MHz
 message IGpuFrequency
 {
-    uint32 min_freq       = 1 [(legion.ui.field) = { label: "Minimal frequency", unit: "MHz", widget: SLIDER, min: "min_limit", max: "max_limit", not_above: "max_freq",
+    uint32 min_freq       = 1 [(legion.ui.field) = { label: "Minimal frequency", unit: "MHz", widget: SLIDER, min: "min_limit", max: "max_limit", not_above: "max_freq", default_value: "min_limit",
                                tooltip: "The lowest frequency of the integrated GPU.\n\nA higher minimum makes the desktop and video smoother and the GPU faster to react, at the cost of a higher power in idle. The default is the lowest value of the driver." }];
-    uint32 max_freq       = 2 [(legion.ui.field) = { label: "Maximal frequency", unit: "MHz", widget: SLIDER, min: "min_freq", max: "max_limit",
+    uint32 max_freq       = 2 [(legion.ui.field) = { label: "Maximal frequency", unit: "MHz", widget: SLIDER, min: "min_limit", max: "max_limit", not_below: "min_freq", default_value: "max_limit",
                                tooltip: "The highest frequency of the integrated GPU.\n\nA lower maximum saves power and heat (the CPU and the iGPU share the power limit and the cooler: more boost is left for the CPU), the graphics gets slower. The default is the highest value of the hardware (RP0)." }];
-    uint32 boost_freq     = 3 [(legion.ui.field) = { label: "Boost frequency", unit: "MHz", widget: SLIDER, min: "min_freq", max: "max_limit", supported_from: "boost_supported",
+    uint32 boost_freq     = 3 [(legion.ui.field) = { label: "Boost frequency", unit: "MHz", widget: SLIDER, min: "min_freq", max: "max_limit", supported_from: "boost_supported", default_value: "max_limit",
                                tooltip: "The frequency the i915 driver uses at once for a waiting client (e.g. a frame of a game which comes late). Usually the same as the maximum.\n\nThe default is the highest value of the hardware (RP0)." }];
     uint32 efficient_freq = 4 [(legion.ui.field) = { label: "Most efficient frequency", unit: "MHz", widget: LABEL,
                                tooltip: "The frequency with the best performance per watt (RP1 / RPe): a good maximum for the battery." }];

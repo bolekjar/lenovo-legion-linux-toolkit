@@ -170,6 +170,9 @@ Section {
         return governor !== null ? governor : ""
     }
 
+    // Field of the governor of the first thread: the tool tip and the default (the same for all threads)
+    readonly property FieldModel governorField: options.field("cpus[0].governor", options.revision)
+
     // Governor of the shown online threads (not of the disabled threads)
     function setGovernor(governor) {
         options.beginChanges()
@@ -189,6 +192,14 @@ Section {
             checked: grid.smt !== null && (grid.smt.value("active", grid.smt.revision)) === false
             // "on"/"off" always written (applyValues): "on" switches the sibling threads on also when the control is already "on"
             onToggled: grid.smt.applyValues({ "control": checked ? "off" : "on" })
+
+            ThemedToolTip {
+                readonly property FieldModel control: grid.smt !== null ? grid.smt.field("control", grid.smt.revision) : null
+
+                visible: parent.hovered && text.length > 0
+                delay: 500
+                text: control !== null ? control.tooltip : ""
+            }
         }
 
         Item {
@@ -221,6 +232,32 @@ Section {
                 grid.setGovernor(textAt(index))
                 // The selection of the user replaced the binding
                 currentIndex = Qt.binding(() => governorCombo.count > 0 ? governorCombo.find(grid.shownGovernor) : -1)
+            }
+
+            ThemedToolTip {
+                visible: parent.hovered && text.length > 0
+                delay: 500
+                text: grid.governorField !== null ? grid.governorField.tooltip : ""
+            }
+        }
+
+        // Default governor of the mode (default_value of the field) for the shown threads, as in Field
+        ToolButton {
+            readonly property var defaultGovernor: grid.governorField !== null ? grid.governorField.defaultValue : undefined
+
+            visible: defaultGovernor !== undefined
+            enabled: grid.shownGovernor !== defaultGovernor
+            opacity: enabled ? 1.0 : 0.0
+
+            text: "↺"
+            font.pixelSize: theme.fontPixelSize + 2
+            palette.buttonText: theme.text
+            onClicked: grid.setGovernor(defaultGovernor)
+
+            ThemedToolTip {
+                visible: parent.hovered
+                delay: 500
+                text: "Reset to default (" + parent.defaultGovernor + ")"
             }
         }
 

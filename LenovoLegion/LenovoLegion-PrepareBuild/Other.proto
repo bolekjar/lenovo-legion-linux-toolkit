@@ -13,14 +13,14 @@ message OtherSettings
         bool   supported   = 2 [(legion.ui.field) = { widget: HIDDEN }];
     }
 
-    EnableDisableValue touch_pad  = 1 [(legion.ui.field) = { label: "Disable Touchpad",    tooltip: "When enabled, the touchpad will be disabled. The default is off.", supported_from: "touch_pad.supported" }];
-    EnableDisableValue win_key    = 2 [(legion.ui.field) = { label: "Disable Windows Key", tooltip: "When enabled, the Windows key will be disabled. The default is off.", supported_from: "win_key.supported" }];
+    EnableDisableValue touch_pad  = 1 [(legion.ui.field) = { label: "Disable Touchpad",    tooltip: "When enabled, the touchpad will be disabled. The default is off.", supported_from: "touch_pad.supported", default_value: "false" }];
+    EnableDisableValue win_key    = 2 [(legion.ui.field) = { label: "Disable Windows Key", tooltip: "When enabled, the Windows key will be disabled. The default is off.", supported_from: "win_key.supported", default_value: "false" }];
 
     // ACPI device VPC2004 (lenovo_legion legion-acpi-vpc.c), not set without the driver
-    EnableDisableValue conservation_mode = 3 [(legion.ui.field) = { label: "Battery Conservation Mode", tooltip: "Charging stops at about 80 % to extend the battery life (rapid charge is switched off). The default is off.", supported_from: "conservation_mode.supported" }];
-    EnableDisableValue rapid_charge      = 7 [(legion.ui.field) = { label: "Rapid Charge",              tooltip: "Faster charging of the battery (the conservation mode is switched off). The default is off.", supported_from: "rapid_charge.supported" }];
+    EnableDisableValue conservation_mode = 3 [(legion.ui.field) = { label: "Battery Conservation Mode", tooltip: "Charging stops at about 80 % to extend the battery life (rapid charge is switched off). The default is off.", supported_from: "conservation_mode.supported", default_value: "false" }];
+    EnableDisableValue rapid_charge      = 7 [(legion.ui.field) = { label: "Rapid Charge",              tooltip: "Faster charging of the battery (the conservation mode is switched off). The default is off.", supported_from: "rapid_charge.supported", default_value: "false" }];
     EnableDisableValue usb_charging      = 4 [(legion.ui.field) = { label: "USB Charging When Off",     tooltip: "The USB port charges devices also when the notebook is off or sleeping", supported_from: "usb_charging.supported" }];
-    EnableDisableValue fn_lock           = 5 [(legion.ui.field) = { label: "Fn Lock",                   tooltip: "F1 - F12 work as function keys without Fn (the same as Fn+Esc). The default is off.", supported_from: "fn_lock.supported" }];
+    EnableDisableValue fn_lock           = 5 [(legion.ui.field) = { label: "Fn Lock",                   tooltip: "F1 - F12 work as function keys without Fn (the same as Fn+Esc). The default is off.", supported_from: "fn_lock.supported", default_value: "false" }];
     EnableDisableValue camera_power      = 6 [(legion.ui.field) = { label: "Camera Power",              tooltip: "Turns the camera on or off", supported_from: "camera_power.supported" }];
 
     // Legion WMI other mode (capability data 00), only when the firmware marks the feature writable
@@ -49,7 +49,7 @@ message GpuSwitchValue
 // PCIe Active State Power Management policy of the kernel (/sys/module/pcie_aspm/parameters/policy)
 message PcieAspm
 {
-    string policy = 1 [(legion.ui.field) = { label: "PCIe power saving (ASPM)", widget: COMBO, choices_from: "available_policies",
+    string policy = 1 [(legion.ui.field) = { label: "PCIe power saving (ASPM)", widget: COMBO, choices_from: "available_policies", default_value: "default",
                        tooltip: "Active State Power Management of the PCIe links (GPU, NVMe disk, Wi-Fi, ...): the links go to low power states when they are idle.\n\n⚪ default - the setting of the BIOS (recommended)\n🔴 performance - ASPM off: the lowest latency, the highest power\n🟢 powersave - L0s / L1 states: lower power in idle\n🔵 powersupersave - also the L1 substates: the lowest power in idle\n\nThe power saving states can cause problems with some devices (a disk or a Wi-Fi card not responding): if it happens, set default again." }];
 
     // Policies the kernel offers

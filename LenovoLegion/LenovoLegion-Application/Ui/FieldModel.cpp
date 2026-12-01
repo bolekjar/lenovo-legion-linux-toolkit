@@ -12,6 +12,7 @@
 
 #include <QRegularExpression>
 
+#include <algorithm>
 #include <cmath>
 
 namespace LenovoLegionGui {
@@ -287,6 +288,92 @@ bool FieldModel::visible() const
 bool FieldModel::modified() const
 {
     return m_source.modified(m_path);
+}
+
+QVariant FieldModel::defaultValue() const
+{
+    /*
+     * Inherited: the option of a message field applies to its value (touch_pad -> touch_pad.current)
+     */
+    const Option option = inherited([](const legion::ui::FieldUi& ui) { return ui.default_value(); });
+
+    if(option.value.isEmpty())
+    {
+        return {};
+    }
+
+    const FieldDescriptor* leafField = m_fields.back();
+    const QVariantList     offered   = choices();
+
+    for(const QString& alternative : option.value.split('|'))
+    {
+        QVariant value;
+
+        switch(leafField->cpp_type())
+        {
+        case FieldDescriptor::CPPTYPE_BOOL:
+            if(alternative == "true" || alternative == "false")
+            {
+                value = alternative == "true";
+            }
+            break;
+        case FieldDescriptor::CPPTYPE_STRING:
+            value = alternative;
+            break;
+        case FieldDescriptor::CPPTYPE_ENUM:
+            if(const EnumValueDescriptor* enumValue = leafField->enum_type()->FindValueByName(alternative.toStdString()); enumValue != nullptr)
+            {
+                value = enumValue->number();
+            }
+            break;
+        default:
+            value = reference({alternative,option.level});
+            break;
+        }
+
+        if(!value.isValid())
+        {
+            continue;
+        }
+
+        /*
+         * Only a value the field offers now (powersave in the active mode, schedutil in the passive one)
+         */
+        if(offered.isEmpty() || std::any_of(offered.cbegin(),offered.cend(),[&value](const QVariant& choice) { return choice.toMap().value("value") == value; }))
+        {
+            return value;
+        }
+    }
+
+    return {};
+}
+
+bool FieldModel::isDefault() const
+{
+    const QVariant defaultValue = this->defaultValue();
+    const QVariant shown        = value();
+
+    if(!defaultValue.isValid() || !shown.isValid())
+    {
+        return true;
+    }
+
+    if(defaultValue.typeId() == QMetaType::Bool || defaultValue.typeId() == QMetaType::QString)
+    {
+        return shown == defaultValue;
+    }
+
+    return shown.toDouble() == defaultValue.toDouble();
+}
+
+void FieldModel::resetToDefault()
+{
+    const QVariant defaultValue = this->defaultValue();
+
+    if(defaultValue.isValid())
+    {
+        setValue(defaultValue);
+    }
 }
 
 QVariant FieldModel::toStored(const QVariant &displayed) const

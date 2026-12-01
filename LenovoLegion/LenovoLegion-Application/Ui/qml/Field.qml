@@ -23,6 +23,21 @@ Item {
     readonly property var        shownValue: overrideValue !== undefined ? overrideValue : (fieldModel !== null ? fieldModel.value : undefined)
 
     visible: fieldModel !== null && fieldModel.visible
+
+    // Default value as shown by the control: the text of the choice, on / off, the number with the unit
+    function defaultText() {
+        const value = fieldModel.defaultValue
+
+        if (typeof value === "boolean")
+            return value ? "on" : "off"
+
+        for (const choice of fieldModel.choices) {
+            if (choice.value === value)
+                return choice.text
+        }
+
+        return String(value) + (fieldModel.unit.length > 0 ? " " + fieldModel.unit : "")
+    }
     implicitHeight: column.implicitHeight
     Layout.fillWidth: true
 
@@ -35,7 +50,7 @@ Item {
             Layout.fillWidth: true
             // Without a stretched child (hidden label) the layout keeps its width, centered in the vertical mode
             Layout.alignment: field.vertical ? Qt.AlignHCenter : Qt.AlignLeft
-            columns: field.vertical ? 1 : 3
+            columns: field.vertical ? 1 : 4
 
             // Label before the control, or after it (labelAfter: check box like, "Custom - Toggle Fn+Q")
             FieldLabel {
@@ -73,6 +88,29 @@ Item {
                     case "radio":  return radioControl
                     default:       return labelControl
                     }
+                }
+            }
+
+            // Back to the default value (default_value of the field options) as a change applied by Apply; the space is kept
+            // while the value is the default one, the controls do not move
+            ToolButton {
+                readonly property bool offered: field.fieldModel !== null && field.fieldModel.defaultValue !== undefined
+                                                && !field.fieldModel.readonly && field.overrideValue === undefined && !field.vertical
+
+                visible: offered
+                enabled: field.enabled && !field.fieldModel.isDefault
+                opacity: enabled ? 1.0 : 0.0
+                Layout.alignment: Qt.AlignVCenter
+
+                text: "↺"
+                font.pixelSize: theme.fontPixelSize + 2
+                palette.buttonText: theme.text
+                onClicked: field.fieldModel.resetToDefault()
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: parent.offered ? "Reset to default (" + field.defaultText() + ")" : ""
                 }
             }
 
