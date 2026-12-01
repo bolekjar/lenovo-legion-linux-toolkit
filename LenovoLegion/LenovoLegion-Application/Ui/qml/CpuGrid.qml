@@ -234,123 +234,103 @@ Section {
         return online === null ? "None" : online ? "Enabled" : "Disabled"
     }
 
-    // Width of the longest label of the combo boxes (they are aligned below each other)
-    TextMetrics {
-        id: selectorLabel
+    readonly property bool smtSettable: smt !== null && (smt.count("settable_controls", smt.revision)) > 0
 
-        font.pixelSize: theme.fontPixelSize
-        text: "Show threads"
-    }
+    // Controls in two rows on the left, which threads and what is set on them (the grid aligns the labels)
+    GridLayout {
+        Layout.alignment: Qt.AlignLeft
+        columns: 4
+        columnSpacing: 12
 
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 12
+        Label {
+            text: "Show threads"
+        }
 
-        // SMT on the left, written immediately
-        RowLayout {
-            Layout.alignment: Qt.AlignTop
-            visible: grid.smt !== null && (grid.smt.count("settable_controls", grid.smt.revision)) > 0
-            spacing: 8
+        ThemedComboBox {
+            implicitWidth: 220
+            model: grid.filters
+            currentIndex: grid.filters.indexOf(grid.filter)
+            onActivated: index => grid.filter = grid.filters[index]
+        }
 
-            Label {
-                text: "SMT (Hyper-Threading)"
+        Label {
+            Layout.leftMargin: 24   // gap between the pairs
+            text: "Threads"
+        }
 
-                HoverHandler {
-                    id: smtHover
-                }
+        ThemedComboBox {
+            id: onlineCombo
 
-                ThemedToolTip {
-                    readonly property FieldModel control: grid.smt !== null ? grid.smt.field("control", grid.smt.revision) : null
-
-                    visible: smtHover.hovered && text.length > 0
-                    delay: 500
-                    text: control !== null ? control.tooltip : ""
-                }
+            implicitWidth: 220
+            model: ["Enabled", "Disabled"]
+            // count: evaluated again when the items are created (find() is not tracked)
+            currentIndex: count > 0 ? find(grid.shownOnline) : -1
+            displayText: currentIndex >= 0 ? currentText : grid.shownOnline === "None" ? "No threads" : "Mixed"
+            enabled: grid.shownOnline !== "None"
+            onActivated: index => {
+                grid.setOnline(index === 0)
+                // The selection of the user replaced the binding
+                currentIndex = Qt.binding(() => onlineCombo.count > 0 ? onlineCombo.find(grid.shownOnline) : -1)
             }
 
-            ThemedSwitch {
-                checked: grid.smt !== null && (grid.smt.value("active", grid.smt.revision)) !== false
-                // "on"/"off" always written (applyValues): "on" switches the sibling threads on also when the control is already "on"
-                onToggled: {
-                    grid.smt.applyValues({ "control": checked ? "on" : "off" })
-                    // The toggle of the user replaced the binding: the state of the daemon again
-                    checked = Qt.binding(() => grid.smt !== null && (grid.smt.value("active", grid.smt.revision)) !== false)
-                }
+            ThemedToolTip {
+                visible: parent.hovered
+                delay: 500
+                text: "Switches the shown threads on or off (CPU0 always stays on), applied by Apply.\nMixed: some of the shown threads are enabled, some disabled."
             }
         }
 
-        Item {
-            Layout.fillWidth: true
+        Label {
+            text: "Governor"
         }
 
-        // Selection of the threads and what is set on them, below each other
-        GridLayout {
-            Layout.alignment: Qt.AlignTop
-            columns: 2
-            columnSpacing: 12
+        ThemedComboBox {
+            id: governorCombo
 
-            Label {
-                Layout.preferredWidth: selectorLabel.advanceWidth
-                text: "Show threads"
+            implicitWidth: 220
+            model: (options.repeatedValues("cpus[0].available_governors", options.revision))
+            currentIndex: count > 0 ? find(grid.shownGovernor) : -1
+            displayText: currentIndex >= 0 ? currentText : grid.shownGovernor === "" && count > 0 ? "Mixed" : ""
+            onActivated: index => {
+                grid.setGovernor(textAt(index))
+                // The selection of the user replaced the binding
+                currentIndex = Qt.binding(() => governorCombo.count > 0 ? governorCombo.find(grid.shownGovernor) : -1)
             }
 
-            ThemedComboBox {
-                implicitWidth: 220
-                model: grid.filters
-                currentIndex: grid.filters.indexOf(grid.filter)
-                onActivated: index => grid.filter = grid.filters[index]
+            ThemedToolTip {
+                visible: parent.hovered && text.length > 0
+                delay: 500
+                text: grid.governorField !== null ? grid.governorField.tooltip : ""
+            }
+        }
+
+        // SMT written immediately
+        Label {
+            Layout.leftMargin: 24   // gap between the pairs
+            visible: grid.smtSettable
+            text: "SMT (Hyper-Threading)"
+
+            HoverHandler {
+                id: smtHover
             }
 
-            Label {
-                Layout.preferredWidth: selectorLabel.advanceWidth
-                text: "Threads"
+            ThemedToolTip {
+                readonly property FieldModel control: grid.smt !== null ? grid.smt.field("control", grid.smt.revision) : null
+
+                visible: smtHover.hovered && text.length > 0
+                delay: 500
+                text: control !== null ? control.tooltip : ""
             }
+        }
 
-            ThemedComboBox {
-                id: onlineCombo
-
-                implicitWidth: 220
-                model: ["Enabled", "Disabled"]
-                // count: evaluated again when the items are created (find() is not tracked)
-                currentIndex: count > 0 ? find(grid.shownOnline) : -1
-                displayText: currentIndex >= 0 ? currentText : grid.shownOnline === "None" ? "No threads" : "Mixed"
-                enabled: grid.shownOnline !== "None"
-                onActivated: index => {
-                    grid.setOnline(index === 0)
-                    // The selection of the user replaced the binding
-                    currentIndex = Qt.binding(() => onlineCombo.count > 0 ? onlineCombo.find(grid.shownOnline) : -1)
-                }
-
-                ThemedToolTip {
-                    visible: parent.hovered
-                    delay: 500
-                    text: "Switches the shown threads on or off (CPU0 always stays on), applied by Apply.\nMixed: some of the shown threads are enabled, some disabled."
-                }
-            }
-
-            Label {
-                Layout.preferredWidth: selectorLabel.advanceWidth
-                text: "Governor"
-            }
-
-            ThemedComboBox {
-                id: governorCombo
-
-                implicitWidth: 220
-                model: (options.repeatedValues("cpus[0].available_governors", options.revision))
-                currentIndex: count > 0 ? find(grid.shownGovernor) : -1
-                displayText: currentIndex >= 0 ? currentText : grid.shownGovernor === "" && count > 0 ? "Mixed" : ""
-                onActivated: index => {
-                    grid.setGovernor(textAt(index))
-                    // The selection of the user replaced the binding
-                    currentIndex = Qt.binding(() => governorCombo.count > 0 ? governorCombo.find(grid.shownGovernor) : -1)
-                }
-
-                ThemedToolTip {
-                    visible: parent.hovered && text.length > 0
-                    delay: 500
-                    text: grid.governorField !== null ? grid.governorField.tooltip : ""
-                }
+        ThemedSwitch {
+            visible: grid.smtSettable
+            checked: grid.smt !== null && (grid.smt.value("active", grid.smt.revision)) !== false
+            // "on"/"off" always written (applyValues): "on" switches the sibling threads on also when the control is already "on"
+            onToggled: {
+                grid.smt.applyValues({ "control": checked ? "on" : "off" })
+                // The toggle of the user replaced the binding: the state of the daemon again
+                checked = Qt.binding(() => grid.smt !== null && (grid.smt.value("active", grid.smt.revision)) !== false)
             }
         }
     }
