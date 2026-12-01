@@ -172,6 +172,12 @@ Section {
 
     // Field of the governor of the first thread: the tool tip and the default (the same for all threads)
     readonly property FieldModel governorField: options.field("cpus[0].governor", options.revision)
+    readonly property var        defaultGovernor: governorField !== null ? governorField.defaultValue : undefined
+
+    // Reset of the group: the default governor of the mode for the shown threads (the combo box is not a Field)
+    extraDefaults: defaultGovernor !== undefined
+    extraAtDefault: shownGovernor === defaultGovernor
+    onResetExtraDefaults: setGovernor(defaultGovernor)
 
     // Governor of the shown online threads (not of the disabled threads)
     function setGovernor(governor) {
@@ -241,25 +247,6 @@ Section {
             }
         }
 
-        // Default governor of the mode (default_value of the field) for the shown threads, as in Field
-        ToolButton {
-            readonly property var defaultGovernor: grid.governorField !== null ? grid.governorField.defaultValue : undefined
-
-            visible: defaultGovernor !== undefined
-            enabled: grid.shownGovernor !== defaultGovernor
-            opacity: enabled ? 1.0 : 0.0
-
-            text: "↺"
-            font.pixelSize: theme.fontPixelSize + 2
-            palette.buttonText: theme.text
-            onClicked: grid.setGovernor(defaultGovernor)
-
-            ThemedToolTip {
-                visible: parent.hovered
-                delay: 500
-                text: "Reset to default (" + parent.defaultGovernor + ")"
-            }
-        }
 
         ThemedButton {
             text: "Enable"

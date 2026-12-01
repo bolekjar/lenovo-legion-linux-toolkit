@@ -23,6 +23,48 @@ GroupBox {
 
     default property alias content: fields.data
 
+    // Values with a default which are not Fields (CpuGrid: the governor of the threads), reset by resetExtraDefaults
+    property bool       extraDefaults: false
+    property bool       extraAtDefault: true
+    signal resetExtraDefaults()
+
+    // Fields of the group with a default value (Field.resettable), searched in the content: the bindings follow the
+    // children (Repeater) and the values
+    function defaultFields() {
+        const result = []
+        const search = item => {
+            for (const child of item.children) {
+                if (child.isField === true) {
+                    if (child.resettable)
+                        result.push(child)
+                } else {
+                    search(child)
+                }
+            }
+        }
+
+        search(fields)
+        return result
+    }
+
+    readonly property bool resetOffered: extraDefaults || defaultFields().length > 0
+    readonly property bool atDefaults: extraAtDefault && defaultFields().every(field => field.fieldModel.isDefault)
+
+    // Default values as changes of the user (applied by Apply)
+    function resetToDefaults() {
+        if (source !== null)
+            source.beginChanges()
+
+        for (const field of defaultFields())
+            field.fieldModel.resetToDefault()
+
+        if (extraDefaults)
+            resetExtraDefaults()
+
+        if (source !== null)
+            source.endChanges()
+    }
+
     // SettingsPage with the change bar (Cancel/Apply of the whole page): the group shows only its presets
     property Item       settingsPage: null
     readonly property bool pageApply: settingsPage !== null && settingsPage.changeBar
@@ -183,6 +225,8 @@ GroupBox {
         Row {
             id: titleRow
 
+            // Over the MouseArea of a checkable group: the reset mark gets its clicks, the rest goes through
+            z: 1
             x: 16
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
@@ -224,6 +268,33 @@ GroupBox {
                 color: section.titleColor !== undefined ? section.titleColor : theme.titleText
                 font.bold: true
                 font.letterSpacing: 0.5
+            }
+
+            // Reset of the values of the group to the defaults, dimmed while all of them are the defaults
+            Label {
+                visible: section.resetOffered && !section.unavailable
+                anchors.verticalCenter: parent.verticalCenter
+                leftPadding: 4
+                text: "↺"
+                color: titleText.color
+                font.bold: true
+                opacity: !section.enabled || section.atDefaults ? 0.35 : resetArea.containsMouse ? 1.0 : 0.8
+
+                MouseArea {
+                    id: resetArea
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: section.enabled
+                    cursorShape: section.atDefaults ? Qt.ArrowCursor : Qt.PointingHandCursor
+                    onClicked: if (!section.atDefaults) section.resetToDefaults()
+                }
+
+                ThemedToolTip {
+                    visible: resetArea.containsMouse
+                    delay: 500
+                    text: section.atDefaults ? "All values are the defaults" : "Reset to defaults (applied by Apply)"
+                }
             }
         }
 
