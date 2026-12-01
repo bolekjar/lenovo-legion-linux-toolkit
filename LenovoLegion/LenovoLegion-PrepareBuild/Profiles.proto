@@ -14,6 +14,8 @@ message Profiles
     {
         string name        = 1;
         string description = 2;
+        uint64 saved_at    = 3;            // Unix time (s) of the SAVE, 0 = unknown (saved by an older version)
+        repeated string contents = 4;      // settings groups of the modules in the profile ("PowerProfile", "FanCurve", ...)
     }
 
     repeated Profile profiles = 1;

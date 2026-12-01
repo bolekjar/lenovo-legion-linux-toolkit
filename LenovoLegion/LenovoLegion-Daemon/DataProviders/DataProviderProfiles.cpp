@@ -27,12 +27,18 @@ QByteArray DataProviderProfiles::serializeAndGetData()
 
     LOG_T(__PRETTY_FUNCTION__);
 
-    for(const auto& [name,description] : DaemonSettingsManager::getInstance().profiles())
+    for(const auto& saved : DaemonSettingsManager::getInstance().profiles())
     {
         auto* profile = profiles.add_profiles();
 
-        profile->set_name(name.toStdString());
-        profile->set_description(description.toStdString());
+        profile->set_name(saved.name.toStdString());
+        profile->set_description(saved.description.toStdString());
+        profile->set_saved_at(saved.savedAt);
+
+        for(const auto& group : saved.contents)
+        {
+            profile->add_contents(group.toStdString());
+        }
     }
 
     byteArray.resize(profiles.ByteSizeLong());

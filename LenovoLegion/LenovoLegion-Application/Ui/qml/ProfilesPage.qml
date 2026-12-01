@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 // Page of the generic GUI (toolbar page "Profiles"): named snapshots of the hardware configuration, saved and applied
-// by the daemon (PROFILES, ProfileCommand SAVE / LOAD / DELETE). Save form on the left, the saved profiles as cards on
-// the right (Load, Edit = into the form, Delete). Questions in ConfirmDialog, results and errors in Notifications.
+// by the daemon (PROFILES, ProfileCommand SAVE / LOAD / DELETE). Save form in one row at the top, the saved profiles as
+// cards under it, the newest first (time of the save, modules in the profile; Load, Edit = into the form, Delete).
+// Questions in ConfirmDialog, results and errors in Notifications.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -19,14 +20,37 @@ SettingsPage {
         dataType: "PROFILES"
     }
 
+    // Saved profiles, the newest first (profiles of an older version without the time by the name at the end)
     readonly property var list: {
         const result = []
 
         for (let i = 0; i < profiles.count("profiles", profiles.revision); ++i)
             result.push({ name: String(profiles.value("profiles[" + i + "].name", profiles.revision) ?? ""),
-                          description: String(profiles.value("profiles[" + i + "].description", profiles.revision) ?? "") })
+                          description: String(profiles.value("profiles[" + i + "].description", profiles.revision) ?? ""),
+                          savedAt: Number(profiles.value("profiles[" + i + "].saved_at", profiles.revision) ?? 0),
+                          contents: profiles.repeatedValues("profiles[" + i + "].contents", profiles.revision) })
 
-        return result
+        return result.sort((a, b) => b.savedAt - a.savedAt || a.name.localeCompare(b.name))
+    }
+
+    // Settings groups of the daemon modules -> labels of the contents, in the order of the pages
+    readonly property var contentLabels: [
+        ["PowerProfile", "Power profile"], ["CPUPower", "CPU power"], ["GPUPower", "GPU power"], ["FanCurve", "Fan curve"],
+        ["FanOption", "Fan"], ["CPUOptions", "CPU threads"], ["CPUSMT", "SMT"], ["CPUFrequency", "CPU frequency"],
+        ["CPUPState", "P-State"], ["CPUAmdPState", "AMD P-State"], ["CPUUncore", "Uncore"], ["CPUTcc", "TCC offset"],
+        ["IntelMSRData", "CPU voltage"], ["NvidiaNvml", "NVIDIA GPU"], ["IGPUFrequency", "iGPU"], ["PCIeASPM", "PCIe ASPM"],
+        ["Other", "Device"], ["RGB4Zone", "Keyboard"], ["PowerStatistics", "Statistics"]
+    ]
+
+    function contentsText(groups) {
+        const known = contentLabels.filter(entry => groups.includes(entry[0])).map(entry => entry[1])
+        const other = groups.filter(group => !contentLabels.some(entry => entry[0] === group))
+
+        return known.concat(other)
+    }
+
+    function savedText(savedAt) {
+        return savedAt > 0 ? "Saved " + Qt.formatDateTime(new Date(savedAt * 1000), "d MMM yyyy, hh:mm") : ""
     }
 
     readonly property string enteredName: nameField.text.trim()
@@ -78,127 +102,16 @@ SettingsPage {
         nameField.forceActiveFocus()
     }
 
-    // Title of the page
-    Rectangle {
-        id: hero
-
-        Layout.fillWidth: true
-        implicitHeight: heroLayout.implicitHeight + 36
-
-        radius: theme.radius
-        border.width: theme.styled ? 2 : 1
-        border.color: theme.groupBorder
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: theme.groupBackground }
-            GradientStop { position: 1.0; color: theme.styled ? theme.window : theme.groupBackground }
-        }
-        clip: true
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: parent.border.width
-            radius: parent.radius
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22) }
-                GradientStop { position: 0.6; color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.0) }
-            }
-        }
-
-        Rectangle {
-            x: parent.border.width
-            y: parent.radius
-            width: 4
-            height: parent.height - 2 * parent.radius
-            radius: 2
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: theme.accentHover }
-                GradientStop { position: 1.0; color: theme.accent }
-            }
-        }
+    // New profile from the current configuration (or overwrite / new description of an existing one) in one row
+    Section {
+        title: "Save Current Configuration"
+        source: profiles
 
         RowLayout {
-            id: heroLayout
-
-            anchors.fill: parent
-            anchors.margins: 18
-            anchors.leftMargin: 28
-            spacing: 20
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
-
-                Label {
-                    text: "Profiles"
-                    font.pixelSize: theme.fontPixelSize + 12
-                    font.bold: true
-                    color: theme.text
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    text: "Named snapshots of the whole hardware configuration. The daemon saves and applies them, so they work without this application too."
-                    color: theme.disabledText
-                    wrapMode: Text.Wrap
-                }
-            }
-
-            // Number of the saved profiles
-            Rectangle {
-                implicitWidth: countColumn.implicitWidth + 32
-                implicitHeight: countColumn.implicitHeight + 16
-                radius: theme.radius
-                color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
-                border.width: 1
-                border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.55)
-
-                ColumnLayout {
-                    id: countColumn
-
-                    anchors.centerIn: parent
-                    spacing: 0
-
-                    Label {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: page.list.length
-                        font.pixelSize: theme.fontPixelSize + 10
-                        font.bold: true
-                        color: theme.text
-                    }
-
-                    Label {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: page.list.length === 1 ? "saved profile" : "saved profiles"
-                        color: theme.disabledText
-                    }
-                }
-            }
-        }
-    }
-
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 12
-
-        // New profile from the current configuration (or overwrite / new description of an existing one)
-        Section {
-            Layout.preferredWidth: 380
-            Layout.maximumWidth: 380
-            Layout.fillWidth: false
-            Layout.alignment: Qt.AlignTop
-            title: "Save Current Configuration"
-            source: profiles
+            Layout.fillWidth: true
+            spacing: 8
 
             Label {
-                Layout.fillWidth: true
-                text: "Saves the current settings of the hardware: power profile, power limits, fan curve, CPU and GPU settings."
-                color: theme.disabledText
-                wrapMode: Text.Wrap
-            }
-
-            Label {
-                Layout.topMargin: 6
                 text: "Name"
             }
 
@@ -206,6 +119,7 @@ SettingsPage {
                 id: nameField
 
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1
                 placeholderText: "e.g. Gaming, Silent, Battery"
                 maximumLength: 64
                 onAccepted: if (page.enteredName.length > 0) page.save()
@@ -219,6 +133,7 @@ SettingsPage {
             }
 
             Label {
+                Layout.leftMargin: 8
                 text: "Description"
             }
 
@@ -226,183 +141,184 @@ SettingsPage {
                 id: descriptionField
 
                 Layout.fillWidth: true
+                Layout.preferredWidth: 2
                 placeholderText: "Optional"
                 maximumLength: 200
                 onAccepted: if (page.enteredName.length > 0) page.save()
             }
 
-            // Existing name: the profile is overwritten (the place is kept, no jumping)
-            Label {
-                Layout.fillWidth: true
-                text: "A profile with this name exists, it will be overwritten."
-                color: theme.modified
-                wrapMode: Text.Wrap
-                opacity: page.nameExists ? 1 : 0
+            ThemedButton {
+                text: "Clear"
+                visible: nameField.text.length > 0 || descriptionField.text.length > 0
+                onClicked: {
+                    nameField.text = ""
+                    descriptionField.text = ""
+                }
             }
 
-            RowLayout {
-                Layout.fillWidth: true
+            ThemedButton {
+                id: saveButton
 
-                ThemedButton {
-                    text: "Clear"
-                    enabled: nameField.text.length > 0 || descriptionField.text.length > 0
-                    onClicked: {
-                        nameField.text = ""
-                        descriptionField.text = ""
-                    }
-                }
+                primary: enabled
+                text: page.nameExists ? "Overwrite" : "Save"
+                enabled: page.enteredName.length > 0 && profiles.available
+                onClicked: page.save()
 
-                Item {
-                    Layout.fillWidth: true
-                }
-
-                ThemedButton {
-                    text: page.nameExists ? "Overwrite Profile" : "Save Profile"
-                    enabled: page.enteredName.length > 0 && profiles.available
-                    onClicked: page.save()
+                ThemedToolTip {
+                    visible: saveButton.hovered
+                    delay: 500
+                    text: "Saves the current settings of the hardware: power profile, power limits, fan curve, CPU and GPU settings.\nThe daemon applies the profiles, they work without this application too."
                 }
             }
         }
 
-        // Saved profiles as cards
-        Section {
+        // Existing name: the profile is overwritten
+        Label {
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
-            title: "Saved Profiles"
-            source: profiles
+            visible: page.nameExists
+            text: "⚠ A profile with this name exists, it will be overwritten."
+            color: theme.modified
+            wrapMode: Text.Wrap
+        }
+    }
 
-            // No profiles yet
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 24
-                Layout.bottomMargin: 24
-                visible: page.list.length === 0
-                spacing: 6
+    // Saved profiles as cards
+    Section {
+        Layout.alignment: Qt.AlignTop
+        title: "Saved Profiles (" + page.list.length + ")"
+        source: profiles
 
-                Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: "No saved profiles"
-                    font.bold: true
-                    font.pixelSize: theme.fontPixelSize + 2
-                    color: theme.text
-                }
+        // No profiles yet
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 24
+            Layout.bottomMargin: 24
+            visible: page.list.length === 0
+            spacing: 6
 
-                Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: "Set the hardware as you like it and save it on the left."
-                    color: theme.disabledText
-                }
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: "No saved profiles"
+                font.bold: true
+                font.pixelSize: theme.fontPixelSize + 2
+                color: theme.text
             }
 
-            GridLayout {
-                id: cards
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: "Set the hardware as you like it and save it above."
+                color: theme.disabledText
+            }
+        }
 
-                Layout.fillWidth: true
-                visible: page.list.length > 0
-                columns: Math.max(1, Math.floor((width + columnSpacing) / (280 + columnSpacing)))
-                columnSpacing: 10
-                rowSpacing: 10
+        GridLayout {
+            id: cards
 
-                Repeater {
-                    model: page.list
+            Layout.fillWidth: true
+            visible: page.list.length > 0
+            columns: Math.max(1, Math.floor((width + columnSpacing) / (320 + columnSpacing)))
+            columnSpacing: 10
+            rowSpacing: 10
 
-                    delegate: Rectangle {
-                        id: card
+            Repeater {
+                model: page.list
 
-                        required property var modelData
+                delegate: Rectangle {
+                    id: card
 
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        implicitHeight: cardLayout.implicitHeight + 24
-                        radius: theme.radius
-                        color: cardHover.hovered ? theme.itemHoverBackground : theme.window
-                        border.width: 1
-                        border.color: cardHover.hovered ? theme.accentHover : theme.groupBorder
+                    required property var modelData
 
-                        HoverHandler {
-                            id: cardHover
-                        }
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: 320
+                    implicitHeight: cardLayout.implicitHeight + 24
+                    radius: theme.radius
+                    color: theme.listItemBackground
+                    border.width: 1
+                    border.color: cardHover.hovered ? theme.accentHover : theme.listItemBorder
 
-                        ColumnLayout {
-                            id: cardLayout
+                    HoverHandler {
+                        id: cardHover
+                    }
 
-                            anchors.fill: parent
-                            anchors.margins: 12
+                    // Stripe of the accent (the same as the thread cards)
+                    Rectangle {
+                        x: 0
+                        y: card.radius / 2
+                        width: 4
+                        height: card.height - card.radius
+                        radius: 2
+                        color: theme.accent
+                    }
+
+                    ColumnLayout {
+                        id: cardLayout
+
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        anchors.leftMargin: 16
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
                             spacing: 10
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                // Initial of the profile
-                                Rectangle {
-                                    Layout.alignment: Qt.AlignTop
-                                    implicitWidth: 36
-                                    implicitHeight: 36
-                                    radius: 18
-                                    gradient: Gradient {
-                                        GradientStop { position: 0.0; color: theme.accentHover }
-                                        GradientStop { position: 1.0; color: theme.accent }
-                                    }
-
-                                    Label {
-                                        anchors.centerIn: parent
-                                        text: card.modelData.name.charAt(0).toUpperCase()
-                                        font.bold: true
-                                        font.pixelSize: theme.fontPixelSize + 4
-                                        color: theme.accentText
-                                    }
+                            // Initial of the profile
+                            Rectangle {
+                                Layout.alignment: Qt.AlignTop
+                                implicitWidth: 36
+                                implicitHeight: 36
+                                radius: 18
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: theme.accentHover }
+                                    GradientStop { position: 1.0; color: theme.accent }
                                 }
 
-                                ColumnLayout {
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: card.modelData.name.charAt(0).toUpperCase()
+                                    font.bold: true
+                                    font.pixelSize: theme.fontPixelSize + 4
+                                    color: theme.accentText
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Label {
                                     Layout.fillWidth: true
-                                    spacing: 2
+                                    text: card.modelData.name
+                                    font.bold: true
+                                    font.pixelSize: theme.fontPixelSize + 2
+                                    color: theme.listText
+                                    elide: Text.ElideRight
+                                }
 
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: card.modelData.name
-                                        font.bold: true
-                                        font.pixelSize: theme.fontPixelSize + 2
-                                        color: cardHover.hovered ? theme.itemHoverText : theme.text
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: card.modelData.description.length > 0 ? card.modelData.description : "No description"
-                                        font.italic: card.modelData.description.length === 0
-                                        color: cardHover.hovered ? theme.itemHoverText : theme.disabledText
-                                        wrapMode: Text.Wrap
-                                        maximumLineCount: 3
-                                        elide: Text.ElideRight
-                                    }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: card.modelData.description.length > 0 ? card.modelData.description : "No description"
+                                    font.italic: card.modelData.description.length === 0
+                                    color: theme.listText
+                                    opacity: 0.75
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 3
+                                    elide: Text.ElideRight
                                 }
                             }
 
-                            Item {
-                                Layout.fillHeight: true
-                            }
+                            // Edit and Delete, shown over the card
+                            Row {
+                                Layout.alignment: Qt.AlignTop
+                                opacity: cardHover.hovered ? 1 : 0
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 6
-
-                                // Buttons on the right, Load and Edit of the same width
-                                Item { Layout.fillWidth: true }
-
-                                ThemedButton {
-                                    id: loadButton
-
-                                    Layout.preferredWidth: Math.max(loadButton.implicitWidth, editButton.implicitWidth)
-                                    text: "Load"
-                                    onClicked: page.load(card.modelData.name)
-                                }
-
-                                ThemedButton {
+                                ToolButton {
                                     id: editButton
 
-                                    Layout.preferredWidth: Math.max(loadButton.implicitWidth, editButton.implicitWidth)
-                                    text: "Edit"
+                                    text: "✎"
+                                    font.pixelSize: theme.fontPixelSize + 2
+                                    palette.buttonText: theme.listText
                                     onClicked: page.edit(card.modelData)
 
                                     ThemedToolTip {
@@ -412,11 +328,12 @@ SettingsPage {
                                     }
                                 }
 
-                                ThemedButton {
+                                ToolButton {
                                     id: deleteButton
 
-                                    implicitWidth: 36
                                     text: "✕"
+                                    font.pixelSize: theme.fontPixelSize + 2
+                                    palette.buttonText: theme.listText
                                     onClicked: page.remove(card.modelData.name)
 
                                     ThemedToolTip {
@@ -425,6 +342,64 @@ SettingsPage {
                                         text: "Delete the profile"
                                     }
                                 }
+                            }
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            visible: text.length > 0
+                            text: page.savedText(card.modelData.savedAt)
+                            color: theme.listText
+                            opacity: 0.6
+                            font.pixelSize: theme.fontPixelSize - 1
+                        }
+
+                        // Modules saved in the profile
+                        Flow {
+                            Layout.fillWidth: true
+                            visible: card.modelData.contents.length > 0
+                            spacing: 4
+
+                            Repeater {
+                                model: page.contentsText(card.modelData.contents)
+
+                                delegate: Rectangle {
+                                    required property string modelData
+
+                                    implicitWidth: chipText.implicitWidth + 14
+                                    implicitHeight: chipText.implicitHeight + 6
+                                    radius: height / 2
+                                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
+                                    border.width: 1
+                                    border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.45)
+
+                                    Label {
+                                        id: chipText
+
+                                        anchors.centerIn: parent
+                                        text: parent.modelData
+                                        font.pixelSize: theme.fontPixelSize - 2
+                                        color: theme.listText
+                                    }
+                                }
+                            }
+                        }
+
+                        Item {
+                            Layout.fillHeight: true
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            Item {
+                                Layout.fillWidth: true
+                            }
+
+                            ThemedButton {
+                                primary: true
+                                text: "Load"
+                                onClicked: page.load(card.modelData.name)
                             }
                         }
                     }

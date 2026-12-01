@@ -12,6 +12,7 @@
 #include "../LenovoLegion-PrepareBuild/DaemonSettings.pb.h"
 
 #include <QString>
+#include <QStringList>
 
 #include <utility>
 #include <vector>
@@ -54,9 +55,17 @@ public:
     static std::vector<ModuleDataProviderAdapter*> persistentModules(DataProviderManager* dataProviderManager);
 
     /*
-     * Saved profiles (name, description), a profile is the same as the saved settings of the modules in its own groups
+     * Saved profiles (name, description, time of the save, groups of the modules), a profile is the same as the saved settings of the modules in its own groups
      */
-    std::vector<std::pair<QString,QString>> profiles();
+    struct Profile
+    {
+        QString     name;
+        QString     description;
+        quint64     savedAt = 0;    // Unix time (s), 0 = unknown
+        QStringList contents;       // settings groups of the modules
+    };
+
+    std::vector<Profile> profiles();
     void saveProfile(DataProviderManager* dataProviderManager,const QString& name,const QString& description);
     void loadProfile(DataProviderManager* dataProviderManager,const QString& name);
     void deleteProfile(const QString& name);

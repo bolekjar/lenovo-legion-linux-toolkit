@@ -6,6 +6,9 @@ import QtQuick.Controls
 Button {
     id: button
 
+    // Main action of a group (Load of a profile): filled with the accent color
+    property bool primary: false
+
     background: Rectangle {
         implicitWidth: 90
         implicitHeight: 32
@@ -15,6 +18,7 @@ Button {
         color: !button.enabled ? theme.disabledBackground
              : button.down ? theme.accentPressed
              : button.checked ? theme.buttonChecked
+             : button.primary ? (button.hovered ? theme.accentHover : theme.accent)
              : button.hovered ? theme.accent : theme.buttonBackground
         border.width: theme.styled ? 2 : 1
         border.color: !button.enabled ? theme.disabledBackground
@@ -26,7 +30,7 @@ Button {
         font.bold: theme.styled
         font.pixelSize: theme.fontPixelSize
         color: !button.enabled ? theme.disabledText
-             : (button.hovered || button.down || button.checked) ? theme.accentText : theme.buttonText
+             : (button.hovered || button.down || button.checked || button.primary) ? theme.accentText : theme.buttonText
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }

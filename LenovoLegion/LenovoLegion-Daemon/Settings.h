@@ -77,6 +77,17 @@ public:
     bool        exists(const QString& name);
     QString     description(const QString& name);
     void        setDescription(const QString& name,const QString& description);
+
+    /*
+     * Unix time (s) of the save, 0 = unknown (a profile of an older version)
+     */
+    quint64     savedAt(const QString& name);
+    void        setSavedAt(const QString& name,quint64 savedAt);
+
+    /*
+     * Settings groups of the modules saved in the profile
+     */
+    QStringList contents(const QString& name);
     void        remove(const QString& name);
 };
 

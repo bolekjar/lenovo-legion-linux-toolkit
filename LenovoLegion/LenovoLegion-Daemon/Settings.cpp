@@ -107,6 +107,25 @@ void SettingsProfiles::setDescription(const QString &name, const QString &descri
     m_settings.setValue(QString(name).append("/description"),description);
 }
 
+quint64 SettingsProfiles::savedAt(const QString &name)
+{
+    return m_settings.value(QString(name).append("/saved_at"),0).toULongLong();
+}
+
+void SettingsProfiles::setSavedAt(const QString &name, quint64 savedAt)
+{
+    m_settings.setValue(QString(name).append("/saved_at"),savedAt);
+}
+
+QStringList SettingsProfiles::contents(const QString &name)
+{
+    m_settings.beginGroup(name);
+    const QStringList groups = m_settings.childGroups();
+    m_settings.endGroup();
+
+    return groups;
+}
+
 void SettingsProfiles::remove(const QString &name)
 {
     m_settings.remove(name);

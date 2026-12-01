@@ -11,6 +11,8 @@
 #include "DataProviderManager.h"
 #include "Modules/ModuleDataProviderAdapter.h"
 
+#include <QDateTime>
+
 #include <algorithm>
 
 #include <Core/LoggerHolder.h>
@@ -103,13 +105,13 @@ void DaemonSettingsManager::storeModuleSettings(DataProviderManager* dataProvide
     }
 }
 
-std::vector<std::pair<QString,QString>> DaemonSettingsManager::profiles()
+std::vector<DaemonSettingsManager::Profile> DaemonSettingsManager::profiles()
 {
-    SettingsProfiles                        settings;
-    std::vector<std::pair<QString,QString>> profiles;
+    SettingsProfiles     settings;
+    std::vector<Profile> profiles;
 
     for (const auto& name : settings.names()) {
-        profiles.emplace_back(name,settings.description(name));
+        profiles.push_back({ name, settings.description(name), settings.savedAt(name), settings.contents(name) });
     }
 
     return profiles;
@@ -129,6 +131,7 @@ void DaemonSettingsManager::saveProfile(DataProviderManager* dataProviderManager
 
         settings.remove(name);
         settings.setDescription(name,description);
+        settings.setSavedAt(name,static_cast<quint64>(QDateTime::currentSecsSinceEpoch()));
     }
 
     storeModuleSettings(dataProviderManager,SettingsProfiles::prefix(name));
