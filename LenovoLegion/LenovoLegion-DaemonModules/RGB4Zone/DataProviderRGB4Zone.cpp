@@ -182,9 +182,13 @@ std::string DataProviderRGB4Zone::find()
 
         hid_close(handle);
 
+        /*
+         * Expected on notebooks with a per-key keyboard (ITE 048d:c1xx, c9xx) or other ITE controllers (048d:8295): the
+         * same collection with another report, handled by the module RGBController, not a problem (debug only)
+         */
         if(length.has_value() && *length != REPORT_SIZE)
         {
-            LOG_W(QString::asprintf("HID %04x:%04x collection 0x%04x:0x%04x is not a 4-zone keyboard (feature report 0x%02x: %zu bytes, 4-zone %zu bytes), skipped",
+            LOG_D(QString::asprintf("HID %04x:%04x collection 0x%04x:0x%04x is not a 4-zone keyboard (feature report 0x%02x: %zu bytes, 4-zone %zu bytes), skipped",
                                     device->vendor_id,device->product_id,device->usage_page,device->usage,REPORT_ID,*length,REPORT_SIZE));
             continue;
         }
