@@ -36,7 +36,9 @@ Section {
     readonly property var  efficient:   (ranges("active_cpus_atom"))
     readonly property bool hybrid:      performance.length > 0 && efficient.length > 0
 
-    readonly property var  filters: hybrid ? ["ALL", "Enabled", "Disabled", "Performance", "Efficiency"] : ["ALL", "Enabled", "Disabled"]
+    // Only filters which show some thread: Enabled / Disabled when the threads differ, P / E on a hybrid CPU
+    readonly property bool anyDisabled: kinds.includes("D")
+    readonly property var  filters: (anyDisabled ? ["ALL", "Enabled", "Disabled"] : ["ALL"]).concat(hybrid ? ["Performance", "Efficiency"] : [])
     property string        filter:  "ALL"
 
     readonly property var  kinds:       (threadKinds())
@@ -174,10 +176,34 @@ Section {
     readonly property FieldModel governorField: options.field("cpus[0].governor", options.revision)
     readonly property var        defaultGovernor: governorField !== null ? governorField.defaultValue : undefined
 
-    // Reset of the group: the default governor of the mode for the shown threads (the combo box is not a Field)
-    extraDefaults: defaultGovernor !== undefined
-    extraAtDefault: shownGovernor === defaultGovernor
-    onResetExtraDefaults: setGovernor(defaultGovernor)
+    // Reset of the group (the controls are not Fields), all threads regardless of the filter: every thread enabled,
+    // the default governor of the mode on the enabled ones (a thread enabled by the reset keeps the governor of the kernel)
+    extraDefaults: cpuCount > 0
+    extraAtDefault: {
+        for (let cpu = 0; cpu < cpuCount; ++cpu) {
+            if (options.value("cpus[" + cpu + "].cpu_online", options.revision) === false)
+                return false
+
+            if (defaultGovernor !== undefined && kinds[cpu] !== "D"
+                && options.value("cpus[" + cpu + "].governor", options.revision) !== defaultGovernor)
+                return false
+        }
+
+        return true
+    }
+    onResetExtraDefaults: {
+        options.beginChanges()
+
+        for (let cpu = 1; cpu < cpuCount; ++cpu)
+            options.field("cpus[" + cpu + "].cpu_online", options.revision).value = true
+
+        if (defaultGovernor !== undefined)
+            for (let cpu = 0; cpu < cpuCount; ++cpu)
+                if (kinds[cpu] !== "D")
+                    options.field("cpus[" + cpu + "].governor", options.revision).value = defaultGovernor
+
+        options.endChanges()
+    }
 
     // Governor of the shown online threads (not of the disabled threads)
     function setGovernor(governor) {
@@ -189,7 +215,7 @@ Section {
     }
 
     // State of the shown threads (with the changes not applied yet), CPU0 can not be switched off:
-    // "Enabled", "Disabled", "" when they differ
+    // "Enabled", "Disabled", "" when they differ (Mixed), "None" when no thread is shown (Disabled without disabled threads)
     readonly property string shownOnline: {
         let online = null
 
@@ -205,7 +231,7 @@ Section {
             online = value
         }
 
-        return online === null ? "" : online ? "Enabled" : "Disabled"
+        return online === null ? "None" : online ? "Enabled" : "Disabled"
     }
 
     // Width of the longest label of the combo boxes (they are aligned below each other)
@@ -287,7 +313,8 @@ Section {
                 model: ["Enabled", "Disabled"]
                 // count: evaluated again when the items are created (find() is not tracked)
                 currentIndex: count > 0 ? find(grid.shownOnline) : -1
-                displayText: currentIndex >= 0 ? currentText : "Mixed"
+                displayText: currentIndex >= 0 ? currentText : grid.shownOnline === "None" ? "No threads" : "Mixed"
+                enabled: grid.shownOnline !== "None"
                 onActivated: index => {
                     grid.setOnline(index === 0)
                     // The selection of the user replaced the binding
@@ -297,7 +324,7 @@ Section {
                 ThemedToolTip {
                     visible: parent.hovered
                     delay: 500
-                    text: "Switches the shown threads on or off (CPU0 always stays on), applied by Apply"
+                    text: "Switches the shown threads on or off (CPU0 always stays on), applied by Apply.\nMixed: some of the shown threads are enabled, some disabled."
                 }
             }
 
