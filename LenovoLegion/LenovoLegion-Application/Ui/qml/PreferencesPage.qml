@@ -555,7 +555,7 @@ SettingsPage {
         SwitchRow {
             visible: statistics.available
             title: "Collect power statistics"
-            description: "The daemon samples the CPU power, temperature and throttling (and the NVIDIA GPU power while the application runs) and keeps the last 10 minutes in memory. The assistant compares them with the settings."
+            description: "The daemon samples the CPU power, temperature and throttling (and the NVIDIA GPU power while the application runs) and keeps the last 10 minutes in memory. The assistant compares them with the settings. The default is on."
             checked: statistics.value("enabled", statistics.revision) === true
             onToggled: value => advisor.setStatisticsEnabled(value)
         }

@@ -71,7 +71,7 @@ message PowerStatistics
     }
 
     bool   enabled          = 1 [(legion.ui.field) = { label: "Collect power statistics",
-                                  tooltip: "The daemon samples the CPU power, temperature and throttling and the throttling of the integrated GPU every second and keeps the last 10 minutes in memory. The power assistant compares them with the settings (e.g. the CPU throttles by the temperature below its power limit). Nothing is saved, the cost is a few file reads per second." }];
+                                  tooltip: "The daemon samples the CPU power, temperature and throttling and the throttling of the integrated GPU every second and keeps the last 10 minutes in memory. The power assistant compares them with the settings (e.g. the CPU throttles by the temperature below its power limit). Nothing is saved, the cost is a few file reads per second. The default is on." }];
 
     uint64 collecting_since = 2 [(legion.ui.field) = { widget: HIDDEN }];   // Unix time (s) of the first sample, 0 when off
     uint32 sample_count     = 3 [(legion.ui.field) = { widget: HIDDEN }];   // samples in memory
