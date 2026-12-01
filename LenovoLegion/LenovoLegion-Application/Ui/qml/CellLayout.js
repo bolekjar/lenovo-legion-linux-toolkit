@@ -3,7 +3,8 @@
 // the kinds in the given order, column by column; as few rows as possible so that the columns fit maxColumns
 .pragma library
 
-// groups: arrays of the CPU numbers in the order of the kinds; result: { rows, columns, positions: { cpu: [row, column] } }
+// groups: arrays of the CPU numbers in the order of the kinds;
+// result: { rows, columns, positions: { cpu: [row, column] }, groups: [{ index (in groups), column, span, count }] }
 function place(groups, maxColumns) {
     const nonEmpty = groups.filter(group => group.length > 0)
     const total    = nonEmpty.reduce((sum, group) => sum + group.length, 0)
@@ -20,14 +21,18 @@ function place(groups, maxColumns) {
         rows = longest
 
     const positions = {}
+    const placed    = []
     let column = 0
 
     for (const group of nonEmpty) {
+        const span = Math.ceil(group.length / rows)
+
         for (let i = 0; i < group.length; ++i)
             positions[group[i]] = [i % rows, column + Math.floor(i / rows)]
 
-        column += Math.ceil(group.length / rows)
+        placed.push({ index: groups.indexOf(group), column: column, span: span, count: group.length })
+        column += span
     }
 
-    return { rows: Math.max(rows, 1), columns: column, positions: positions }
+    return { rows: Math.max(rows, 1), columns: column, positions: positions, groups: placed }
 }

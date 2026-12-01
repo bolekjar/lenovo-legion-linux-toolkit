@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0
 // CPU threads the same as CPUControl of the widget pages:
-//  - grid of the threads (8 rows), P-threads, E-threads (CPU topology) and disabled threads (offline in the data),
+//  - cards of the threads (ThreadCard) in columns under the headers of their groups: P-threads, E-threads (CPU topology)
+//    and disabled threads (offline in the data),
 //  - "Show threads" filters the grid, Threads (Enabled / Disabled) and the governor are applied to the shown threads,
-//  - per thread: Enabled (CPU0 can not be switched off), governor of the thread,
+//  - per thread: Enabled switch (CPU0 can not be switched off), core and governor of the thread,
 //  - SMT switch (written immediately, "on" switches all sibling threads on, see the CPUSMT daemon module),
 //  - Apply sends the changed threads only (elements of cpus by index, the daemon skips empty ones).
 import QtQuick
@@ -27,10 +28,6 @@ Section {
         dataType: "CPU_OPTIONS"
     }
 
-    // Colors of the widget page (ThreadControl, not part of the themes)
-    readonly property var  kindBackground: ({ "P": "#3D2B1F", "E": "#393939", "D": "transparent" })
-    readonly property var  kindName:       ({ "P": "P-Thread", "E": "E-Thread", "D": "D-Thread" })
-
     readonly property int  cpuCount:    (options.count("cpus", options.revision))
     readonly property var  performance: (ranges("active_cpus_core"))
     readonly property var  efficient:   (ranges("active_cpus_atom"))
@@ -42,7 +39,6 @@ Section {
     property string        filter:  "ALL"
 
     readonly property var  kinds:       (threadKinds())
-    readonly property var  titleColors: (threadTitleColors())
 
     function ranges(field) {
         const cpus = []
@@ -74,34 +70,6 @@ Section {
         }
 
         return result
-    }
-
-    /*
-     * Title color changes with the core (white/black), threads in the order P, E, D (the same as CPUControl)
-     */
-    function threadTitleColors() {
-        const colors = []
-        const order = []
-        let color = 0
-        let core = 0
-
-        for (const kind of ["P", "E", "D"])
-            for (let cpu = 0; cpu < cpuCount; ++cpu)
-                if (kinds[cpu] === kind)
-                    order.push(cpu)
-
-        for (const cpu of order) {
-            const coreId = options.daemonValue("cpus[" + cpu + "].cpu_core_id", options.revision)
-
-            if (coreId !== core) {
-                color = (color + 1) % 2
-                core = coreId
-            }
-
-            colors[cpu] = kinds[cpu] === "D" ? "#333066" : (color === 0 ? "white" : "black")
-        }
-
-        return colors
     }
 
     function shownKinds() {
@@ -346,18 +314,32 @@ Section {
         return result
     }
 
-    // Width of a thread cell (the whole title "P-Thread: 15, CoreId: 11, DieId: 0" fits)
-    readonly property int cellWidth: 290
+    // Width of a thread card
+    readonly property int cellWidth: 200
 
-    // Shown cells column by column, the kinds of the threads in their own columns, columns by the width (up to 4)
+    // Header of a group of the cards (above its columns)
+    function groupName(kind, count) {
+        switch (kind) {
+        case "P": return (hybrid ? "Performance" : "Enabled") + " (" + count + ")"
+        case "E": return "Efficiency (" + count + ")"
+        default:  return "Disabled (" + count + ")"
+        }
+    }
+
+    // Shown cards column by column, the kinds of the threads in their own columns under their headers, columns by the
+    // width (up to 6)
     ScrollArea {
         GridLayout {
             id: cells
 
-            readonly property int cellColumns: Math.max(1, Math.min(4, Math.floor((width + columnSpacing) / (grid.cellWidth + columnSpacing))))
+            readonly property int cellColumns: Math.max(1, Math.min(6, Math.floor((width + columnSpacing) / (grid.cellWidth + columnSpacing))))
 
             // P, E and disabled threads strictly in their own columns
-            readonly property var placement: CellLayout.place(["P", "E", "D"].map(kind => grid.shownThreads.filter(cpu => grid.kinds[cpu] === kind)), cellColumns)
+            readonly property var kindOrder: ["P", "E", "D"]
+            readonly property var placement: CellLayout.place(kindOrder.map(kind => grid.shownThreads.filter(cpu => grid.kinds[cpu] === kind)), cellColumns)
+
+            // The headers only when more groups are shown
+            readonly property int firstRow: placement.groups.length > 1 ? 1 : 0
 
             Layout.fillWidth: true
 
@@ -365,74 +347,58 @@ Section {
             columnSpacing: 6
 
             Repeater {
+                model: cells.firstRow > 0 ? cells.placement.groups : []
+
+                delegate: Label {
+                    required property var modelData
+
+                    Layout.row: 0
+                    Layout.column: modelData.column
+                    Layout.columnSpan: modelData.span
+                    Layout.topMargin: 2
+                    text: grid.groupName(cells.kindOrder[modelData.index], modelData.count)
+                    font.bold: true
+                    color: theme.text
+                }
+            }
+
+            Repeater {
                 model: grid.cpuCount
 
-                // Cell of a thread: group with the title tab like ThreadControl (QGroupBox, title color by the core,
-                // background by the kind of the thread)
-                delegate: Section {
+                delegate: ThreadCard {
                     id: thread
 
                     required property int index
 
                     readonly property FieldModel onlineField:   (options.field("cpus[" + index + "].cpu_online", options.revision))
                     readonly property FieldModel governorField: (options.field("cpus[" + index + "].governor", options.revision))
-
-                    // Fixed dark background of P/E-threads: light text in all themes, disabled threads use the theme
-                    readonly property color textColor: grid.kinds[index] === "D" ? theme.text : "#e0e0e0"
+                    readonly property var        coreId:        options.daemonValue("cpus[" + index + "].cpu_core_id", options.revision)
 
                     readonly property var position: cells.placement.positions[index] !== undefined ? cells.placement.positions[index] : [0, 0]
 
-                    Layout.row: position[0]
+                    Layout.row: position[0] + cells.firstRow
                     Layout.column: position[1]
                     Layout.fillWidth: true
                     Layout.preferredWidth: grid.cellWidth
 
                     visible: grid.shown(index)
 
-                    title: grid.kindName[grid.kinds[index]] + ": " + index
-                           + ", CoreId: " + (options.daemonValue("cpus[" + index + "].cpu_core_id", options.revision))
-                           + ", DieId: " + options.daemonValue("cpus[" + index + "].die_id", options.revision)
-                    titleColor: grid.titleColors[index]
-                    backgroundColor: grid.kindBackground[grid.kinds[index]]
+                    cpu: index
+                    kind: grid.kinds[index]
+                    modified: (onlineField !== null && onlineField.modified) || (governorField !== null && governorField.modified)
+                    subtitle: "Core " + coreId + " · "
+                              + (kind !== "D" && governorField !== null && governorField.visible ? governorField.value : "—")
+                    details: ({ "P": "Performance", "E": "Efficiency", "D": "Disabled" })[kind] + " thread " + index
+                             + "\nCore ID " + coreId + ", Die ID " + options.daemonValue("cpus[" + index + "].die_id", options.revision)
+                             + (index === 0 ? "\nCPU0 can not be switched off" : "")
 
-                    // Enabled and the governor in one row
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 12
-
-                        // Marks of changed values in a space reserved always (the row does not move when a value is changed)
-                        Label {
-                            text: "●"
-                            color: theme.modified
-                            opacity: thread.onlineField !== null && thread.onlineField.modified ? 1 : 0
-                        }
-
-                        ThemedCheckBox {
-                            Layout.leftMargin: -10
-                            text: "Enabled"
-                            checked: thread.onlineField !== null && thread.onlineField.value === true
-                            enabled: thread.index !== 0
-                            onToggled: thread.onlineField.value = checked
-                            textColor: thread.onlineField !== null && thread.onlineField.modified ? theme.modified
-                                     : enabled ? thread.textColor : theme.disabledText
-                        }
-
-                        Item {
-                            Layout.fillWidth: true
-                        }
-
-                        Label {
-                            visible: thread.governorField !== null && thread.governorField.visible
-                            text: "●"
-                            color: theme.modified
-                            opacity: thread.governorField !== null && thread.governorField.modified ? 1 : 0
-                        }
-
-                        Label {
-                            Layout.leftMargin: -8
-                            visible: thread.governorField !== null && thread.governorField.visible
-                            text: "Governor: " + (thread.governorField !== null ? thread.governorField.value : "")
-                            color: thread.governorField !== null && thread.governorField.modified ? theme.modified : thread.textColor
+                    // Enabled (CPU0 can not be switched off), applied by Apply
+                    headerContent: ThemedSwitch {
+                        checked: thread.onlineField !== null && thread.onlineField.value === true
+                        enabled: thread.index !== 0
+                        onToggled: {
+                            thread.onlineField.value = checked
+                            checked = Qt.binding(() => thread.onlineField !== null && thread.onlineField.value === true)
                         }
                     }
                 }

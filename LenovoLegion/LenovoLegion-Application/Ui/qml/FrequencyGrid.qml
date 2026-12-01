@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 // CPU frequency limits of the threads the same as CPUFrequencyControl of the widget pages:
-//  - grid of the active threads (8 rows), P-threads (active_cpus_core, all active threads without it) and E-threads,
+//  - cards of the active threads (ThreadCard) in columns, P-threads (active_cpus_core, all active threads without it)
+//    and E-threads under the headers of their groups,
 //  - per thread: Min and Max in MHz in the range of the thread (annotations of CPUFrequency.proto), Min <= Max,
 //  - global Min/Max in the range of all threads, applied to the threads of "Show threads" (clamped to their range),
 //  - Preset combo box (generated from the range of the shown threads): Full range, Base frequency, Up to X, Fixed X,
@@ -26,10 +27,6 @@ Section {
 
         dataType: "CPU_FREQUENCY"
     }
-
-    // Colors of the widget page (ThreadFrequencyControl, not part of the themes)
-    readonly property var  kindBackground: ({ "P": "#3D2B1F", "E": "#393939" })
-    readonly property var  kindName:       ({ "P": "P-Thread", "E": "E-Thread" })
 
     readonly property var  performance: (topology.count("active_cpus_core", topology.revision) > 0 ? ranges("active_cpus_core") : ranges("active_cpus"))
     readonly property var  efficient:   (ranges("active_cpus_atom"))
@@ -78,7 +75,7 @@ Section {
         return result
     }
 
-    // Width of a thread cell (the whole title "P-Thread: 15, CoreId: 11, DieId: 0" fits)
+    // Width of a thread card (the range slider and "800 – 5400 MHz" fit)
     readonly property int cellWidth: 290
 
     function ranges(field) {
@@ -390,7 +387,8 @@ Section {
         }
     }
 
-    // Cells column by column, P and E threads in their own columns, columns by the width (up to 4)
+    // Cards column by column, P and E threads in their own columns under their headers (hybrid CPU), columns by the
+    // width (up to 4, the range slider needs the width)
     ScrollArea {
         GridLayout {
             id: cells
@@ -400,104 +398,103 @@ Section {
             // P and E threads strictly in their own columns
             readonly property var placement: CellLayout.place([grid.performance, grid.efficient], cellColumns)
 
+            // The headers only when both kinds are shown
+            readonly property int firstRow: placement.groups.length > 1 ? 1 : 0
+
             Layout.fillWidth: true
 
             rowSpacing: 6
             columnSpacing: 6
 
             Repeater {
+                model: cells.firstRow > 0 ? cells.placement.groups : []
+
+                delegate: Label {
+                    required property var modelData
+
+                    Layout.row: 0
+                    Layout.column: modelData.column
+                    Layout.columnSpan: modelData.span
+                    Layout.topMargin: 2
+                    text: (modelData.index === 0 ? "Performance" : "Efficiency") + " (" + modelData.count + ")"
+                    font.bold: true
+                    color: theme.text
+                }
+            }
+
+            Repeater {
                 model: grid.threads
 
-                // Cell of a thread: group with the title tab like ThreadFrequencyControl (QGroupBox, background by the kind)
-                delegate: Section {
+                delegate: ThreadCard {
                     id: thread
 
                     required property int modelData
 
-                    readonly property int        cpu:      modelData
-                    readonly property FieldModel minModel: (grid.minField(cpu))
-                    readonly property FieldModel maxModel: (grid.maxField(cpu))
+                    readonly property FieldModel minModel: (grid.minField(modelData))
+                    readonly property FieldModel maxModel: (grid.maxField(modelData))
+                    readonly property var        coreId:   frequency.daemonValue("cpus[" + modelData + "].core_id", frequency.revision)
 
-                    readonly property var position: cells.placement.positions[cpu] !== undefined ? cells.placement.positions[cpu] : [0, 0]
+                    readonly property var position: cells.placement.positions[modelData] !== undefined ? cells.placement.positions[modelData] : [0, 0]
 
-                    Layout.row: position[0]
+                    Layout.row: position[0] + cells.firstRow
                     Layout.column: position[1]
                     Layout.fillWidth: true
                     Layout.preferredWidth: grid.cellWidth
 
-                    title: grid.kindName[grid.kind(cpu)] + ": " + cpu
-                           + ", CoreId: " + (frequency.daemonValue("cpus[" + cpu + "].core_id", frequency.revision))
-                           + ", DieId: " + frequency.daemonValue("cpus[" + cpu + "].die_id", frequency.revision)
-                    backgroundColor: grid.kindBackground[grid.kind(cpu)]
+                    cpu: modelData
+                    kind: grid.kind(modelData)
+                    modified: (minModel !== null && minModel.modified) || (maxModel !== null && maxModel.modified)
+                    subtitle: "Core " + coreId
+                              + (grid.baseFrequency(modelData) > 0 ? " · base " + grid.baseFrequency(modelData) + " MHz" : "")
+                    details: (kind === "E" ? "Efficiency" : "Performance") + " thread " + modelData
+                             + "\nCore ID " + coreId + ", Die ID " + frequency.daemonValue("cpus[" + modelData + "].die_id", frequency.revision)
 
-                    // Min and Max of the thread in one range slider (Min raises Max, Max lowers Min: setThreadMin/Max)
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 12
-
-                        ThemedRangeSlider {
-                            id: range
-
-                            Layout.fillWidth: true
-                            enabled: thread.minModel !== null && thread.maxModel !== null
-                            from: thread.minModel !== null ? thread.minModel.min : 0
-                            to: thread.maxModel !== null ? thread.maxModel.max : 1
-                            stepSize: 1
-                            snapMode: RangeSlider.SnapAlways
-                            // The values depend on the range too: a value which comes before its range (e.g. 5018 MHz
-                            // before cpuinfo_max_freq when boost is enabled again) is clamped by the slider, it is set
-                            // again when the range changes
-                            first.value: thread.minModel !== null ? range.inRange(thread.minModel.value) : 0
-                            second.value: thread.maxModel !== null ? range.inRange(thread.maxModel.value) : 1
-
-                            function inRange(value) {
-                                return Math.max(from, Math.min(to, value))
-                            }
-
-                            // The model values are shown again after the limits and the coupling (the binding is restored)
-                            first.onMoved: {
-                                grid.setThreadMin(thread.cpu, Math.round(first.value))
-                                first.value = Qt.binding(() => thread.minModel !== null ? range.inRange(thread.minModel.value) : 0)
-                            }
-                            second.onMoved: {
-                                grid.setThreadMax(thread.cpu, Math.round(second.value))
-                                second.value = Qt.binding(() => thread.maxModel !== null ? range.inRange(thread.maxModel.value) : 1)
-                            }
+                    // "Min – Max MHz", a changed value not applied yet in the change color
+                    headerContent: Row {
+                        Label {
+                            text: thread.minModel !== null ? thread.minModel.value : ""
+                            color: thread.minModel !== null && thread.minModel.modified ? theme.modified : theme.listText
                         }
 
-                        // "Min – Max MHz", a changed value not applied yet in the change color; the width of the longest
-                        // text and the mark reserved always: the slider does not change its width with the values
-                        Row {
-                            Layout.preferredWidth: rangeText.advanceWidth
+                        Label {
+                            text: " – "
+                            color: theme.listText
+                        }
 
-                            TextMetrics {
-                                id: rangeText
+                        Label {
+                            text: thread.maxModel !== null ? thread.maxModel.value + " MHz" : ""
+                            color: thread.maxModel !== null && thread.maxModel.modified ? theme.modified : theme.listText
+                        }
+                    }
 
-                                font.pixelSize: theme.fontPixelSize
-                                text: "● " + grid.rangeMax + " – " + grid.rangeMax + " MHz"
-                            }
+                    // Min and Max of the thread in one range slider (Min raises Max, Max lowers Min: setThreadMin/Max)
+                    ThemedRangeSlider {
+                        id: range
 
-                            // Mark of a changed value (besides the color)
-                            Label {
-                                text: "● "
-                                color: theme.modified
-                                opacity: (thread.minModel !== null && thread.minModel.modified) || (thread.maxModel !== null && thread.maxModel.modified) ? 1 : 0
-                            }
+                        Layout.fillWidth: true
+                        enabled: thread.minModel !== null && thread.maxModel !== null
+                        from: thread.minModel !== null ? thread.minModel.min : 0
+                        to: thread.maxModel !== null ? thread.maxModel.max : 1
+                        stepSize: 1
+                        snapMode: RangeSlider.SnapAlways
+                        // The values depend on the range too: a value which comes before its range (e.g. 5018 MHz
+                        // before cpuinfo_max_freq when boost is enabled again) is clamped by the slider, it is set
+                        // again when the range changes
+                        first.value: thread.minModel !== null ? range.inRange(thread.minModel.value) : 0
+                        second.value: thread.maxModel !== null ? range.inRange(thread.maxModel.value) : 1
 
-                            Label {
-                                text: thread.minModel !== null ? thread.minModel.value : ""
-                                color: thread.minModel !== null && thread.minModel.modified ? theme.modified : "#e0e0e0"
-                            }
+                        function inRange(value) {
+                            return Math.max(from, Math.min(to, value))
+                        }
 
-                            Label {
-                                text: " – "
-                                color: "#e0e0e0"
-                            }
-
-                            Label {
-                                text: thread.maxModel !== null ? thread.maxModel.value + " MHz" : ""
-                                color: thread.maxModel !== null && thread.maxModel.modified ? theme.modified : "#e0e0e0"
-                            }
+                        // The model values are shown again after the limits and the coupling (the binding is restored)
+                        first.onMoved: {
+                            grid.setThreadMin(thread.cpu, Math.round(first.value))
+                            first.value = Qt.binding(() => thread.minModel !== null ? range.inRange(thread.minModel.value) : 0)
+                        }
+                        second.onMoved: {
+                            grid.setThreadMax(thread.cpu, Math.round(second.value))
+                            second.value = Qt.binding(() => thread.maxModel !== null ? range.inRange(thread.maxModel.value) : 1)
                         }
                     }
                 }
