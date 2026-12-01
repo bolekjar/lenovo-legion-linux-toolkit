@@ -49,6 +49,184 @@ SettingsPage {
         return known.concat(other)
     }
 
+    // Data of the presets (other data types than the profiles of the daemon)
+    DataSource { id: powerProfile; dataType: "POWER_PROFILE" }
+    DataSource { id: pstate;       dataType: "CPU_PSTATE" }
+    DataSource { id: amdPstate;    dataType: "CPU_AMD_PSTATE" }
+    DataSource { id: uncore;       dataType: "CPU_UNCORE" }
+    DataSource { id: tcc;          dataType: "CPU_TCC" }
+    DataSource { id: msr;          dataType: "CPU_INTEL_MSR" }
+    DataSource { id: cpuOptions;   dataType: "CPU_OPTIONS" }
+    DataSource { id: cpuFrequency; dataType: "CPU_FREQUENCY" }
+    DataSource { id: igpu;         dataType: "IGPU_FREQUENCY" }
+    DataSource { id: nvml;         dataType: "NVIDIA_NWML" }
+    DataSource { id: gpuPm;        dataType: "GPU_RUNTIME_PM" }
+    DataSource { id: aspm;         dataType: "PCIE_ASPM" }
+    DataSource { id: gpuSwitch;    dataType: "OTHER_GPU_SWITCH" }
+    DataSource { id: other;        dataType: "OTHER" }
+
+    /*
+     * Built-in presets: values per data source in displayed units, "@max" / "@min" = limit of the field, "@<path>" = value
+     * of another field of the source (iGPU: the most efficient frequency); a field the hardware does not have or a value
+     * it does not offer is skipped. defaults: every field with default_value, threads: these fields of every thread
+     * (cpu_online enabled, the others by default_value) (Defaults).
+     * Power limits, the fan curve and the voltage offsets are not touched (except Defaults).
+     */
+    readonly property var presets: [
+        { name: "Battery Saver", color: "#3fb950", description: "The longest time on the battery: quiet mode, no turbo, power saving CPU, GPU and PCIe.",
+          chips: ["Quiet mode", "EPP power", "No turbo", "iGPU efficient", "dGPU power down", "PCIe ASPM"],
+          changes: [
+              { source: powerProfile, values: { "current_value": 1 } },
+              { source: pstate,       values: { "energy_performance_preference": "power", "no_turbo": true } },
+              { source: amdPstate,    values: { "energy_performance_preference": "power", "boost": false } },
+              { source: igpu,         values: { "max_freq": "@efficient_freq" } },
+              { source: gpuPm,        values: { "auto_suspend": true } },
+              { source: aspm,         values: { "policy": "powersave" } } ] },
+        { name: "Quiet", color: "#55aaff", description: "Low noise for the office and the evening: quiet mode, power saving preference, turbo kept.",
+          chips: ["Quiet mode", "EPP balance_power", "Turbo", "dGPU power down"],
+          changes: [
+              { source: powerProfile, values: { "current_value": 1 } },
+              { source: pstate,       values: { "energy_performance_preference": "balance_power", "no_turbo": false } },
+              { source: amdPstate,    values: { "energy_performance_preference": "balance_power", "boost": true } },
+              { source: gpuPm,        values: { "auto_suspend": true } } ] },
+        { name: "Balanced", color: "#919191", description: "Everyday use: balanced mode and the default balance of the processor.",
+          chips: ["Balanced mode", "EPP balance_performance", "Turbo"],
+          changes: [
+              { source: powerProfile, values: { "current_value": 2 } },
+              { source: pstate,       values: { "energy_performance_preference": "balance_performance", "no_turbo": false } },
+              { source: amdPstate,    values: { "energy_performance_preference": "balance_performance", "boost": true } } ] },
+        { name: "Performance", color: "#ff4d4d", description: "The most power for work: performance mode, the fastest response, the whole frequency range.",
+          chips: ["Performance mode", "EPP performance", "Turbo", "Uncore max", "iGPU max"],
+          changes: [
+              { source: powerProfile, values: { "current_value": 3 } },
+              { source: pstate,       values: { "energy_performance_preference": "performance", "no_turbo": false } },
+              { source: amdPstate,    values: { "energy_performance_preference": "performance", "boost": true } },
+              { source: uncore,       values: { "max_freq": "@max" } },
+              { source: igpu,         values: { "max_freq": "@max" } } ] },
+        { name: "Gaming", color: "#aa55ff", description: "Performance with the discrete GPU driving the display (G-Sync, lower latency). The GPU mode needs a restart.",
+          chips: ["Performance mode", "EPP performance", "Turbo", "Uncore max", "dGPU only (restart)"],
+          changes: [
+              { source: powerProfile, values: { "current_value": 3 } },
+              { source: pstate,       values: { "energy_performance_preference": "performance", "no_turbo": false } },
+              { source: amdPstate,    values: { "energy_performance_preference": "performance", "boost": true } },
+              { source: uncore,       values: { "max_freq": "@max" } },
+              { source: gpuSwitch,    values: { "current": 3 } } ] },
+        { name: "Defaults", color: theme.disabledText, description: "Everything back to the defaults: balanced mode, CPU, GPU, voltage offsets and device settings, all threads enabled.",
+          chips: ["Balanced mode", "All defaults", "All threads"],
+          changes: [
+              { source: powerProfile, values: { "current_value": 2 } },
+              { source: pstate,       defaults: true },
+              { source: amdPstate,    defaults: true },
+              { source: uncore,       defaults: true },
+              { source: tcc,          defaults: true },
+              { source: msr,          defaults: true },
+              { source: igpu,         defaults: true },
+              { source: nvml,         defaults: true },
+              { source: gpuPm,        defaults: true },
+              { source: aspm,         defaults: true },
+              { source: other,        defaults: true },
+              { source: cpuOptions,   threads: ["cpu_online", "governor"] },
+              { source: cpuFrequency, threads: ["scaling_min_freq", "scaling_max_freq"] } ] }
+    ]
+
+    // Value of a preset for a field: limits and references resolved, undefined = not set (the hardware does not offer it)
+    function presetValue(source, path, value) {
+        const field = source.field(path, source.revision)
+
+        if (field === null || !field.visible || field.readonly)
+            return undefined
+
+        if (typeof value === "string" && value.startsWith("@")) {
+            const reference = value.slice(1)
+            value = reference === "max" ? field.max
+                  : reference === "min" ? field.min
+                  : source.field(reference, source.revision) !== null ? source.field(reference, source.revision).value : undefined
+
+            if (value === undefined || value === 0)
+                return undefined
+        }
+
+        const choices = field.choices
+
+        if (choices.length > 0 && !choices.some(choice => choice.value === value))
+            return undefined
+
+        return value
+    }
+
+    // Values of a change of a preset for its data source
+    function presetValues(change) {
+        const source = change.source
+        const values = {}
+
+        if (change.defaults) {
+            for (const path of source.fieldPaths) {
+                const field = source.field(path, source.revision)
+
+                if (field !== null && field.visible && !field.readonly && field.defaultValue !== undefined)
+                    values[path] = field.defaultValue
+            }
+        } else if (change.threads) {
+            // All threads enabled (CPU0 can not be switched off), the defaults of the enabled ones (governor, limits)
+            for (let cpu = 0; cpu < source.count("cpus", source.revision); ++cpu) {
+                for (const name of change.threads) {
+                    const path  = "cpus[" + cpu + "]." + name
+                    const field = source.field(path, source.revision)
+
+                    if (name === "cpu_online") {
+                        if (cpu > 0 && field !== null && field.visible)
+                            values[path] = true
+                    } else if (field !== null && field.visible && !field.readonly && field.defaultValue !== undefined) {
+                        values[path] = field.defaultValue
+                    }
+                }
+            }
+        } else {
+            for (const path in change.values) {
+                const value = presetValue(source, path, change.values[path])
+
+                if (value !== undefined)
+                    values[path] = value
+            }
+        }
+
+        return values
+    }
+
+    function applyPreset(preset) {
+        const restart = preset.changes.some(change => change.source === gpuSwitch && gpuSwitch.available
+                                            && presetValues(change)["current"] !== undefined
+                                            && gpuSwitch.value("current", gpuSwitch.revision) !== presetValues(change)["current"])
+
+        confirm.ask("Apply Preset", "Apply the preset '" + preset.name + "'? " + preset.description
+                    + (restart ? "\n\nThe GPU mode changes after a restart of the system." : ""), "Apply", false, () => {
+            const skipped = []
+
+            for (const change of preset.changes) {
+                const source = change.source
+
+                if (!source.available)
+                    continue
+
+                const values = presetValues(change)
+
+                // A power mode which needs the charger is not set on the battery
+                if (source === powerProfile && values["current_value"] !== undefined
+                    && source.repeatedValues("ac_required_profiles", source.revision).includes(values["current_value"])) {
+                    delete values["current_value"]
+                    skipped.push("the power mode needs the charger")
+                }
+
+                if (Object.keys(values).length > 0)
+                    source.applyValues(values)
+            }
+
+            notifications.notify("Profiles", "Preset '" + preset.name + "' applied"
+                                 + (skipped.length > 0 ? " (" + skipped.join(", ") + ")" : ""), "info")
+            profiles.reloadAllSources()
+        })
+    }
+
     function savedText(savedAt) {
         return savedAt > 0 ? "Saved " + Qt.formatDateTime(new Date(savedAt * 1000), "d MMM yyyy, hh:mm") : ""
     }
@@ -120,6 +298,7 @@ SettingsPage {
 
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
+                Layout.maximumWidth: 260
                 placeholderText: "e.g. Gaming, Silent, Battery"
                 maximumLength: 64
                 onAccepted: if (page.enteredName.length > 0) page.save()
@@ -142,9 +321,16 @@ SettingsPage {
 
                 Layout.fillWidth: true
                 Layout.preferredWidth: 2
+                Layout.maximumWidth: 480
                 placeholderText: "Optional"
                 maximumLength: 200
                 onAccepted: if (page.enteredName.length > 0) page.save()
+            }
+
+            // The fields keep their width on a wide page, the buttons stay next to them
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 0
             }
 
             ThemedButton {
@@ -182,6 +368,48 @@ SettingsPage {
         }
     }
 
+    // Built-in presets as cards (applied at once, not editable)
+    Section {
+        Layout.alignment: Qt.AlignTop
+        title: "Presets"
+        source: profiles
+
+        Label {
+            Layout.fillWidth: true
+            text: "Typical settings of the power mode, the CPU and the GPU. Only what the hardware supports is set; power limits, the fan curve and the voltage offsets stay as they are. Save the result as your own profile to tune it."
+            color: theme.disabledText
+            wrapMode: Text.Wrap
+        }
+
+        GridLayout {
+            id: presetCards
+
+            Layout.fillWidth: true
+            columns: Math.max(1, Math.floor((width + columnSpacing) / (cards.cardWidth + columnSpacing)))
+            columnSpacing: 10
+            rowSpacing: 10
+
+            Repeater {
+                model: page.presets
+
+                delegate: ProfileCard {
+                    required property var modelData
+
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: cards.cardWidth
+                    Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+
+                    name: modelData.name
+                    description: modelData.description
+                    chips: modelData.chips
+                    accent: modelData.color
+                    editable: false
+                    onLoadClicked: page.applyPreset(modelData)
+                }
+            }
+        }
+    }
+
     // Saved profiles as cards
     Section {
         Layout.alignment: Qt.AlignTop
@@ -211,198 +439,222 @@ SettingsPage {
             }
         }
 
+        // Cards of the same width on the left (not stretched over a wide page), as many columns as fit
         GridLayout {
             id: cards
 
+            readonly property int cardWidth: 340
+
             Layout.fillWidth: true
             visible: page.list.length > 0
-            columns: Math.max(1, Math.floor((width + columnSpacing) / (320 + columnSpacing)))
+            columns: Math.max(1, Math.floor((width + columnSpacing) / (cardWidth + columnSpacing)))
             columnSpacing: 10
             rowSpacing: 10
 
             Repeater {
                 model: page.list
 
-                delegate: Rectangle {
-                    id: card
-
+                delegate: ProfileCard {
                     required property var modelData
 
-                    Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.preferredWidth: 320
-                    implicitHeight: cardLayout.implicitHeight + 24
-                    radius: theme.radius
-                    color: theme.listItemBackground
-                    border.width: 1
-                    border.color: cardHover.hovered ? theme.accentHover : theme.listItemBorder
+                    Layout.preferredWidth: cards.cardWidth
+                    Layout.alignment: Qt.AlignLeft | Qt.AlignTop
 
-                    HoverHandler {
-                        id: cardHover
+                    name: modelData.name
+                    description: modelData.description
+                    saved: page.savedText(modelData.savedAt)
+                    chips: page.contentsText(modelData.contents)
+                    accent: theme.accent
+                    onLoadClicked: page.load(modelData.name)
+                    onEditClicked: page.edit(modelData)
+                    onRemoveClicked: page.remove(modelData.name)
+                }
+            }
+        }
+    }
+
+    // Card of a profile or a preset: stripe and initial in the accent color, name, description, time of the save,
+    // chips (contents or changes), Edit / Delete on hover (editable), Load as the main action
+    component ProfileCard: Rectangle {
+        id: card
+
+        property string name
+        property string description
+        property string saved: ""
+        property var    chips: []
+        property color  accent
+        property bool   editable: true
+
+        signal loadClicked()
+        signal editClicked()
+        signal removeClicked()
+
+        implicitHeight: cardLayout.implicitHeight + 24
+        radius: theme.radius
+        color: theme.listItemBackground
+        border.width: 1
+        border.color: cardHover.hovered ? card.accent : theme.listItemBorder
+
+        HoverHandler {
+            id: cardHover
+        }
+
+        Rectangle {
+            x: 0
+            y: card.radius / 2
+            width: 4
+            height: card.height - card.radius
+            radius: 2
+            color: card.accent
+        }
+
+        ColumnLayout {
+            id: cardLayout
+
+            anchors.fill: parent
+            anchors.margins: 12
+            anchors.leftMargin: 16
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                // Initial of the profile
+                Rectangle {
+                    Layout.alignment: Qt.AlignTop
+                    implicitWidth: 36
+                    implicitHeight: 36
+                    radius: 18
+                    color: card.accent
+
+                    Label {
+                        anchors.centerIn: parent
+                        text: card.name.charAt(0).toUpperCase()
+                        font.bold: true
+                        font.pixelSize: theme.fontPixelSize + 4
+                        color: "white"
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: card.name
+                        font.bold: true
+                        font.pixelSize: theme.fontPixelSize + 2
+                        color: theme.listText
+                        elide: Text.ElideRight
                     }
 
-                    // Stripe of the accent (the same as the thread cards)
-                    Rectangle {
-                        x: 0
-                        y: card.radius / 2
-                        width: 4
-                        height: card.height - card.radius
-                        radius: 2
-                        color: theme.accent
+                    Label {
+                        Layout.fillWidth: true
+                        text: card.description.length > 0 ? card.description : "No description"
+                        font.italic: card.description.length === 0
+                        color: theme.listText
+                        opacity: 0.75
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
                     }
+                }
 
-                    ColumnLayout {
-                        id: cardLayout
+                // Edit and Delete, shown over the card
+                Row {
+                    Layout.alignment: Qt.AlignTop
+                    visible: card.editable
+                    opacity: cardHover.hovered ? 1 : 0
 
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        anchors.leftMargin: 16
-                        spacing: 8
+                    ToolButton {
+                        id: editButton
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 10
+                        text: "✎"
+                        font.pixelSize: theme.fontPixelSize + 2
+                        palette.buttonText: theme.listText
+                        onClicked: card.editClicked()
 
-                            // Initial of the profile
-                            Rectangle {
-                                Layout.alignment: Qt.AlignTop
-                                implicitWidth: 36
-                                implicitHeight: 36
-                                radius: 18
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: theme.accentHover }
-                                    GradientStop { position: 1.0; color: theme.accent }
-                                }
-
-                                Label {
-                                    anchors.centerIn: parent
-                                    text: card.modelData.name.charAt(0).toUpperCase()
-                                    font.bold: true
-                                    font.pixelSize: theme.fontPixelSize + 4
-                                    color: theme.accentText
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: card.modelData.name
-                                    font.bold: true
-                                    font.pixelSize: theme.fontPixelSize + 2
-                                    color: theme.listText
-                                    elide: Text.ElideRight
-                                }
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: card.modelData.description.length > 0 ? card.modelData.description : "No description"
-                                    font.italic: card.modelData.description.length === 0
-                                    color: theme.listText
-                                    opacity: 0.75
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 3
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            // Edit and Delete, shown over the card
-                            Row {
-                                Layout.alignment: Qt.AlignTop
-                                opacity: cardHover.hovered ? 1 : 0
-
-                                ToolButton {
-                                    id: editButton
-
-                                    text: "✎"
-                                    font.pixelSize: theme.fontPixelSize + 2
-                                    palette.buttonText: theme.listText
-                                    onClicked: page.edit(card.modelData)
-
-                                    ThemedToolTip {
-                                        visible: editButton.hovered
-                                        delay: 500
-                                        text: "Into the form: save the current configuration under this name or change the description"
-                                    }
-                                }
-
-                                ToolButton {
-                                    id: deleteButton
-
-                                    text: "✕"
-                                    font.pixelSize: theme.fontPixelSize + 2
-                                    palette.buttonText: theme.listText
-                                    onClicked: page.remove(card.modelData.name)
-
-                                    ThemedToolTip {
-                                        visible: deleteButton.hovered
-                                        delay: 500
-                                        text: "Delete the profile"
-                                    }
-                                }
-                            }
+                        ThemedToolTip {
+                            visible: editButton.hovered
+                            delay: 500
+                            text: "Into the form: save the current configuration under this name or change the description"
                         }
+                    }
+
+                    ToolButton {
+                        id: deleteButton
+
+                        text: "✕"
+                        font.pixelSize: theme.fontPixelSize + 2
+                        palette.buttonText: theme.listText
+                        onClicked: card.removeClicked()
+
+                        ThemedToolTip {
+                            visible: deleteButton.hovered
+                            delay: 500
+                            text: "Delete the profile"
+                        }
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: card.saved
+                color: theme.listText
+                opacity: 0.6
+                font.pixelSize: theme.fontPixelSize - 1
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                visible: card.chips.length > 0
+                spacing: 4
+
+                Repeater {
+                    model: card.chips
+
+                    delegate: Rectangle {
+                        required property string modelData
+
+                        implicitWidth: chipText.implicitWidth + 14
+                        implicitHeight: chipText.implicitHeight + 6
+                        radius: height / 2
+                        color: Qt.rgba(card.accent.r, card.accent.g, card.accent.b, 0.14)
+                        border.width: 1
+                        border.color: Qt.rgba(card.accent.r, card.accent.g, card.accent.b, 0.45)
 
                         Label {
-                            Layout.fillWidth: true
-                            visible: text.length > 0
-                            text: page.savedText(card.modelData.savedAt)
+                            id: chipText
+
+                            anchors.centerIn: parent
+                            text: parent.modelData
+                            font.pixelSize: theme.fontPixelSize - 2
                             color: theme.listText
-                            opacity: 0.6
-                            font.pixelSize: theme.fontPixelSize - 1
-                        }
-
-                        // Modules saved in the profile
-                        Flow {
-                            Layout.fillWidth: true
-                            visible: card.modelData.contents.length > 0
-                            spacing: 4
-
-                            Repeater {
-                                model: page.contentsText(card.modelData.contents)
-
-                                delegate: Rectangle {
-                                    required property string modelData
-
-                                    implicitWidth: chipText.implicitWidth + 14
-                                    implicitHeight: chipText.implicitHeight + 6
-                                    radius: height / 2
-                                    color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.14)
-                                    border.width: 1
-                                    border.color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.45)
-
-                                    Label {
-                                        id: chipText
-
-                                        anchors.centerIn: parent
-                                        text: parent.modelData
-                                        font.pixelSize: theme.fontPixelSize - 2
-                                        color: theme.listText
-                                    }
-                                }
-                            }
-                        }
-
-                        Item {
-                            Layout.fillHeight: true
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-
-                            Item {
-                                Layout.fillWidth: true
-                            }
-
-                            ThemedButton {
-                                primary: true
-                                text: "Load"
-                                onClicked: page.load(card.modelData.name)
-                            }
                         }
                     }
+                }
+            }
+
+            Item {
+                Layout.fillHeight: true
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                ThemedButton {
+                    primary: true
+                    text: "Load"
+                    onClicked: card.loadClicked()
                 }
             }
         }
