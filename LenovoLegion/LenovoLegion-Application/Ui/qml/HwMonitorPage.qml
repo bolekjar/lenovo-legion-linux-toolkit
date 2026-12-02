@@ -2,6 +2,7 @@
 // Page of the generic GUI: hardware monitor, the same data and calculations as HWMonitoring of the widget pages (UiDesign.md):
 //  - CPU frequency averages (all, P-cores, E-cores) of cpu_scaling_cur_freq,
 //  - CPU power from the RAPL energy difference per time, GPU power from NVML (0 when the GPU is suspended),
+//  - frequency of the integrated GPU (Intel i915 / xe, AMD amdgpu), the chart hidden without it,
 //  - temperatures (30..110 °C) and fan speeds (min..max + 100 RPM) of the Legion sensors,
 //  - data reloaded every 500 ms in a worker thread (DataSource.interval),
 //  - check boxes of "CPU Details" and "GPU details" open the detail windows (frequency per thread, NVIDIA GPU),
@@ -31,6 +32,16 @@ SettingsPage {
         dataType: "NVIDIA_NWML"
         interval: page.refreshInterval
     }
+
+    // Integrated GPU: the current frequency (0 when it is idle), not available without an iGPU with a frequency control
+    DataSource {
+        id: igpu
+
+        dataType: "IGPU_FREQUENCY"
+        interval: page.refreshInterval
+    }
+
+    readonly property bool igpuShown: igpu.available
 
     DataSource {
         id: topology
@@ -124,6 +135,9 @@ SettingsPage {
         eAverage.push(averageFrequency(efficient))
         cpuPowerChart.push(cpuPower)
         gpuPowerChart.push(nvml.value("gpu_suspended", nvml.revision) ? 0 : nvml.value("hardware_monitor.power.value", nvml.revision) / 1000)
+
+        if (page.igpuShown)
+            igpuChart.push(igpu.value("current_freq", igpu.revision) ?? 0)
 
         for (let i = 0; i < temps.count; ++i)
             temps.itemAt(i).push(hw.value("legion.temps[" + i + "].temp_value", hw.revision) / 1000)
@@ -229,8 +243,8 @@ SettingsPage {
             id: gpuSection
 
             title: "GPU details"
-            Layout.horizontalStretchFactor: 2
-            Layout.preferredWidth: 2
+            Layout.horizontalStretchFactor: page.igpuShown ? 3 : 2
+            Layout.preferredWidth: page.igpuShown ? 3 : 2
             checkable: true
             onCheckedChanged: gpuWindow.open = checked
             Layout.fillWidth: true
@@ -256,6 +270,22 @@ SettingsPage {
                     tooltip: (nvml.value("gpu_suspended", nvml.revision)) ? nvml.value("name", nvml.revision) + "\nGPU is suspended (power saving)"
                            : nvml.value("name", nvml.revision) + "\nPower: " + Math.round(value) + " W\nPower min: " + Math.round(nvml.value("hardware_monitor.power.min_value", nvml.revision) / 1000)
                              + " W\nPower max: " + Math.round(nvml.value("hardware_monitor.power.max_value", nvml.revision) / 1000) + " W"
+                }
+
+                // Frequency of the integrated GPU in the range of the hardware
+                HistoryChart {
+                    id: igpuChart
+                    visible: page.igpuShown
+                    Layout.fillWidth: true
+                    twoLines: true
+                    title: "iGPU [%1 MHz]"
+                    fieldWidth: 4
+                    minimum: 0
+                    maximum: igpu.value("max_limit", igpu.revision) ?? 2000
+                    tooltip: "Integrated GPU (" + (igpu.value("driver", igpu.revision) ?? "") + ")\nFrequency: " + Math.round(value) + " MHz"
+                             + "\nLimits set: " + (igpu.value("min_freq", igpu.revision) ?? 0) + " – " + (igpu.value("max_freq", igpu.revision) ?? 0) + " MHz"
+                             + "\nHardware range: " + (igpu.value("min_limit", igpu.revision) ?? 0) + " – " + (igpu.value("max_limit", igpu.revision) ?? 0) + " MHz"
+                             + (igpu.value("driver", igpu.revision) === "amdgpu" ? "" : "\n0 MHz: the GPU is idle (power saving)")
                 }
             }
         }
