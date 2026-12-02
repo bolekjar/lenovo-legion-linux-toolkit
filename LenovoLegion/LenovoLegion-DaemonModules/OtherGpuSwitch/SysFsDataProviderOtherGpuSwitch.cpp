@@ -43,6 +43,26 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
                 m_active = gpuSwitchMsg.current();
             }
 
+            /*
+             * Modes which can be set, in the order of the radio buttons; with the dGPU switched off in the BIOS only
+             * the current one (shown) and dGPU only
+             */
+            const bool disabled = dgpuDisabled(gameZone);
+
+            gpuSwitchMsg.set_dgpu_disabled(disabled);
+
+            for(const auto mode : { legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ON,
+                                    legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ONAUTO,
+                                    legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ONIGPUONLY,
+                                    legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF })
+            {
+                if(!disabled || mode == legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF ||
+                   (gpuSwitchMsg.has_current() && mode == gpuSwitchMsg.current()))
+                {
+                    gpuSwitchMsg.add_settable_modes(mode);
+                }
+            }
+
             if(m_requested.has_value())
             {
                 gpuSwitchMsg.set_current(*m_requested);
@@ -139,6 +159,8 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
 {
     gpuSwitch.clear_supported();
     gpuSwitch.clear_restart_required();
+    gpuSwitch.clear_dgpu_disabled();
+    gpuSwitch.clear_settable_modes();
 
     if(!gpuSwitch.has_current())
     {
@@ -157,6 +179,14 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
     else if(getData(gameZone.m_gsync.m_supported).toUShort() == 0 || getData(gameZone.m_igpuMode.m_supported).toUShort() == 0)
     {
         skipField(origin,field,"not supported");
+        gpuSwitch.clear_current();
+    }
+    else if(dgpuDisabled(gameZone) && gpuSwitch.current() != legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF)
+    {
+        /*
+         * The dGPU switched off in the BIOS: the hybrid modes have no effect (a saved setting or a profile is skipped)
+         */
+        skipField(origin,field,"the dGPU is switched off in the BIOS (GPU Working Mode: Integrated)");
         gpuSwitch.clear_current();
     }
 }

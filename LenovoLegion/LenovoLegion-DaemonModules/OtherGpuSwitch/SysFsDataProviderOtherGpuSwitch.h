@@ -13,6 +13,8 @@
 
 #include <MessageRegistry.pb.h>
 
+#include <Drivers/SysFsDriverLegionGameZone.h>
+
 #include <optional>
 
 namespace LenovoLegionDaemon::Kit {
@@ -51,6 +53,15 @@ private:
 
     PackedGPUSettings   packGPUSettings(const legion::messages::GpuSwitchValue& gpuSwitchValue) const;
     legion::messages::GpuSwitchValue unPackGPUSettings(const PackedGPUSettings& packedGPUSettings) const;
+
+    /*
+     * The dGPU of the firmware is not on the PCI bus (the game zone driver): switched off in the BIOS (GPU Working
+     * Mode: Integrated)
+     */
+    static bool dgpuDisabled(const SysFsDriverLegionGameZone::GameZone& gameZone)
+    {
+        return !gameZone.m_dgpu.m_hwid.empty() && gameZone.m_dgpu.m_device.empty();
+    }
 
 private:
 

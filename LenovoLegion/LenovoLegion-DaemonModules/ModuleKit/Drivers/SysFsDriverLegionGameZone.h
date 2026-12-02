@@ -85,6 +85,21 @@ public:
             const std::filesystem::path m_supported;
         };
 
+        /*
+         * dGPU of the firmware (gpu/dgpu_hwid: "PCI\\VEN_10DE&DEV_2C58&...", only with a vendor and a device) and its
+         * device on the PCI bus (/sys/bus/pci/devices/..., empty when it is not on the bus: switched off in the BIOS)
+         */
+        struct Dgpu {
+
+            Dgpu(const SysFsDriver::DescriptorType& descriptor) :
+                m_hwid(descriptor["dgpu_hwid"]),
+                m_device(descriptor["dgpu_device"])
+            {}
+
+            const std::filesystem::path m_hwid;
+            const std::filesystem::path m_device;
+        };
+
         struct Other {
 
             Other(const SysFsDriver::DescriptorType& descriptor) :
@@ -106,7 +121,8 @@ public:
             m_disableTP(descriptor),
             m_disableWinKey(descriptor),
             m_gsync(descriptor),
-            m_igpuMode(descriptor)
+            m_igpuMode(descriptor),
+            m_dgpu(descriptor)
         {}
 
         const SmartFan      m_smartFan;
@@ -115,6 +131,7 @@ public:
         const DisableWinKey m_disableWinKey;
         const Gsync         m_gsync;
         const IGPUMode      m_igpuMode;
+        const Dgpu          m_dgpu;
     };
 
 public:

@@ -68,6 +68,18 @@ SettingsPage {
 
         Field { source: gpuSwitch; path: "current"; radioColumns: 1; labelVisible: false }
 
+        // The dGPU switched off in the BIOS (GPU Working Mode: Integrated): only dGPU only is offered
+        Label {
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            visible: gpuSwitch.value("dgpu_disabled", gpuSwitch.revision) === true
+            wrapMode: Text.Wrap
+            color: theme.disabledText
+            text: "ⓘ The discrete GPU is switched off in the BIOS (GPU Working Mode: Integrated), it is not in the system. "
+                + "Hybrid, Auto and iGPU only have no effect then; dGPU only can be selected (after a restart), "
+                + "the hybrid modes come back through the BIOS setup (F2)."
+        }
+
         // The mode set waits for a restart of the system (restart_required of the daemon): the banner at once, the
         // restart after a confirmation
         Rectangle {

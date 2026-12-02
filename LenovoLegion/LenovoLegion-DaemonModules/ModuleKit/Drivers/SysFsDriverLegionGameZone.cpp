@@ -10,6 +10,9 @@
 
 #include "../KitLog.h"
 
+#include <SysFs.h>
+
+#include <QRegularExpression>
 #include <QTextStream>
 
 
@@ -75,6 +78,40 @@ void SysFsDriverLegionGameZone::init()
         m_descriptor["igpu_mode_current_value"] = std::filesystem::path(path).append("current_value");
         m_descriptor["igpu_mode_display_name"] = std::filesystem::path(path).append("display_name");
         m_descriptor["igpu_mode_supported"] = std::filesystem::path(path).append("supported");
+    }
+
+    /*
+     * dGPU of the firmware and its PCI device (none: switched off in the BIOS, GPU Working Mode: Integrated; the BIOS
+     * changes it only with a restart)
+     */
+    path = std::filesystem::path(m_path).append("gpu").append("dgpu_hwid");
+    if(std::filesystem::exists(path))
+    {
+        static const QRegularExpression pattern("VEN_([0-9A-Fa-f]{4})&DEV_([0-9A-Fa-f]{4})");
+
+        const auto match = pattern.match(Module::SysFs::readOptional(path).value_or(QString()));
+
+        if(match.hasMatch())
+        {
+            const QString vendor = QString("0x").append(match.captured(1)).toLower();
+            const QString device = QString("0x").append(match.captured(2)).toLower();
+
+            m_descriptor["dgpu_hwid"] = path;
+
+            std::error_code error;
+
+            for(const auto& entry : std::filesystem::directory_iterator("/sys/bus/pci/devices",error))
+            {
+                if(Module::SysFs::readOptional(entry.path() / "vendor").value_or(QString()).trimmed().toLower() == vendor &&
+                   Module::SysFs::readOptional(entry.path() / "device").value_or(QString()).trimmed().toLower() == device)
+                {
+                    m_descriptor["dgpu_device"] = entry.path();
+                    break;
+                }
+            }
+
+            LOG_D(QString("Legion Game Zone dGPU %1:%2 ").arg(vendor,device).append(m_descriptor.contains("dgpu_device") ? "on the PCI bus" : "not on the PCI bus (switched off in the BIOS)"));
+        }
     }
 
     path = std::filesystem::path(m_path).append("other");
