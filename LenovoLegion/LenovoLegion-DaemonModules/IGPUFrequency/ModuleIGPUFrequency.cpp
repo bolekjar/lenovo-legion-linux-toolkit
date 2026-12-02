@@ -17,7 +17,7 @@
 namespace LenovoLegionDaemon::Kit {
 
 /*
- * Frequency of the Intel integrated GPU, saved with the settings
+ * Frequency of the integrated GPU (Intel, AMD), saved with the settings
  */
 class ModuleIGPUFrequency : public ProviderModule
 {

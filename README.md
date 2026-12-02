@@ -70,7 +70,7 @@
 - GPU and memory clock offsets.
 - Runtime power management of the discrete GPU: its state (active / suspended) and a warning when it is never
   powered down.
-- Frequency of the Intel integrated GPU (i915, xe): minimum, maximum and boost.
+- Frequency of the integrated GPU: minimum, maximum and boost on Intel (i915, xe), minimum and maximum on AMD (amdgpu).
 - GPU mode: Hybrid, Hybrid (Auto), iGPU only, dGPU only (G-Sync), applied after a restart.
 
 **RGB keyboard**

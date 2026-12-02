@@ -32,7 +32,7 @@ SettingsPage {
         ]
     }
 
-    // Frequency of the Intel integrated GPU (i915 / xe), hidden without it
+    // Frequency of the integrated GPU (Intel i915 / xe, AMD amdgpu), hidden without it
     AutoSection {
         title: "Integrated GPU Frequency"
         dataType: "IGPU_FREQUENCY"

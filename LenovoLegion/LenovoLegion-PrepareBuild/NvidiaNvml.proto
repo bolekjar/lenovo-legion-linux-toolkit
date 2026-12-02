@@ -124,7 +124,8 @@ message GpuRuntimePM
 }
 
 
-// Frequency of the integrated GPU (Intel i915: gt_*_freq_mhz of the DRM card, xe: device/tile0/gt0/freq0), MHz
+// Frequency of the integrated GPU (Intel i915: gt_*_freq_mhz of the DRM card, xe: device/tile0/gt0/freq0; AMD amdgpu of an
+// APU: OD_SCLK of pp_od_clk_voltage, no boost and no efficient frequency), MHz
 message IGpuFrequency
 {
     uint32 min_freq       = 1 [(legion.ui.field) = { label: "Minimal frequency", unit: "MHz", widget: SLIDER, min: "min_limit", max: "max_limit", not_above: "max_freq", default_value: "min_limit",
