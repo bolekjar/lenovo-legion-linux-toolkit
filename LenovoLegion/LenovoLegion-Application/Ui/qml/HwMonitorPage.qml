@@ -57,16 +57,15 @@ SettingsPage {
     property int  igpuRevision: -1
 
     function igpuLoad() {
-        const busy = igpu.value("busy_percent", igpu.revision)
+        // value() of a field not sent is its default (0): present() tells which one the driver has
+        if (igpu.present("busy_percent", igpu.revision))
+            return igpu.value("busy_percent", igpu.revision)
 
-        if (busy !== undefined)
-            return busy
-
-        const idle = igpu.value("idle_residency_ms", igpu.revision)
-        const now  = Date.now()
-
-        if (idle === undefined)
+        if (!igpu.present("idle_residency_ms", igpu.revision))
             return 0
+
+        const idle = Number(igpu.value("idle_residency_ms", igpu.revision))
+        const now  = Date.now()
 
         // The iGPU data come by their own timer: the same data again would read as no sleep (100 %)
         if (igpu.revision === igpuRevision)
