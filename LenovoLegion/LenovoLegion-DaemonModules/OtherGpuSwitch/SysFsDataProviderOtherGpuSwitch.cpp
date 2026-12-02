@@ -44,20 +44,25 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
             }
 
             /*
-             * Modes which can be set, in the order of the radio buttons; with the dGPU switched off in the BIOS only
-             * the current one (shown) and dGPU only
+             * Modes shown, in the order of the radio buttons. The dGPU switched off in the BIOS: the firmware reads
+             * Hybrid (G-Sync off, iGPU mode default), the mode is Integrated Only (BIOS); only dGPU only can be set.
              */
             const bool disabled = dgpuDisabled(gameZone);
 
             gpuSwitchMsg.set_dgpu_disabled(disabled);
 
-            for(const auto mode : { legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ON,
-                                    legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ONAUTO,
-                                    legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ONIGPUONLY,
-                                    legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF })
+            if(disabled)
             {
-                if(!disabled || mode == legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF ||
-                   (gpuSwitchMsg.has_current() && mode == gpuSwitchMsg.current()))
+                gpuSwitchMsg.set_current(legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_BIOS_INTEGRATED);
+                gpuSwitchMsg.add_settable_modes(legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_BIOS_INTEGRATED);
+                gpuSwitchMsg.add_settable_modes(legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF);
+            }
+            else
+            {
+                for(const auto mode : { legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ON,
+                                        legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ONAUTO,
+                                        legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ONIGPUONLY,
+                                        legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF })
                 {
                     gpuSwitchMsg.add_settable_modes(mode);
                 }
@@ -179,6 +184,11 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
     else if(getData(gameZone.m_gsync.m_supported).toUShort() == 0 || getData(gameZone.m_igpuMode.m_supported).toUShort() == 0)
     {
         skipField(origin,field,"not supported");
+        gpuSwitch.clear_current();
+    }
+    else if(gpuSwitch.current() == legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_BIOS_INTEGRATED)
+    {
+        skipField(origin,field,"set in the BIOS setup only");
         gpuSwitch.clear_current();
     }
     else if(dgpuDisabled(gameZone) && gpuSwitch.current() != legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF)

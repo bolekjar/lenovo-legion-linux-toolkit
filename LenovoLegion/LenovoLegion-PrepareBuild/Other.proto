@@ -39,6 +39,8 @@ message GpuSwitchValue
         HYBRID_MODE_ONAUTO        = 2 [(legion.ui.value_label) = "Hybrid Mode (Auto)",    (legion.ui.value_tooltip) = "Automatic GPU switching with power optimization"];
         HYBRID_MODE_ONIGPUONLY    = 1 [(legion.ui.value_label) = "iGPU Only",             (legion.ui.value_tooltip) = "Only integrated GPU is active, discrete GPU is disabled"];
         HYBRID_MODE_OFF           = 3 [(legion.ui.value_label) = "dGPU Only (G-Sync)",    (legion.ui.value_tooltip) = "Only discrete GPU is active, G-Sync enabled"];
+        // Read only: the dGPU switched off in the BIOS, it is not in the system (set in the BIOS setup only)
+        HYBRID_MODE_BIOS_INTEGRATED = 4 [(legion.ui.value_label) = "Integrated Only (BIOS)", (legion.ui.value_tooltip) = "The discrete GPU is switched off in the BIOS (GPU Working Mode: Integrated), it is not in the system. Set in the BIOS setup (F2)."];
     }
 
     HybridModeState   current     = 1 [(legion.ui.field) = { label: "GPU mode", widget: RADIO, supported_from: "supported", choices_from: "settable_modes", hint: "Switching to or from dGPU only (G-Sync) requires a system restart." }];
@@ -52,8 +54,8 @@ message GpuSwitchValue
     // (GPU Working Mode: Integrated); Hybrid, Auto and iGPU only have no effect then
     bool              dgpu_disabled    = 4 [(legion.ui.field) = { widget: HIDDEN }];
 
-    // Read only: the modes which can be set now in the order of the radio buttons (all; with the dGPU switched off in
-    // the BIOS the current one and dGPU only)
+    // Read only: the modes shown now in the order of the radio buttons (all; with the dGPU switched off in the BIOS
+    // Integrated Only (BIOS), which is shown as the current one, and dGPU only)
     repeated HybridModeState settable_modes = 5 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
