@@ -115,7 +115,7 @@ SettingsPage {
 
                         Label {
                             Layout.fillWidth: true
-                            text: "The new GPU mode takes effect only after a restart of the system, until then the current mode stays active. Save your work in other applications first."
+                            text: "The new GPU mode takes effect only after a restart of the system, until then the current mode stays active. The firmware may dim the display until the restart (the brightness keys do not change it). Save your work in other applications first."
                             color: theme.text
                             wrapMode: Text.Wrap
                         }
