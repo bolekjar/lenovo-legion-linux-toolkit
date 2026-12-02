@@ -2,7 +2,7 @@
 // Tool tip of the theme: a card of the popup colors with an accent stripe, at most maxWidth wide, the plain text
 // formatted for reading (format()):
 //  - a short first line over more lines is the title (bold),
-//  - "Key: value" lines have the key dimmed,
+//  - "Key: value" lines have the key dimmed, a term explained by a sentence ("Term: a long text") is bold,
 //  - empty lines separate the paragraphs.
 import QtQuick
 import QtQuick.Controls
@@ -41,8 +41,11 @@ ToolTip {
 
             const pair = line.match(/^([A-Za-z●][\w ()\/.\-]{0,30}):\s+(.+)$/)
 
+            // A short value: the key dimmed, the value stands out ("Governor: powersave"); a sentence: the explained term
+            // in bold ("Thermal Control Circuit offset: the processor starts to throttle …")
             if (pair !== null) {
-                result.push("<font color=\"" + dim + "\">" + escape(pair[1]) + ":</font> " + escape(pair[2]))
+                result.push(pair[2].length < 40 ? "<font color=\"" + dim + "\">" + escape(pair[1]) + ":</font> " + escape(pair[2])
+                                                : "<b>" + escape(pair[1]) + ":</b> " + escape(pair[2]))
                 continue
             }
 
