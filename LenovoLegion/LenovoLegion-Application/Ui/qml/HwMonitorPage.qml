@@ -44,6 +44,12 @@ SettingsPage {
 
     readonly property bool igpuShown: igpu.available
 
+    // NVIDIA GPU with NVML: not in the iGPU only mode (the GPU is switched off) or without the driver, the chart and the
+    // details window hidden then
+    readonly property bool dgpuShown: nvml.available
+
+    onDgpuShownChanged: if (!dgpuShown) gpuWindow.open = false
+
     // Load of the iGPU (%): AMD reports it, Intel from the RC6 time of the render engine between two samples
     property real previousIdle: -1
     property real previousIdleTime: 0
@@ -277,9 +283,9 @@ SettingsPage {
             id: gpuSection
 
             title: "GPU details"
-            Layout.horizontalStretchFactor: page.igpuShown ? 3 : 2
-            Layout.preferredWidth: page.igpuShown ? 3 : 2
-            checkable: true
+            Layout.horizontalStretchFactor: 1 + (page.dgpuShown ? 1 : 0) + (page.igpuShown ? 1 : 0)
+            Layout.preferredWidth: 1 + (page.dgpuShown ? 1 : 0) + (page.igpuShown ? 1 : 0)
+            checkable: page.dgpuShown
             onCheckedChanged: gpuWindow.open = checked
             Layout.fillWidth: true
 
@@ -296,6 +302,7 @@ SettingsPage {
 
                 HistoryChart {
                     id: gpuPowerChart
+                    visible: page.dgpuShown
                     Layout.fillWidth: true
                     twoLines: true
                     title: "GPU Power [%1 W]"
