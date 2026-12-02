@@ -2,7 +2,8 @@
 // Page of the generic GUI: hardware monitor, the same data and calculations as HWMonitoring of the widget pages (UiDesign.md):
 //  - CPU frequency averages (all, P-cores, E-cores) of cpu_scaling_cur_freq,
 //  - CPU power from the RAPL energy difference per time, GPU power from NVML (0 when the GPU is suspended),
-//  - frequency of the integrated GPU (Intel i915 / xe, AMD amdgpu), the chart hidden without it,
+//  - load of the integrated GPU (Intel: 100 % - the growth of the RC6 time per time, AMD: gpu_busy_percent), the
+//    frequency in the tool tip, the chart hidden without an iGPU,
 //  - temperatures (30..110 °C) and fan speeds (min..max + 100 RPM) of the Legion sensors,
 //  - data reloaded every 500 ms in a worker thread (DataSource.interval),
 //  - check boxes of "CPU Details" and "GPU details" open the detail windows (frequency per thread, NVIDIA GPU),
@@ -42,6 +43,39 @@ SettingsPage {
     }
 
     readonly property bool igpuShown: igpu.available
+
+    // Load of the iGPU (%): AMD reports it, Intel from the RC6 time of the render engine between two samples
+    property real previousIdle: -1
+    property real previousIdleTime: 0
+    property real igpuBusy: 0
+    property int  igpuRevision: -1
+
+    function igpuLoad() {
+        const busy = igpu.value("busy_percent", igpu.revision)
+
+        if (busy !== undefined)
+            return busy
+
+        const idle = igpu.value("idle_residency_ms", igpu.revision)
+        const now  = Date.now()
+
+        if (idle === undefined)
+            return 0
+
+        // The iGPU data come by their own timer: the same data again would read as no sleep (100 %)
+        if (igpu.revision === igpuRevision)
+            return igpuBusy
+
+        igpuRevision = igpu.revision
+
+        if (previousIdle >= 0 && idle >= previousIdle && now > previousIdleTime)
+            igpuBusy = Math.max(0, Math.min(100, 100 - 100 * (idle - previousIdle) / (now - previousIdleTime)))
+
+        previousIdle = idle
+        previousIdleTime = now
+
+        return igpuBusy
+    }
 
     DataSource {
         id: topology
@@ -137,7 +171,7 @@ SettingsPage {
         gpuPowerChart.push(nvml.value("gpu_suspended", nvml.revision) ? 0 : nvml.value("hardware_monitor.power.value", nvml.revision) / 1000)
 
         if (page.igpuShown)
-            igpuChart.push(igpu.value("current_freq", igpu.revision) ?? 0)
+            igpuChart.push(page.igpuLoad())
 
         for (let i = 0; i < temps.count; ++i)
             temps.itemAt(i).push(hw.value("legion.temps[" + i + "].temp_value", hw.revision) / 1000)
@@ -272,20 +306,22 @@ SettingsPage {
                              + " W\nPower max: " + Math.round(nvml.value("hardware_monitor.power.max_value", nvml.revision) / 1000) + " W"
                 }
 
-                // Frequency of the integrated GPU in the range of the hardware
+                // Load of the integrated GPU: the time its render engine works (it sleeps between the frames, the display
+                // is shown also while it sleeps)
                 HistoryChart {
                     id: igpuChart
                     visible: page.igpuShown
                     Layout.fillWidth: true
                     twoLines: true
-                    title: "iGPU [%1 MHz]"
-                    fieldWidth: 4
+                    title: "iGPU [%1 %]"
                     minimum: 0
-                    maximum: igpu.value("max_limit", igpu.revision) ?? 2000
-                    tooltip: "Integrated GPU (" + (igpu.value("driver", igpu.revision) ?? "") + ")\nFrequency: " + Math.round(value) + " MHz"
+                    maximum: 100
+                    tooltip: "Integrated GPU (" + (igpu.value("driver", igpu.revision) ?? "") + ")\nLoad: " + Math.round(value) + " %"
+                             + "\nFrequency: " + (igpu.value("current_freq", igpu.revision) ?? 0) + " MHz"
                              + "\nLimits set: " + (igpu.value("min_freq", igpu.revision) ?? 0) + " – " + (igpu.value("max_freq", igpu.revision) ?? 0) + " MHz"
                              + "\nHardware range: " + (igpu.value("min_limit", igpu.revision) ?? 0) + " – " + (igpu.value("max_limit", igpu.revision) ?? 0) + " MHz"
-                             + (igpu.value("driver", igpu.revision) === "amdgpu" ? "" : "\n0 MHz: the GPU is idle (power saving)")
+                             + "\n\nLoad: the share of the time the render engine works; between the frames it sleeps (the display is shown also then)."
+                             + (igpu.value("driver", igpu.revision) === "amdgpu" ? "" : " A frequency of 0 MHz: it sleeps right now.")
                 }
             }
         }

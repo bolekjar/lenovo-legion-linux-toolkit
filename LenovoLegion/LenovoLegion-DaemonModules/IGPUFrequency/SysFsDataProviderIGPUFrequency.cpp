@@ -119,6 +119,11 @@ legion::messages::IGpuFrequency SysFsDataProviderIGPUFrequency::read() const
             frequency.set_current_freq(static_cast<uint32_t>(getData(driver.m_current).trimmed().toULongLong() / 1000000));
         }
 
+        if(const auto busy = driver.m_busy.empty() ? std::nullopt : getOptionalData(driver.m_busy); busy.has_value())
+        {
+            frequency.set_busy_percent(busy->trimmed().toUInt());
+        }
+
         return frequency;
     }
 
@@ -139,6 +144,11 @@ legion::messages::IGpuFrequency SysFsDataProviderIGPUFrequency::read() const
     if(!driver.m_boost.empty())     frequency.set_boost_freq(getData(driver.m_boost).trimmed().toUInt());
     if(!driver.m_efficient.empty()) frequency.set_efficient_freq(getData(driver.m_efficient).trimmed().toUInt());
     if(!driver.m_current.empty())   frequency.set_current_freq(getData(driver.m_current).trimmed().toUInt());
+
+    if(const auto idle = driver.m_idle.empty() ? std::nullopt : getOptionalData(driver.m_idle); idle.has_value())
+    {
+        frequency.set_idle_residency_ms(idle->trimmed().toULongLong());
+    }
 
     return frequency;
 }
@@ -225,6 +235,8 @@ void SysFsDataProviderIGPUFrequency::settable(legion::messages::IGpuFrequency &f
     frequency.clear_min_limit();
     frequency.clear_max_limit();
     frequency.clear_boost_supported();
+    frequency.clear_idle_residency_ms();
+    frequency.clear_busy_percent();
 
     const legion::messages::IGpuFrequency current = read();
 

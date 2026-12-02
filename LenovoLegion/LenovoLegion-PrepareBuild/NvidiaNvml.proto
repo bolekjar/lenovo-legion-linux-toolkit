@@ -143,4 +143,10 @@ message IGpuFrequency
     uint32 min_limit      = 7 [(legion.ui.field) = { widget: HIDDEN }];
     uint32 max_limit      = 8 [(legion.ui.field) = { widget: HIDDEN }];
     bool   boost_supported = 9 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // Read only, the load of the iGPU (HW monitor): the time of the render engine in its sleep state (Intel RC6: i915
+    // rc6_residency_ms, xe gtidle/idle_residency_ms, a counter, the load is 100 % - its growth per time) or the load
+    // reported by the driver (AMD gpu_busy_percent)
+    uint64 idle_residency_ms = 10 [(legion.ui.field) = { widget: HIDDEN }];
+    uint32 busy_percent      = 11 [(legion.ui.field) = { widget: HIDDEN }];
 }

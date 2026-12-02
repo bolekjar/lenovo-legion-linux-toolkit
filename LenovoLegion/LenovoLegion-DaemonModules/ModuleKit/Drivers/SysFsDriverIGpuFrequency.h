@@ -40,7 +40,9 @@ public:
             m_efficient(descriptor.value("efficient")),
             m_current(descriptor.value("current")),
             m_overdrive(descriptor.value("overdrive")),
-            m_level(descriptor.value("level"))
+            m_level(descriptor.value("level")),
+            m_idle(descriptor.value("idle")),
+            m_busy(descriptor.value("busy"))
         {
             for(auto it = descriptor.cbegin(); it != descriptor.cend(); ++it)
             {
@@ -61,6 +63,8 @@ public:
         const std::filesystem::path m_current;     // actual frequency (amdgpu: hwmon freq1_input in Hz)
         const std::filesystem::path m_overdrive;   // amdgpu: pp_od_clk_voltage (OD_SCLK min / max, OD_RANGE), rw
         const std::filesystem::path m_level;       // amdgpu: power_dpm_force_performance_level, rw
+        const std::filesystem::path m_idle;        // Intel: time of the render engine in RC6, ms (counter)
+        const std::filesystem::path m_busy;        // amdgpu: gpu_busy_percent
 
         // Throttling reasons of the GT (i915 throttle_reason_<name>, xe throttle/reason_<name>): name, 0 / 1
         std::vector<std::pair<QString,std::filesystem::path>> m_throttleReasons;

@@ -54,6 +54,7 @@ bool SysFsDriverIGpuFrequency::addIntel(const std::filesystem::path &card)
         if(std::filesystem::exists(gt / "rps_boost_freq_mhz")) m_descriptor["boost"]     = gt / "rps_boost_freq_mhz";
         if(std::filesystem::exists(gt / "rps_RP1_freq_mhz"))   m_descriptor["efficient"] = gt / "rps_RP1_freq_mhz";
         if(std::filesystem::exists(gt / "rps_act_freq_mhz"))   m_descriptor["current"]   = gt / "rps_act_freq_mhz";
+        if(std::filesystem::exists(gt / "rc6_residency_ms"))   m_descriptor["idle"]      = gt / "rc6_residency_ms";
 
         addThrottleReasons(gt,"throttle_reason_");
 
@@ -75,6 +76,7 @@ bool SysFsDriverIGpuFrequency::addIntel(const std::filesystem::path &card)
         if(std::filesystem::exists(card / "gt_boost_freq_mhz")) m_descriptor["boost"]     = card / "gt_boost_freq_mhz";
         if(std::filesystem::exists(card / "gt_RP1_freq_mhz"))   m_descriptor["efficient"] = card / "gt_RP1_freq_mhz";
         if(std::filesystem::exists(card / "gt_act_freq_mhz"))   m_descriptor["current"]   = card / "gt_act_freq_mhz";
+        if(std::filesystem::exists(card / "power" / "rc6_residency_ms")) m_descriptor["idle"] = card / "power" / "rc6_residency_ms";
 
         LOG_D(QString("Intel iGPU frequency (i915) found: ") + card.c_str());
         return true;
@@ -95,6 +97,10 @@ bool SysFsDriverIGpuFrequency::addIntel(const std::filesystem::path &card)
 
         if(std::filesystem::exists(freq / "rpe_freq")) m_descriptor["efficient"] = freq / "rpe_freq";
         if(std::filesystem::exists(freq / "act_freq")) m_descriptor["current"]   = freq / "act_freq";
+
+        const std::filesystem::path idle = card / "device" / "tile0" / "gt0" / "gtidle" / "idle_residency_ms";
+
+        if(std::filesystem::exists(idle)) m_descriptor["idle"] = idle;
 
         addThrottleReasons(freq / "throttle","reason_");
 
@@ -128,6 +134,8 @@ bool SysFsDriverIGpuFrequency::addAmd(const std::filesystem::path &card)
     m_descriptor["amdgpu"]    = card;
     m_descriptor["overdrive"] = device / "pp_od_clk_voltage";
     m_descriptor["level"]     = device / "power_dpm_force_performance_level";
+
+    if(std::filesystem::exists(device / "gpu_busy_percent")) m_descriptor["busy"] = device / "gpu_busy_percent";
 
     std::error_code error;
 
