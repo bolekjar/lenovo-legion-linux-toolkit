@@ -147,9 +147,13 @@ Section {
     // Reset of the group (the controls are not Fields), all threads regardless of the filter: every thread enabled,
     // the default governor of the mode on the enabled ones (a thread enabled by the reset keeps the governor of the kernel)
     extraDefaults: cpuCount > 0
+    // SMT switched off keeps the sibling threads offline (the kernel does not allow to enable them, the topology of an
+    // offline thread is not known): the reset keeps the offline threads then, SMT is its own switch
+    readonly property bool smtOff: smt !== null && smt.value("active", smt.revision) === false
+
     extraAtDefault: {
         for (let cpu = 0; cpu < cpuCount; ++cpu) {
-            if (options.value("cpus[" + cpu + "].cpu_online", options.revision) === false)
+            if (!smtOff && options.value("cpus[" + cpu + "].cpu_online", options.revision) === false)
                 return false
 
             if (defaultGovernor !== undefined && kinds[cpu] !== "D"
@@ -162,8 +166,9 @@ Section {
     onResetExtraDefaults: {
         options.beginChanges()
 
-        for (let cpu = 1; cpu < cpuCount; ++cpu)
-            options.field("cpus[" + cpu + "].cpu_online", options.revision).value = true
+        if (!smtOff)
+            for (let cpu = 1; cpu < cpuCount; ++cpu)
+                options.field("cpus[" + cpu + "].cpu_online", options.revision).value = true
 
         if (defaultGovernor !== undefined)
             for (let cpu = 0; cpu < cpuCount; ++cpu)

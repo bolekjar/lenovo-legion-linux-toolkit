@@ -56,6 +56,7 @@ SettingsPage {
     DataSource { id: uncore;       dataType: "CPU_UNCORE" }
     DataSource { id: tcc;          dataType: "CPU_TCC" }
     DataSource { id: msr;          dataType: "CPU_INTEL_MSR" }
+    DataSource { id: cpuSmt;       dataType: "CPU_SMT" }
     DataSource { id: cpuOptions;   dataType: "CPU_OPTIONS" }
     DataSource { id: cpuFrequency; dataType: "CPU_FREQUENCY" }
     DataSource { id: igpu;         dataType: "IGPU_FREQUENCY" }
@@ -69,7 +70,7 @@ SettingsPage {
      * Built-in presets: values per data source in displayed units, "@max" / "@min" = limit of the field, "@<path>" = value
      * of another field of the source (iGPU: the most efficient frequency); a field the hardware does not have or a value
      * it does not offer is skipped. defaults: every field with default_value, threads: these fields of every thread
-     * (cpu_online enabled, the others by default_value) (Defaults).
+     * (cpu_online enabled, the others by default_value) (Defaults); when: a condition of the change.
      * Power limits, the fan curve and the voltage offsets are not touched (except Defaults).
      */
     readonly property var presets: [
@@ -112,7 +113,7 @@ SettingsPage {
               { source: uncore,       values: { "max_freq": "@max" } },
               { source: gpuSwitch,    values: { "current": 3 } } ] },
         { name: "Defaults", color: theme.disabledText, description: "Everything back to the defaults: balanced mode, CPU, GPU, voltage offsets and device settings, all threads enabled.",
-          chips: ["Balanced mode", "All defaults", "All threads"],
+          chips: ["Balanced mode", "All defaults", "SMT", "All threads"],
           changes: [
               { source: powerProfile, values: { "current_value": 2 } },
               { source: pstate,       defaults: true },
@@ -125,6 +126,9 @@ SettingsPage {
               { source: gpuPm,        defaults: true },
               { source: aspm,         defaults: true },
               { source: other,        defaults: true },
+              // SMT on first (its default): the kernel enables the sibling threads, then all threads can be enabled
+              { source: cpuSmt,       values: { "control": "on" },
+                when: () => cpuSmt.count("settable_controls", cpuSmt.revision) > 0 },   // not on a CPU without SMT
               { source: cpuOptions,   threads: ["cpu_online", "governor"] },
               { source: cpuFrequency, threads: ["scaling_min_freq", "scaling_max_freq"] } ] }
     ]
@@ -205,7 +209,7 @@ SettingsPage {
             for (const change of preset.changes) {
                 const source = change.source
 
-                if (!source.available)
+                if (!source.available || (change.when !== undefined && !change.when()))
                     continue
 
                 const values = presetValues(change)
