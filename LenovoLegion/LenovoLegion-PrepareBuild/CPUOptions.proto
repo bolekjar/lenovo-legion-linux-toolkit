@@ -103,7 +103,7 @@ message CPUUncore
 message CPUTcc
 {
     uint32 offset     = 1 [(legion.ui.field) = { label: "TCC offset", unit: "°C", widget: SLIDER, min: "0", max: "max_offset", default_value: "0",
-                           tooltip: "Thermal Control Circuit offset: the processor starts to throttle (lowers its frequency) at TjMax minus this offset instead of at TjMax.\n\nA higher offset keeps the CPU cooler and the fans quieter at the cost of the performance under a long load; 0 lets the CPU reach TjMax. It works independently of the power limits and of the temperature limit of the power mode.\n\nThe firmware of some notebooks sets its own offset when the power mode changes; the value is set again with the saved settings.\n\nThe default is 0 (set by the BIOS, some models use a higher value)." }];
+                           tooltip: "Thermal Control Circuit offset: the processor starts to throttle (lowers its frequency) at TjMax minus this offset instead of at TjMax.\n\nA higher offset keeps the CPU cooler and the fans quieter at the cost of the performance under a long load; 0 lets the CPU reach TjMax. It works independently of the power limits and of the temperature limit of the power mode.\n\nThe offset stays when the power mode changes (Fn+Q); the daemon sets it again after a reboot with the saved settings.\n\nThe default is 0 (set by the BIOS, some models use a higher value)." }];
     uint32 limit      = 2 [(legion.ui.field) = { label: "Throttling temperature", unit: "°C", widget: LABEL,
                            tooltip: "TjMax - TCC offset: the temperature at which the processor starts to throttle." }];
     uint32 tjmax      = 3 [(legion.ui.field) = { label: "TjMax", unit: "°C", widget: LABEL,
