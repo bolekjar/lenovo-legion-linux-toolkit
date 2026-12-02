@@ -175,7 +175,8 @@ values are the defaults. The tool tips of the values say their default." },
 
 **HW Monitoring** at the top shows temperatures, frequencies, power and utilization of the CPU and the GPU and the fan \
 speeds. The check box in the title of the CPU and GPU groups opens a window with the details (frequency of every CPU, \
-GPU clocks and memory).
+GPU clocks and memory). The load of the integrated GPU is the share of the time it works: it sleeps between the frames, \
+the display is shown also then. The NVIDIA chart is hidden without the NVIDIA GPU (iGPU only).
 
 **Power Profiles** on the left switch the thermal mode of the notebook: *Quiet*, *Balanced*, *Performance*, *Extreme* \
 and *Custom*. Fn+Q switches them too. The power limits and the fan curve belong to the profile. **Saved Profiles** \
@@ -197,7 +198,7 @@ discrete GPU
 - **Power** – CPU and GPU power limits and temperature limits of the current power profile
 - **Fan Curve** – fan curve with 10 points (drag the points, the curve stays rising and in the limits of the \
 firmware), labeled by the sensor temperatures of the points; fan full speed
-- **Device** – touchpad, Windows key, Fn lock, camera power, display overdrive, battery conservation mode (charging stops at about 80 %), rapid charge, USB charging when off, turning the notebook on (Instant Boot by the charger or USB-C, Flip to Start by opening the lid) and the GPU mode (hybrid, iGPU only, dGPU only; needs a restart)
+- **Device** – touchpad, Windows key, Fn lock, camera power, display overdrive, battery conservation mode (charging stops at about 80 %), rapid charge, USB charging when off, turning the notebook on (Instant Boot by the charger or USB-C, Flip to Start by opening the lid) and the GPU mode (Hybrid, Auto and iGPU only at once; dGPU only after a restart, a banner offers it; with the dGPU switched off in the BIOS only dGPU only can be chosen)
 
 Tabs with the Lenovo icon need the Lenovo Legion kernel driver; without it they are shown grayed with the reason." },
 

@@ -11,6 +11,98 @@ SettingsPage {
     // Groups next to each other on a wide page
     columnWidth: 540
 
+    // The GPU mode set waits for a restart of the system (restart_required of the daemon): the banner at once at the
+    // top of the page over its whole width (the groups next to each other keep their height), the restart after a
+    // confirmation
+    Rectangle {
+        id: restartBanner
+
+        property string error: ""
+
+        Layout.fillWidth: true
+        Layout.columnSpan: parent.columns
+        visible: gpuSwitch.value("restart_required", gpuSwitch.revision) === true
+        implicitHeight: bannerLayout.implicitHeight + 20
+        radius: theme.radius
+        color: Qt.rgba(theme.modified.r, theme.modified.g, theme.modified.b, 0.12)
+        border.width: 1
+        border.color: theme.modified
+
+        ColumnLayout {
+            id: bannerLayout
+
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Label {
+                    Layout.alignment: Qt.AlignTop
+                    text: "⚠"
+                    font.pixelSize: theme.fontPixelSize + 6
+                    color: theme.modified
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Restart required"
+                        font.bold: true
+                        color: theme.text
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: "The new GPU mode takes effect only after a restart of the system, until then the current mode stays active. The firmware may dim the display until the restart (the brightness keys do not change it). Save your work in other applications first."
+                        color: theme.text
+                        wrapMode: Text.Wrap
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: restartBanner.error.length > 0
+                        text: "The restart failed: " + restartBanner.error
+                        color: "#e5534b"
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                ThemedButton {
+                    primary: true
+                    text: "Restart Now"
+                    onClicked: restartConfirm.ask("Restart the System",
+                                                  "Restart the system now to switch the GPU mode? Unsaved work in other applications is lost.",
+                                                  "Restart", true, () => {
+                        restartBanner.error = ""
+                        appState.restartSystem()
+                    })
+                }
+            }
+        }
+
+        Connections {
+            target: appState
+
+            function onRestartFailed(error) {
+                restartBanner.error = error
+            }
+        }
+    }
+
     // Selected fields, written immediately
     Section {
         title: "Hardware Control"
@@ -78,97 +170,6 @@ SettingsPage {
             text: "ⓘ The discrete GPU is switched off in the BIOS (GPU Working Mode: Integrated), it is not in the system. "
                 + "Hybrid, Auto and iGPU only have no effect then; dGPU only can be selected (after a restart), "
                 + "the hybrid modes come back through the BIOS setup (F2)."
-        }
-
-        // The mode set waits for a restart of the system (restart_required of the daemon): the banner at once, the
-        // restart after a confirmation
-        Rectangle {
-            id: restartBanner
-
-            property string error: ""
-
-            Layout.fillWidth: true
-            Layout.topMargin: 6
-            visible: gpuSwitch.value("restart_required", gpuSwitch.revision) === true
-            implicitHeight: bannerLayout.implicitHeight + 20
-            radius: theme.radius
-            color: Qt.rgba(theme.modified.r, theme.modified.g, theme.modified.b, 0.12)
-            border.width: 1
-            border.color: theme.modified
-
-            ColumnLayout {
-                id: bannerLayout
-
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 8
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    Label {
-                        Layout.alignment: Qt.AlignTop
-                        text: "⚠"
-                        font.pixelSize: theme.fontPixelSize + 6
-                        color: theme.modified
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: "Restart required"
-                            font.bold: true
-                            color: theme.text
-                        }
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: "The new GPU mode takes effect only after a restart of the system, until then the current mode stays active. The firmware may dim the display until the restart (the brightness keys do not change it). Save your work in other applications first."
-                            color: theme.text
-                            wrapMode: Text.Wrap
-                        }
-
-                        Label {
-                            Layout.fillWidth: true
-                            visible: restartBanner.error.length > 0
-                            text: "The restart failed: " + restartBanner.error
-                            color: "#e5534b"
-                            wrapMode: Text.Wrap
-                        }
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Item {
-                        Layout.fillWidth: true
-                    }
-
-                    ThemedButton {
-                        primary: true
-                        text: "Restart Now"
-                        onClicked: restartConfirm.ask("Restart the System",
-                                                      "Restart the system now to switch the GPU mode? Unsaved work in other applications is lost.",
-                                                      "Restart", true, () => {
-                            restartBanner.error = ""
-                            appState.restartSystem()
-                        })
-                    }
-                }
-            }
-
-            Connections {
-                target: appState
-
-                function onRestartFailed(error) {
-                    restartBanner.error = error
-                }
-            }
         }
     }
 
