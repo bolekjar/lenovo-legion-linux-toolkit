@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 // Page of the generic GUI (Lenovo driver): input devices and GPU mode, the same data as OtherControl of the widget pages (UiDesign.md)
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import LenovoLegion.Ui 1.0
 
 SettingsPage {
@@ -65,5 +67,100 @@ SettingsPage {
         }
 
         Field { source: gpuSwitch; path: "current"; radioColumns: 1; labelVisible: false }
+
+        // The mode set waits for a restart of the system (restart_required of the daemon): the banner at once, the
+        // restart after a confirmation
+        Rectangle {
+            id: restartBanner
+
+            property string error: ""
+
+            Layout.fillWidth: true
+            Layout.topMargin: 6
+            visible: gpuSwitch.value("restart_required", gpuSwitch.revision) === true
+            implicitHeight: bannerLayout.implicitHeight + 20
+            radius: theme.radius
+            color: Qt.rgba(theme.modified.r, theme.modified.g, theme.modified.b, 0.12)
+            border.width: 1
+            border.color: theme.modified
+
+            ColumnLayout {
+                id: bannerLayout
+
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 8
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+
+                    Label {
+                        Layout.alignment: Qt.AlignTop
+                        text: "⚠"
+                        font.pixelSize: theme.fontPixelSize + 6
+                        color: theme.modified
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Restart required"
+                            font.bold: true
+                            color: theme.text
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: "The new GPU mode takes effect only after a restart of the system, until then the current mode stays active. Save your work in other applications first."
+                            color: theme.text
+                            wrapMode: Text.Wrap
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            visible: restartBanner.error.length > 0
+                            text: "The restart failed: " + restartBanner.error
+                            color: "#e5534b"
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    ThemedButton {
+                        primary: true
+                        text: "Restart Now"
+                        onClicked: restartConfirm.ask("Restart the System",
+                                                      "Restart the system now to switch the GPU mode? Unsaved work in other applications is lost.",
+                                                      "Restart", true, () => {
+                            restartBanner.error = ""
+                            appState.restartSystem()
+                        })
+                    }
+                }
+            }
+
+            Connections {
+                target: appState
+
+                function onRestartFailed(error) {
+                    restartBanner.error = error
+                }
+            }
+        }
+    }
+
+    ConfirmDialog {
+        id: restartConfirm
     }
 }

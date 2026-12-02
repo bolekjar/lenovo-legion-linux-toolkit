@@ -7,6 +7,8 @@
  */
 #include "AppState.h"
 
+#include <QProcess>
+
 namespace LenovoLegionGui {
 
 AppState::AppState(const QString &version, const std::function<void ()> &reconnect, const std::function<void ()> &quit, QObject *parent) :
@@ -49,6 +51,33 @@ void AppState::quit()
     {
         m_quit();
     }
+}
+
+void AppState::restartSystem()
+{
+    auto* process = new QProcess(this);
+
+    process->setProcessChannelMode(QProcess::MergedChannels);
+
+    connect(process,&QProcess::finished,this,[this,process](int exitCode,QProcess::ExitStatus status) {
+        if(status != QProcess::NormalExit || exitCode != 0)
+        {
+            const QString output = QString::fromUtf8(process->readAll()).trimmed();
+            emit restartFailed(output.isEmpty() ? QString("systemctl reboot failed (%1)").arg(exitCode) : output);
+        }
+
+        process->deleteLater();
+    });
+
+    connect(process,&QProcess::errorOccurred,this,[this,process](QProcess::ProcessError error) {
+        if(error == QProcess::FailedToStart)
+        {
+            emit restartFailed("systemctl can not be started");
+            process->deleteLater();
+        }
+    });
+
+    process->start("systemctl",{ "reboot" });
 }
 
 }

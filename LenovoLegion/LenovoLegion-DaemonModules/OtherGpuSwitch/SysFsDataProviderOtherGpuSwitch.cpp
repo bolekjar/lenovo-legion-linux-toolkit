@@ -38,9 +38,15 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
             gpuSwitchMsg = unPackGPUSettings({static_cast<GSyncState>(getData(gameZone.m_gsync.m_current_value).toUShort()),static_cast<IGPUModeState>(getData(gameZone.m_igpuMode.m_current_value).toShort())});
             gpuSwitchMsg.set_supported(true);
 
+            if(!m_requested.has_value() && gpuSwitchMsg.has_current())
+            {
+                m_active = gpuSwitchMsg.current();
+            }
+
             if(m_requested.has_value())
             {
                 gpuSwitchMsg.set_current(*m_requested);
+                gpuSwitchMsg.set_restart_required(m_active.has_value() && *m_requested != *m_active);
             }
         }
 
@@ -124,6 +130,7 @@ QByteArray SysFsDataProviderOtherGpuSwitch::settableData(const QByteArray &data,
 void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue &gpuSwitch, Origin origin) const
 {
     gpuSwitch.clear_supported();
+    gpuSwitch.clear_restart_required();
 
     if(!gpuSwitch.has_current())
     {

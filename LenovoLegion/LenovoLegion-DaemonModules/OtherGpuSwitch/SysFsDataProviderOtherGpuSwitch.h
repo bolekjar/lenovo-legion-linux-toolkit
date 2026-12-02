@@ -61,6 +61,11 @@ private:
      */
     std::optional<legion::messages::GpuSwitchValue_HybridModeState> m_requested;
 
+    /*
+     * Mode active since the start of the system, read before the first change (restart_required)
+     */
+    std::optional<legion::messages::GpuSwitchValue_HybridModeState> m_active;
+
 public:
 
     static constexpr quint8  dataType = legion::messages::DataType::OTHER_GPU_SWITCH;

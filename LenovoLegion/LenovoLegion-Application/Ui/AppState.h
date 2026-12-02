@@ -38,9 +38,17 @@ public:
     Q_INVOKABLE void reconnect();
     Q_INVOKABLE void quit();
 
+    /*
+     * Restart of the system by logind (systemctl reboot, polkit asks when other users are logged in), e.g. after a change
+     * of the GPU mode; restartFailed when it is refused
+     */
+    Q_INVOKABLE void restartSystem();
+
 signals:
 
     void connectedChanged();
+
+    void restartFailed(const QString& error);
 
     /*
      * The About dialog is opened (tray menu)
