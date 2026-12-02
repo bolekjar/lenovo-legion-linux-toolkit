@@ -18,6 +18,7 @@
 
 #include <Core/LoggerHolder.h>
 
+#include <QDateTime>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <google/protobuf/descriptor.h>
@@ -642,6 +643,8 @@ void DataSource::parse(const QByteArray &data)
         setLastError("Invalid data from the daemon");
         return;
     }
+
+    m_receivedAt = QDateTime::currentMSecsSinceEpoch();
 
     /*
      * Data without the field of (legion.ui.available_from): a state of the hardware (e.g. no NVIDIA GPU), not an

@@ -150,6 +150,12 @@ public:
      */
     static QList<DataSource*> sources();
 
+    /*
+     * Time (ms since the epoch) of the last valid data from the daemon, 0 = none yet: several sources of one data
+     * type (pages, the power assistant) are read the newest first
+     */
+    qint64 receivedAt() const { return m_receivedAt; }
+
     QString dataType() const;
     void    setDataType(const QString& dataType);
 
@@ -379,6 +385,7 @@ private:
     QString                                      m_module;               // (legion.ui.module) of the data type
     QString                                      m_moduleError;          // see moduleError
     int                                          m_revision = 0;
+    qint64                                       m_receivedAt = 0;
 
     std::unique_ptr<google::protobuf::Message>   m_message;    // state from the daemon
     std::unique_ptr<google::protobuf::Message>   m_changes;    // changed fields only

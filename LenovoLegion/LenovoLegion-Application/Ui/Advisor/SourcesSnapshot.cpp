@@ -9,6 +9,8 @@
 
 #include "../DataSource.h"
 
+#include <algorithm>
+
 namespace LenovoLegionGui::Advisor {
 
 SourcesSnapshot::SourcesSnapshot(Kind kind) :
@@ -26,6 +28,12 @@ QList<DataSource *> SourcesSnapshot::sources(const QString &dataType) const
             result.append(source);
         }
     }
+
+    /*
+     * The newest data first: a page loaded once (GPU page) would hide the periodic data of the assistant (the power
+     * statistics of the NVIDIA GPU)
+     */
+    std::stable_sort(result.begin(),result.end(),[](const DataSource* a,const DataSource* b) { return a->receivedAt() > b->receivedAt(); });
 
     return result;
 }
