@@ -41,11 +41,11 @@ message GpuSwitchValue
         HYBRID_MODE_OFF           = 3 [(legion.ui.value_label) = "dGPU Only (G-Sync)",    (legion.ui.value_tooltip) = "Only discrete GPU is active, G-Sync enabled"];
     }
 
-    HybridModeState   current     = 1 [(legion.ui.field) = { label: "GPU mode", widget: RADIO, supported_from: "supported", hint: "Changing the GPU mode requires a system restart." }];
+    HybridModeState   current     = 1 [(legion.ui.field) = { label: "GPU mode", widget: RADIO, supported_from: "supported", hint: "Switching to or from dGPU only (G-Sync) requires a system restart." }];
     bool              supported   = 2 [(legion.ui.field) = { widget: HIDDEN }];
 
-    // Read only: the mode set since the start of the daemon differs from the active one, it takes effect after a
-    // restart of the system
+    // Read only: G-Sync of the mode set since the start of the daemon differs from the active one (to or from dGPU
+    // only), it takes effect after a restart of the system; Hybrid, Auto and iGPU only are set by the firmware at once
     bool              restart_required = 3 [(legion.ui.field) = { widget: HIDDEN }];
 }
 

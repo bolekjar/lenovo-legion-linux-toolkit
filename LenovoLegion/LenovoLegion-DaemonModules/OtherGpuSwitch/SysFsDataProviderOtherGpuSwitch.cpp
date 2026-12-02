@@ -46,7 +46,15 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
             if(m_requested.has_value())
             {
                 gpuSwitchMsg.set_current(*m_requested);
-                gpuSwitchMsg.set_restart_required(m_active.has_value() && *m_requested != *m_active);
+                /*
+                 * Only G-Sync (the MUX, dGPU only) waits for a restart; Hybrid, Auto and iGPU only are set by the
+                 * firmware at once (the iGPU mode in the EC, the dGPU plugged in / out by ACPI)
+                 */
+                const auto dgpuOnly = [](legion::messages::GpuSwitchValue_HybridModeState mode) {
+                    return mode == legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF;
+                };
+
+                gpuSwitchMsg.set_restart_required(m_active.has_value() && dgpuOnly(*m_requested) != dgpuOnly(*m_active));
             }
         }
 
