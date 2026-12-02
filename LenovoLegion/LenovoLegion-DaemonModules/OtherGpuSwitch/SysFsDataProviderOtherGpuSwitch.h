@@ -13,6 +13,8 @@
 
 #include <MessageRegistry.pb.h>
 
+#include <optional>
+
 namespace LenovoLegionDaemon::Kit {
 
 class SysFsDataProviderOtherGpuSwitch : public SysFsDataProvider
@@ -49,6 +51,15 @@ private:
 
     PackedGPUSettings   packGPUSettings(const legion::messages::GpuSwitchValue& gpuSwitchValue) const;
     legion::messages::GpuSwitchValue unPackGPUSettings(const PackedGPUSettings& packedGPUSettings) const;
+
+private:
+
+    /*
+     * Mode set since the start of the daemon: the firmware applies it after a restart of the system and until then
+     * reports the active G-Sync with the new iGPU mode (measured on Legion Slim 5 16APH8: dGPU only -> iGPU only reads
+     * G-Sync on with iGPU only, the active dGPU only without this), so the mode set is reported while the daemon runs
+     */
+    std::optional<legion::messages::GpuSwitchValue_HybridModeState> m_requested;
 
 public:
 

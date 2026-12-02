@@ -37,6 +37,11 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
         {
             gpuSwitchMsg = unPackGPUSettings({static_cast<GSyncState>(getData(gameZone.m_gsync.m_current_value).toUShort()),static_cast<IGPUModeState>(getData(gameZone.m_igpuMode.m_current_value).toShort())});
             gpuSwitchMsg.set_supported(true);
+
+            if(m_requested.has_value())
+            {
+                gpuSwitchMsg.set_current(*m_requested);
+            }
         }
 
     } catch(SysFsDriver::exception_T& ex)
@@ -87,10 +92,26 @@ QByteArray SysFsDataProviderOtherGpuSwitch::deserializeAndSetData(const QByteArr
     // Convert from GpuSwitchValue to packed settings
     PackedGPUSettings packedSettings = packGPUSettings(gpuSwitchMsg);
 
-    setData(gameZone.m_igpuMode.m_current_value, packedSettings.m_iGPUModeState);
-    setData(gameZone.m_gsync.m_current_value,packedSettings.m_gSyncState);
+    /*
+     * Only the changed values, G-Sync first, then the iGPU mode (the same as Lenovo Legion Toolkit). After a change
+     * since the start of the daemon both: G-Sync reads the active value until a restart, not the one written (dGPU only
+     * -> iGPU only -> dGPU only would skip G-Sync on and stay in iGPU only).
+     */
+    const bool pending = m_requested.has_value();
 
-    LOG_D(QString("GPU Switch: Setting hybrid mode to: ").append(QString::number(gpuSwitchMsg.current())));
+    if(pending || getData(gameZone.m_gsync.m_current_value).toUShort() != packedSettings.m_gSyncState)
+    {
+        setData(gameZone.m_gsync.m_current_value,packedSettings.m_gSyncState);
+    }
+
+    if(pending || getData(gameZone.m_igpuMode.m_current_value).toShort() != packedSettings.m_iGPUModeState)
+    {
+        setData(gameZone.m_igpuMode.m_current_value, packedSettings.m_iGPUModeState);
+    }
+
+    m_requested = gpuSwitchMsg.current();
+
+    LOG_D(QString("GPU Switch: Setting hybrid mode to: ").append(QString::number(gpuSwitchMsg.current())).append(" (after a restart)"));
 
     return {};
 }
@@ -144,8 +165,17 @@ legion::messages::GpuSwitchValue SysFsDataProviderOtherGpuSwitch::unPackGPUSetti
             break;
         }
     }
-    else if(packedGPUSettings.m_gSyncState == GSYNC_ENABLED && packedGPUSettings.m_iGPUModeState == IGPU_MODE_DEFAULT)
+    else
     {
+        /*
+         * G-Sync on with any iGPU mode is dGPU only (the same as Lenovo Legion Toolkit): with an iGPU mode it is a change
+         * from dGPU only waiting for a restart, the active mode is reported
+         */
+        if(packedGPUSettings.m_iGPUModeState != IGPU_MODE_DEFAULT)
+        {
+            LOG_D(QString("GPU Switch: G-Sync on with iGPU mode %1, a change waiting for a restart").arg(packedGPUSettings.m_iGPUModeState));
+        }
+
         gpuSwitchValue.set_current(legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF);
     }
 
