@@ -165,7 +165,10 @@ opens **About**.
 
 Pages with several values show a bar **N changes not applied · Cancel · Apply** at the bottom. Nothing is written \
 until you press **Apply**. Changed values are marked with the change color. Switches like the power profile, the \
-touchpad or the keyboard brightness are written immediately." },
+touchpad or the keyboard brightness are written immediately.
+
+**↺** in the title of a group sets its values back to the defaults (applied by Apply as well); it is dimmed while all \
+values are the defaults. The tool tips of the values say their default." },
 
         { title: "Home", icon: "cpu", text:
 "## Home
@@ -263,9 +266,14 @@ and GPU settings). The profiles are saved and applied by the daemon, so they wor
 
 - **Save Current Configuration** saves the current settings under a name; an existing name is overwritten after \
 confirmation and keeps its description
+- **Presets** (*Battery Saver*, *Quiet*, *Balanced*, *Performance*, *Gaming*, *Defaults*) set the power mode and the \
+CPU and GPU settings where the hardware offers them; power limits, the fan curve and the voltage offsets stay (except \
+*Defaults*). *Gaming* switches the GPU mode to dGPU only, it takes effect after a restart. Save the result as your own \
+profile to tune it.
+- The cards of the saved profiles show the time of the save and what the profile contains, the newest first
 - **Load** applies the profile after confirmation, all pages read the data again
-- **Edit** puts the name and the description into the form (to save the current settings under this name)
-- **✕** deletes the profile after confirmation
+- **✎** (on hover) puts the name and the description into the form (to save the current settings under this name)
+- **✕** (on hover) deletes the profile after confirmation
 
 **Saved Profiles** on the Home page applies a profile with one click.
 

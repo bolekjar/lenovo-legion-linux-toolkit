@@ -107,7 +107,9 @@
 - Battery conservation mode (charging stops at about 80 %), rapid charge and USB charging when the notebook is off;
   since kernel 6.16 the charge mode is also `charge_types` of the battery (battery settings of KDE / GNOME).
 - PCIe power saving (ASPM policy of the kernel).
-- Profiles: save the whole configuration under a name and load it later.
+- Profiles: save the whole configuration under a name and load it later, presets Battery Saver, Quiet, Balanced,
+  Performance, Gaming and Defaults.
+- Every group of settings can be set back to its defaults (↺ in its title).
 - The settings are restored by the daemon after a reboot (can be switched off in Settings).
 - Themes, tray icon, system check on the Help page.
 - Command line tool `lenovo-legion-cli`.
@@ -313,7 +315,7 @@ Start **Lenovo Legion** from the application menu or run `/opt/LenovoLegion/Leno
   of the profile are shown.
 - **Keyboard** – click a key or a light bar to select its LED (Ctrl+click adds, dragging selects a rectangle),
   choose an effect and colors and press Add Effect.
-- **Profiles** – save the current configuration and load it later.
+- **Profiles** – presets, save the current configuration and load it later.
 - **Settings** – theme, application settings, daemon settings (apply the settings on start, save them on exit,
   logging) and Save Current Configuration.
 - **Help** – system check of the daemon, the kernel modules, NVML and the RGB keyboard with hints how to fix them.
