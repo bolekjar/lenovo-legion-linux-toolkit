@@ -260,14 +260,22 @@ Section {
         ThemedComboBox {
             id: governorCombo
 
+            // Governors of CPU0 (always online); the index from the list (tracked, find() is not): the governor stays
+            // right when the list changes (intel_pstate passive <-> active offers other governors)
+            readonly property var governors: (options.repeatedValues("cpus[0].available_governors", options.revision))
+
             implicitWidth: 220
-            model: (options.repeatedValues("cpus[0].available_governors", options.revision))
-            currentIndex: count > 0 ? find(grid.shownGovernor) : -1
-            displayText: currentIndex >= 0 ? currentText : grid.shownGovernor === "" && count > 0 ? "Mixed" : ""
+            model: governors
+            currentIndex: governors.indexOf(grid.shownGovernor)
+            displayText: grid.shownGovernor !== "" ? grid.shownGovernor : governors.length > 0 ? "Mixed" : ""
+
+            // A new model resets the current index of the combo box: the binding again
+            onModelChanged: currentIndex = Qt.binding(() => governorCombo.governors.indexOf(grid.shownGovernor))
+
             onActivated: index => {
                 grid.setGovernor(textAt(index))
                 // The selection of the user replaced the binding
-                currentIndex = Qt.binding(() => governorCombo.count > 0 ? governorCombo.find(grid.shownGovernor) : -1)
+                currentIndex = Qt.binding(() => governorCombo.governors.indexOf(grid.shownGovernor))
             }
 
             ThemedToolTip {
@@ -322,10 +330,13 @@ Section {
     // Tool tip of a thread card
     function threadDetails(cpu) {
         const field = { "core": "cpu_core_id", "cluster": "cluster_id", "die": "die_id", "package": "physical_package_id" }
-        const id    = (thread, name) => options.daemonValue("cpus[" + thread + "]." + field[name], options.revision)
+        // An offline thread has no topology (the default 0 of the message would match the core of CPU0)
+        const id    = (thread, name) => kinds[thread] === "D" ? undefined : options.daemonValue("cpus[" + thread + "]." + field[name], options.revision)
         const kind  = kinds[cpu]
-        const lines = ["CPU " + cpu + " · " + ({ "P": hybrid ? "Performance thread" : "Thread", "E": "Efficiency thread", "D": "Disabled thread" })[kind],
-                       CellLayout.topologyText(cpu, cpuCount, id)]
+        const lines = ["CPU " + cpu + " · " + ({ "P": hybrid ? "Performance thread" : "Thread", "E": "Efficiency thread", "D": "Disabled thread" })[kind]]
+
+        if (kind !== "D")
+            lines.push(CellLayout.topologyText(cpu, cpuCount, id))
 
         if (kind !== "D") {
             const governor  = options.value("cpus[" + cpu + "].governor", options.revision)
@@ -425,8 +436,9 @@ Section {
                     cpu: index
                     kind: grid.kinds[index]
                     modified: (onlineField !== null && onlineField.modified) || (governorField !== null && governorField.modified)
-                    subtitle: "Core " + coreId + " · "
-                              + (kind !== "D" && governorField !== null && governorField.visible ? governorField.value : "—")
+                    // An offline thread has no topology and no governor
+                    subtitle: kind === "D" ? "Disabled"
+                                           : "Core " + coreId + " · " + (governorField !== null && governorField.visible ? governorField.value : "—")
                     details: grid.threadDetails(index)
 
                     // Enabled (CPU0 can not be switched off), applied by Apply
