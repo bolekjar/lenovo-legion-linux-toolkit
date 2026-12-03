@@ -12,7 +12,7 @@ enum DataType {
   CPU_INFO            = 1 [(legion.ui.module) = "CPUInfo", (legion.ui.message) = "legion.messages.CPUInfo"];
   CPU_FREQUENCY       = 2 [(legion.ui.module) = "CPUFrequency", (legion.ui.message) = "legion.messages.CPUFrequency"];
   CPU_INTEL_MSR       = 3 [(legion.ui.module) = "IntelMSR", (legion.ui.message) = "legion.messages.CpuIntelMSR"];
-  CPU_OPTIONS         = 4 [(legion.ui.module) = "CPUOptions", (legion.ui.message) = "legion.messages.CPUOptions", (legion.ui.reload_after_set) = "CPU_FREQUENCY,CPU_TOPOLOGY,CPU_SMT"];
+  CPU_OPTIONS         = 4 [(legion.ui.module) = "CPUOptions", (legion.ui.message) = "legion.messages.CPUOptions", (legion.ui.reload_after_set) = "CPU_FREQUENCY,CPU_TOPOLOGY,CPU_SMT,CPU_PSTATE,CPU_AMD_PSTATE"];
   CPU_POWER           = 5 [(legion.ui.module) = "CPUPower", (legion.ui.message) = "legion.messages.CPUPower", (legion.ui.platform) = PLATFORM_LENOVO, (legion.ui.reload_after_set) = "GPU_POWER"];
   CPU_TOPOLOGY        = 6 [(legion.ui.module) = "CPUTopology", (legion.ui.message) = "legion.messages.CPUTopology"];
   DAEMON_SETTINGS     = 7 [(legion.ui.message) = "legion.messages.DaemonSettings", (legion.ui.command) = "legion.messages.DaemonSettings"];

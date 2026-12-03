@@ -115,7 +115,8 @@ void SysFsDriverCPUAmdPState::init()
     {
         if(std::filesystem::exists(policy / "energy_performance_preference"))
         {
-            m_descriptor[QString("epp/").append(policy.filename().c_str())] = policy / "energy_performance_preference";
+            m_descriptor[QString("epp/").append(policy.filename().c_str())]      = policy / "energy_performance_preference";
+            m_descriptor[QString("governor/").append(policy.filename().c_str())] = policy / "scaling_governor";
 
             if(!m_descriptor.contains("epp_available") && std::filesystem::exists(policy / "energy_performance_available_preferences"))
             {

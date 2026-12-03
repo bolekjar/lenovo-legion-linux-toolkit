@@ -10,6 +10,8 @@
 
 #include <KitLog.h>
 
+#include <algorithm>
+
 #include <QTimerEvent>
 
 namespace LenovoLegionDaemon::Kit {
@@ -75,9 +77,26 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
 
         if(available.contains(epp))
         {
-            for(const auto& path : intePState.m_epp)
+            /*
+             * The governor performance keeps EPP at performance, intel_pstate refuses to write it (-EBUSY): those
+             * policies are skipped
+             */
+            int performance = 0;
+
+            for(size_t i = 0; i < intePState.m_epp.size(); ++i)
             {
-                setData(path,std::string_view(cpuPState.energy_performance_preference()));
+                if(getOptionalData(intePState.m_eppGovernor[i]).value_or(QString()).trimmed() == "performance")
+                {
+                    ++performance;
+                    continue;
+                }
+
+                setData(intePState.m_epp[i],std::string_view(cpuPState.energy_performance_preference()));
+            }
+
+            if(performance > 0)
+            {
+                LOG_D(QString("intel_pstate energy_performance_preference=").append(epp).append(QString(": %1 policies with the governor performance skipped (EPP fixed to performance)").arg(performance)));
             }
 
             m_lastCpuPState.set_energy_performance_preference(cpuPState.energy_performance_preference());
@@ -154,6 +173,7 @@ void SysFsDataProviderCPUPState::settable(legion::messages::CPUPState &pstate, O
      */
     pstate.clear_settable_statuses();
     pstate.clear_available_energy_performance_preferences();
+    pstate.clear_epp_fixed();
 
     if(pstate.has_status())
     {
@@ -229,6 +249,18 @@ legion::messages::CPUPState SysFsDataProviderCPUPState::readCPPPState() const
             {
                 cpuPState.add_available_energy_performance_preferences(epp.trimmed().toStdString());
             }
+        }
+
+        /*
+         * All policies with the governor performance: the EPP is fixed to performance
+         */
+        if(!intePState.m_epp.empty())
+        {
+            const bool fixed = std::all_of(intePState.m_eppGovernor.begin(),intePState.m_eppGovernor.end(),[](const std::filesystem::path& governor) {
+                return getOptionalData(governor).value_or(QString()).trimmed() == "performance";
+            });
+
+            cpuPState.set_epp_fixed(fixed);
         }
 
         if (intePState.m_status.has_value())

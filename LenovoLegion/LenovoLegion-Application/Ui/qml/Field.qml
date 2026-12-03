@@ -27,7 +27,7 @@ Item {
     // The group (Section) offers to reset its fields with a default value (default_value of the field options)
     readonly property bool isField: true
     readonly property bool resettable: visible && enabled && overrideValue === undefined
-                                       && fieldModel.defaultValue !== undefined && !fieldModel.readonly
+                                       && fieldModel.defaultValue !== undefined && !fieldModel.readonly && fieldModel.enabled
 
     implicitHeight: column.implicitHeight
     Layout.fillWidth: true
@@ -109,7 +109,7 @@ Item {
 
         ThemedSwitch {
             checked: field.shownValue
-            enabled: !field.fieldModel.readonly
+            enabled: !field.fieldModel.readonly && field.fieldModel.enabled
             onToggled: field.fieldModel.value = checked
         }
     }
@@ -131,7 +131,7 @@ Item {
                 // Depends on the range too: a value which comes before its range is clamped by the slider and set again
                 // when the range changes (e.g. the maximal frequency after boost is enabled again)
                 value: typeof field.shownValue === "number" ? Math.max(from, Math.min(to, field.shownValue)) : field.shownValue
-                enabled: !field.fieldModel.readonly
+                enabled: !field.fieldModel.readonly && field.fieldModel.enabled
                 onMoved: field.fieldModel.value = Math.round(value / field.fieldModel.step) * field.fieldModel.step
             }
 
@@ -175,7 +175,7 @@ Item {
             value: typeof field.shownValue === "number" ? Math.max(from, Math.min(to, field.shownValue)) : field.shownValue
             stepSize: field.fieldModel.step
             editable: true
-            enabled: !field.fieldModel.readonly
+            enabled: !field.fieldModel.readonly && field.fieldModel.enabled
             onValueModified: field.fieldModel.value = value
         }
     }
@@ -191,7 +191,7 @@ Item {
             valueRole: "value"
             // count: evaluated again when the items are created
             currentIndex: count > 0 ? indexOfValue(field.shownValue) : -1
-            enabled: !field.fieldModel.readonly
+            enabled: !field.fieldModel.readonly && field.fieldModel.enabled
             onActivated: field.fieldModel.value = currentValue
         }
     }
@@ -211,7 +211,7 @@ Item {
                     text: modelData.text
                     textColor: modelData.color !== undefined ? modelData.color : theme.text
                     checked: field.shownValue === modelData.value
-                    enabled: !field.fieldModel.readonly
+                    enabled: !field.fieldModel.readonly && field.fieldModel.enabled
                     onClicked: field.fieldModel.value = modelData.value
 
                     // Tool tip of the value ((legion.ui.value_tooltip), radio buttons of OtherControl)

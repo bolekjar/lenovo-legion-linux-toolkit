@@ -47,6 +47,7 @@ class FieldModel : public QObject
     Q_PROPERTY(QVariantList choices  READ choices  NOTIFY changed)
     Q_PROPERTY(bool         visible  READ visible  NOTIFY changed)
     Q_PROPERTY(bool         modified READ modified NOTIFY changed)   // change of the user not applied yet
+    Q_PROPERTY(bool         enabled  READ enabled  NOTIFY changed)   // enabled_when of the field options (true without it)
     Q_PROPERTY(QVariant     defaultValue READ defaultValue NOTIFY changed)   // displayed units, invalid = no default
     Q_PROPERTY(bool         isDefault    READ isDefault    NOTIFY changed)   // the shown value is the default one (or no default)
 
@@ -73,6 +74,7 @@ public:
     QVariantList choices() const;     // [{text, value}]
     bool         visible() const;
     bool         modified() const;
+    bool         enabled() const;
     QVariant     defaultValue() const;
     bool         isDefault() const;
 

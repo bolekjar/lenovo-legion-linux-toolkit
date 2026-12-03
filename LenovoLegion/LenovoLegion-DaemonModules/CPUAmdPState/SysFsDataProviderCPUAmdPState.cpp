@@ -11,6 +11,8 @@
 
 #include <KitLog.h>
 
+#include <algorithm>
+
 #include <QScopeGuard>
 #include <QTimerEvent>
 
@@ -77,9 +79,26 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
 
         if(available.contains(epp))
         {
-            for(const auto& path : amd.m_epp)
+            /*
+             * The governor performance keeps EPP at performance, amd-pstate refuses other values (-EBUSY): those
+             * policies are skipped
+             */
+            int performance = 0;
+
+            for(size_t i = 0; i < amd.m_epp.size(); ++i)
             {
-                setData(path,std::string_view(pstate.energy_performance_preference()));
+                if(getOptionalData(amd.m_eppGovernor[i]).value_or(QString()).trimmed() == "performance")
+                {
+                    ++performance;
+                    continue;
+                }
+
+                setData(amd.m_epp[i],std::string_view(pstate.energy_performance_preference()));
+            }
+
+            if(performance > 0)
+            {
+                LOG_D(QString("amd_pstate energy_performance_preference=").append(epp).append(QString(": %1 policies with the governor performance skipped (EPP fixed to performance)").arg(performance)));
             }
         }
         else
@@ -143,6 +162,7 @@ void SysFsDataProviderCPUAmdPState::settable(legion::messages::CPUAmdPState &pst
      */
     pstate.clear_settable_statuses();
     pstate.clear_available_energy_performance_preferences();
+    pstate.clear_epp_fixed();
     pstate.clear_prefcore();
 
     if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUAmdPState::DRIVER_NAME))
@@ -219,6 +239,16 @@ legion::messages::CPUAmdPState SysFsDataProviderCPUAmdPState::read() const
     for(const auto& epp : settableEpp(amd))
     {
         pstate.add_available_energy_performance_preferences(epp.toStdString());
+    }
+
+    /*
+     * All policies with the governor performance: the EPP is fixed to performance
+     */
+    if(!amd.m_epp.empty())
+    {
+        pstate.set_epp_fixed(std::all_of(amd.m_eppGovernor.begin(),amd.m_eppGovernor.end(),[](const std::filesystem::path& governor) {
+            return getOptionalData(governor).value_or(QString()).trimmed() == "performance";
+        }));
     }
 
     if(!amd.m_prefcore.empty())

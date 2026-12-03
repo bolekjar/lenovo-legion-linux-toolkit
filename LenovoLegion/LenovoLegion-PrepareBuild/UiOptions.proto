@@ -55,6 +55,8 @@ message FieldUi
     string not_above      = 16;   // path of a field this one may not exceed: a higher value moves the other one up with it
                                   // (a minimum and its maximum, both sliders over the whole range of the hardware)
     string not_below      = 17;   // path of a field this one may not go under: a lower value moves the other one down
+    string enabled_when   = 19;   // "path == value" or "path != value": false grays the control out (e.g. EPP fixed by the
+                                  // governor performance), the tool tip says why
     string default_value  = 18;   // default of the field, the GUI offers to reset it: a number or a path as min/max ("max_limit",
                                   // "0"), "true"/"false", a string or the name of an enum value; alternatives separated by '|'
                                   // ("powersave|schedutil"), the first one of the choices of the field is used

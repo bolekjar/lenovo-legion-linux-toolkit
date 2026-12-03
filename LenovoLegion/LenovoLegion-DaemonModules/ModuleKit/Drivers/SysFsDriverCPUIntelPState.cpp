@@ -88,7 +88,8 @@ void SysFsDriverCPUIntelPState::init()
                 continue;
             }
 
-            m_descriptor[QString("epp/").append(entry.path().filename().c_str())] = epp;
+            m_descriptor[QString("epp/").append(entry.path().filename().c_str())]      = epp;
+            m_descriptor[QString("governor/").append(entry.path().filename().c_str())] = entry.path() / "scaling_governor";
 
             if(!m_descriptor.contains("epp_available") && std::filesystem::exists(entry.path() / "energy_performance_available_preferences"))
             {

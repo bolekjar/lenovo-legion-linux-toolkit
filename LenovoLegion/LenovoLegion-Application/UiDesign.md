@@ -66,6 +66,7 @@ Layers:
 | `default_value` | Default of the field: a number or a path as `min`/`max` (`"max_limit"`, `"0"`), `true`/`false`, a string or the name of an enum value. Alternatives separated by `\|` (`"powersave\|schedutil"`): the first one of the choices of the field. The mark ↺ in the title of the group (Section) sets the defaults of all its shown fields as changes (applied by Apply), dimmed while all values are the defaults; values which are not fields join by `extraDefaults` / `resetExtraDefaults` (governor of the CPU threads). Inherited from the parent field (`touch_pad` → `touch_pad.current`). Defaults set by the BIOS are not given. |
 | `choices_from` | Path to a `repeated` field (strings or enum) with the allowed values (`"settable_statuses"`, `"supported_profiles"`). |
 | `supported_from` | Path to a `bool` field, the control is hidden when `false`. Inherited from the parent field. |
+| `enabled_when` | Condition like `visible_when`: `false` grays the control out (the EPP while the governor `performance` keeps it, `epp_fixed`), the tool tip says why. Such a field is not reset by ↺. |
 | `visible_when` | Simple condition `path == value` or `path != value`. |
 | `hint` | Note under the control (e.g. restart needed). Inherited from the parent field. |
 | `value_from` | Path to the field whose value is shown, the field itself is written (`PowerProfile`: `thermal_mode` is shown, `current_value` is written). Such a field is always written, even when the written field already has the same value. |

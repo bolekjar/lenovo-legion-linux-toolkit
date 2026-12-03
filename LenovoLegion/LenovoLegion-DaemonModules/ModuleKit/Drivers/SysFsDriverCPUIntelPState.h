@@ -33,6 +33,7 @@ public:
                 if(it.key().startsWith("epp/"))
                 {
                     m_epp.push_back(it.value());
+                    m_eppGovernor.push_back(descriptor.value(QString("governor/").append(it.key().mid(4))));
                 }
             }
         }
@@ -44,6 +45,7 @@ public:
         const std::optional<std::filesystem::path> m_status;
         const std::filesystem::path                m_eppAvailable;   // EPP values of the first policy, empty path without EPP
         std::vector<std::filesystem::path>         m_epp;            // energy_performance_preference of every policy (active mode)
+        std::vector<std::filesystem::path>         m_eppGovernor;    // scaling_governor of the same policy (the same index)
      };
 
 public:

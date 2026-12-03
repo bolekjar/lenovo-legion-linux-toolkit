@@ -285,6 +285,11 @@ bool FieldModel::visible() const
     return condition(leaf([](const legion::ui::FieldUi& ui) { return ui.visible_when(); }));
 }
 
+bool FieldModel::enabled() const
+{
+    return condition(leaf([](const legion::ui::FieldUi& ui) { return ui.enabled_when(); }));
+}
+
 bool FieldModel::modified() const
 {
     return m_source.modified(m_path);
