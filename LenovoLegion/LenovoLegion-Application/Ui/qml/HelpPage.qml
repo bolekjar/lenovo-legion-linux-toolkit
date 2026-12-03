@@ -271,6 +271,9 @@ confirmation and keeps its description
 CPU and GPU settings where the hardware offers them; power limits, the fan curve and the voltage offsets stay (except \
 *Defaults*). *Gaming* switches the GPU Working Mode to Dedicated, it takes effect after a restart. Save the result as your own \
 profile to tune it.
+- **Automatic Switching** loads a saved profile when the power source changes: on the charger, on the battery and \
+when the battery is at or below a level. The daemon does it also without the GUI and when the notebook starts; a \
+profile you load yourself stays until the next change. The cards show which rule loads the profile.
 - The cards of the saved profiles show the time of the save and what the profile contains, the newest first
 - **Load** applies the profile after confirmation, all pages read the data again
 - **✎** (on hover) puts the name and the description into the form (to save the current settings under this name)

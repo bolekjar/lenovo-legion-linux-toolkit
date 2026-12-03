@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright Jaroslav Bolek 2026
+ *
+ * Author(s):
+ *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
+ */
+#include "DataProviderAutomation.h"
+#include "DaemonSettingsManager.h"
+#include "DataProviderManager.h"
+#include "Settings.h"
+
+#include "../LenovoLegion-PrepareBuild/Battery.pb.h"
+#include "../LenovoLegion-PrepareBuild/Notification.pb.h"
+#include "../LenovoLegion-PrepareBuild/PowerProfile.pb.h"
+
+#include <Core/LoggerHolder.h>
+
+namespace LenovoLegionDaemon {
+
+namespace {
+
+QString toQString(std::string_view value)
+{
+    return QString::fromUtf8(value.data(),static_cast<qsizetype>(value.size()));
+}
+
+/*
+ * The saved power mode of the profile needs the charger (Performance, Extreme, Custom, the same as the PowerProfile
+ * module): such a profile is not used on the battery
+ */
+bool needsCharger(const QString& profile)
+{
+    const int mode = DaemonSettingsManager::savedPowerProfile(profile);
+
+    return mode == legion::messages::PowerProfile_Profiles_POWER_PROFILE_PERFORMANCE ||
+           mode == legion::messages::PowerProfile_Profiles_POWER_PROFILE_EXTREME ||
+           mode == legion::messages::PowerProfile_Profiles_POWER_PROFILE_CUSTOM;
+}
+
+}
+
+DataProviderAutomation::DataProviderAutomation(DataProviderManager* dataProviderManager) :
+    DataProvider(dataProviderManager, dataType),
+    m_dataProviderManager(dataProviderManager)
+{
+    m_settleTimer.setSingleShot(true);
+    m_settleTimer.setInterval(SETTLE_TIME_MS);
+    m_checkTimer.setInterval(CHECK_INTERVAL_MS);
+
+    connect(&m_settleTimer,&QTimer::timeout,this,&DataProviderAutomation::apply);
+    connect(&m_checkTimer,&QTimer::timeout,this,&DataProviderAutomation::evaluate);
+}
+
+QByteArray DataProviderAutomation::serializeAndGetData()
+{
+    legion::messages::Automation automation = m_rules;
+    QByteArray                   byteArray;
+
+    LOG_T(__PRETTY_FUNCTION__);
+
+    automation.set_active_rule(currentRule().toStdString());
+    automation.set_last_profile(m_lastProfile.toStdString());
+
+    byteArray.resize(automation.ByteSizeLong());
+    if(!automation.SerializeToArray(byteArray.data(), byteArray.size()))
+    {
+        THROW_EXCEPTION(exception_T, ERROR_CODES::SERIALIZE_ERROR, "Serialize of data message error !");
+    }
+
+    return byteArray;
+}
+
+QByteArray DataProviderAutomation::deserializeAndSetData(const QByteArray& data)
+{
+    legion::messages::Automation automation;
+
+    LOG_T(__PRETTY_FUNCTION__);
+
+    if(!automation.ParseFromArray(data.data(), data.size()))
+    {
+        THROW_EXCEPTION(exception_T, DataProvider::ERROR_CODES::INVALID_DATA, "Parse of data message error !");
+    }
+
+    /*
+     * The changed fields only (the GUI sends the changes); the read only state is not taken
+     */
+    if(automation.has_enabled())             m_rules.set_enabled(automation.enabled());
+    if(automation.has_on_ac())               m_rules.set_on_ac(automation.on_ac());
+
+    /*
+     * The battery rules only with a profile usable on the battery (its power mode does not need the charger)
+     */
+    const auto battery = [](const std::string& rule,const std::string& name) {
+        if(!name.empty() && needsCharger(QString::fromStdString(name)))
+        {
+            LOG_W(QString("Automation: profile \"").append(QString::fromStdString(name)).append("\" for ").append(QString::fromStdString(rule)).append(" needs the charger (its power mode), skipped"));
+            return false;
+        }
+
+        return true;
+    };
+
+    if(automation.has_on_battery() && battery("on_battery",std::string(automation.on_battery())))                 m_rules.set_on_battery(automation.on_battery());
+    if(automation.has_on_low_battery() && battery("on_low_battery",std::string(automation.on_low_battery())))     m_rules.set_on_low_battery(automation.on_low_battery());
+
+    if(automation.has_low_battery_percent())
+    {
+        if(automation.low_battery_percent() < LOW_BATTERY_MIN || automation.low_battery_percent() > LOW_BATTERY_MAX)
+        {
+            LOG_W(QString("Automation: low battery ").append(QString::number(automation.low_battery_percent())).append(QString(" % out of range <%1,%2>, skipped").arg(LOW_BATTERY_MIN).arg(LOW_BATTERY_MAX)));
+        }
+        else
+        {
+            m_rules.set_low_battery_percent(automation.low_battery_percent());
+        }
+    }
+
+    SettingsAutomation().save(m_rules);
+
+    LOG_D(QString("Automation: enabled=%1 ac=\"%2\" battery=\"%3\" low=%4 % \"%5\"")
+              .arg(m_rules.enabled())
+              .arg(toQString(m_rules.on_ac()),toQString(m_rules.on_battery()))
+              .arg(m_rules.low_battery_percent())
+              .arg(toQString(m_rules.on_low_battery())));
+
+    /*
+     * New rules: the rule of the current state is applied (switched on, a profile for the current source chosen)
+     */
+    m_appliedRule.clear();
+    evaluate();
+
+    return serializeAndGetData();
+}
+
+void DataProviderAutomation::init()
+{
+    SettingsAutomation().load(m_rules);
+}
+
+void DataProviderAutomation::clean()
+{
+    m_settleTimer.stop();
+    m_checkTimer.stop();
+}
+
+void DataProviderAutomation::start()
+{
+    m_started = true;
+    m_checkTimer.start();
+
+    evaluate();
+}
+
+void DataProviderAutomation::providerNotification(const QByteArray &payload)
+{
+    legion::messages::Notification notification;
+
+    if(!m_started || !notification.ParseFromArray(payload.data(),payload.size()))
+    {
+        return;
+    }
+
+    if(notification.action() == legion::messages::Notification::POWER_SUPPLY_BATTERY0_CHANGE ||
+       notification.action() == legion::messages::Notification::POWER_ADAPTER_LOW_WATTAGE)
+    {
+        evaluate();
+    }
+}
+
+QString DataProviderAutomation::currentRule() const
+{
+    legion::messages::Battery battery;
+
+    try
+    {
+        const QByteArray data = m_dataProviderManager->getDataProvider(legion::messages::DataType::BATTERY).serializeAndGetData();
+
+        if(!battery.ParseFromArray(data.data(),data.size()) || !battery.supported())
+        {
+            return {};
+        }
+    }
+    catch(...)
+    {
+        /*
+         * The Battery module is not loaded or failed: no rule
+         */
+        return {};
+    }
+
+    if(battery.ac_online())
+    {
+        return "ac";
+    }
+
+    /*
+     * The low battery rule only with its profile, the level 0 (not set) is the default
+     */
+    const uint32_t lowBattery = m_rules.low_battery_percent() > 0 ? m_rules.low_battery_percent() : LOW_BATTERY_DEFAULT;
+
+    if(!m_rules.on_low_battery().empty() && battery.capacity() <= lowBattery)
+    {
+        return "low_battery";
+    }
+
+    return "battery";
+}
+
+QString DataProviderAutomation::profileOf(const QString &rule) const
+{
+    if(rule == "ac")          return toQString(m_rules.on_ac());
+    if(rule == "battery")     return toQString(m_rules.on_battery());
+
+    /*
+     * Low battery without its own profile: the battery one
+     */
+    if(rule == "low_battery") return toQString(m_rules.on_low_battery());
+
+    return {};
+}
+
+void DataProviderAutomation::evaluate()
+{
+    if(!m_started || !m_rules.enabled())
+    {
+        m_settleTimer.stop();
+        return;
+    }
+
+    const QString rule = currentRule();
+
+    if(rule.isEmpty() || rule == m_appliedRule)
+    {
+        m_settleTimer.stop();
+        m_pendingRule.clear();
+        return;
+    }
+
+    /*
+     * A new state: applied when it lasts SETTLE_TIME (the timer is not restarted by more events of the same state)
+     */
+    if(rule != m_pendingRule || !m_settleTimer.isActive())
+    {
+        m_pendingRule = rule;
+        m_settleTimer.start();
+    }
+}
+
+void DataProviderAutomation::apply()
+{
+    const QString rule = currentRule();
+
+    if(!m_rules.enabled() || rule.isEmpty() || rule != m_pendingRule)
+    {
+        m_pendingRule.clear();
+        return;
+    }
+
+    const QString previous = m_appliedRule;
+
+    m_appliedRule = rule;
+    m_pendingRule.clear();
+
+    const QString profile = profileOf(rule);
+
+    /*
+     * The same profile as for the previous rule (the low battery without its own profile): nothing to load
+     */
+    if(!previous.isEmpty() && profileOf(previous) == profile)
+    {
+        return;
+    }
+
+    if(profile.isEmpty())
+    {
+        LOG_D(QString("Automation: no profile for ").append(rule));
+        return;
+    }
+
+    if(!DaemonSettingsManager::getInstance().profileExists(profile))
+    {
+        LOG_W(QString("Automation: profile \"").append(profile).append("\" for ").append(rule).append(" does not exist, skipped"));
+        return;
+    }
+
+    /*
+     * A battery rule with a profile saved again later with a mode which needs the charger
+     */
+    if(rule != "ac" && needsCharger(profile))
+    {
+        LOG_W(QString("Automation: profile \"").append(profile).append("\" for ").append(rule).append(" needs the charger (its power mode), skipped"));
+        return;
+    }
+
+    LOG_I(QString("Automation: loading profile \"").append(profile).append("\" for ").append(rule));
+
+    try
+    {
+        DaemonSettingsManager::getInstance().loadProfile(m_dataProviderManager,profile);
+    }
+    catch(std::exception& ex)
+    {
+        LOG_W(QString("Automation: loading profile \"").append(profile).append("\" failed: ").append(ex.what()));
+        return;
+    }
+    catch(...)
+    {
+        LOG_W(QString("Automation: loading profile \"").append(profile).append("\" failed"));
+        return;
+    }
+
+    m_lastProfile = profile;
+
+    legion::messages::Notification notification;
+
+    notification.set_action(legion::messages::Notification::PROFILE_LOADED_AUTOMATICALLY);
+    notification.set_profile(profile.toStdString());
+    notification.set_reason(rule == "ac" ? "charger connected" : rule == "battery" ? "on the battery" : "low battery");
+
+    QByteArray payload;
+
+    payload.resize(notification.ByteSizeLong());
+
+    if(notification.SerializeToArray(payload.data(),payload.size()))
+    {
+        emit DataProvider::notification(payload);
+    }
+}
+
+}

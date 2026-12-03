@@ -63,9 +63,22 @@ public:
         QString     description;
         quint64     savedAt = 0;    // Unix time (s), 0 = unknown
         QStringList contents;       // settings groups of the modules
+        int         powerProfile = 0;   // saved power profile (PowerProfile.Profiles), 0 = none
     };
 
     std::vector<Profile> profiles();
+
+    bool profileExists(const QString& name);
+
+    /*
+     * Power profile set now (PowerProfile.Profiles), UNKNOWN when it can not be read
+     */
+    static int activePowerProfile(DataProviderManager* dataProviderManager);
+
+    /*
+     * Saved power profile of a profile (PowerProfile.Profiles), UNKNOWN without it
+     */
+    static int savedPowerProfile(const QString& name);
     void saveProfile(DataProviderManager* dataProviderManager,const QString& name,const QString& description);
     void loadProfile(DataProviderManager* dataProviderManager,const QString& name);
     void deleteProfile(const QString& name);

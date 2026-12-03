@@ -12,6 +12,7 @@
 
 #include "../LenovoLegion-PrepareBuild/PowerProfile.pb.h"
 #include "../LenovoLegion-PrepareBuild/DaemonSettings.pb.h"
+#include "../LenovoLegion-PrepareBuild/Profiles.pb.h"
 
 namespace LenovoLegionDaemon {
 
@@ -63,6 +64,18 @@ public:
 /*
  * Saved profiles: group Profiles/<name>/ with the description and the settings groups of the daemon modules
  */
+/*
+ * Rules of the automatic switching of the profiles (DataProviderAutomation)
+ */
+class SettingsAutomation: protected Settings
+{
+public:
+    explicit SettingsAutomation();
+
+    void load(legion::messages::Automation& automation);
+    void save(const legion::messages::Automation& automation);
+};
+
 class SettingsProfiles: protected Settings
 {
 public:

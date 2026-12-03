@@ -56,6 +56,8 @@ public:
 
     void init() override;
 
+    void handleKernelEvent(const KernelEvent::Event &event) override;
+
 public:
 
     /*

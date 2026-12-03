@@ -60,6 +60,13 @@ Control {
                 return
             }
 
+            // The daemon loaded a profile by a rule of the automatic switching (the data are read again)
+            if (notification.action === "PROFILE_LOADED_AUTOMATICALLY") {
+                hardwareNotifications.notify("Profiles", "Profile '" + notification.profile + "' loaded (" + notification.reason + ")",
+                                             "info", "automation")
+                return
+            }
+
             if (notification.action !== "SPECIAL_KEY_PRESSED")
                 return
 

@@ -13,7 +13,10 @@
 
 #include <QDateTime>
 
+#include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
+
 #include <algorithm>
+#include <optional>
 
 #include <Core/LoggerHolder.h>
 
@@ -74,6 +77,8 @@ void DaemonSettingsManager::applyModuleSettings(DataProviderManager* dataProvide
      * Daemon modules in the order of their settings policy (PowerProfile first),
      * custom only modules (FanCurve, CPUPower, GPUPower) only when CUSTOM power profile is saved
      */
+    std::optional<bool> customActive;
+
     for (auto* module : persistentModules(dataProviderManager)) {
 
         if (module->settingsPolicy().customOnly && !isCustomProfile) {
@@ -81,9 +86,42 @@ void DaemonSettingsManager::applyModuleSettings(DataProviderManager* dataProvide
             continue;
         }
 
+        /*
+         * The saved CUSTOM mode may not be set (it needs the charger, skipped on the battery): the custom only settings
+         * only in the active CUSTOM mode, checked after the power profile was applied (it is the first module)
+         */
+        if (module->settingsPolicy().customOnly) {
+
+            if (!customActive.has_value()) {
+                customActive = activePowerProfile(dataProviderManager) == legion::messages::PowerProfile_Profiles_POWER_PROFILE_CUSTOM;
+            }
+
+            if (!*customActive) {
+                LOG_D(QString("DaemonSettingsManager::loadAllSettings - skipping ").append(module->info().name).append(" (CUSTOM profile not active, e.g. on the battery)"));
+                continue;
+            }
+        }
+
         LOG_T(QString("DaemonSettingsManager::loadAllSettings - ").append(module->info().name));
         module->loadSettings(prefix);
     }
+}
+
+int DaemonSettingsManager::activePowerProfile(DataProviderManager* dataProviderManager)
+{
+    try {
+        const QByteArray data = dataProviderManager->getDataProvider(legion::messages::DataType::POWER_PROFILE).serializeAndGetData();
+
+        legion::messages::PowerProfile profile;
+
+        if (profile.ParseFromArray(data.data(),data.size())) {
+            return profile.current_value();
+        }
+    } catch (...) {
+        LOG_D("DaemonSettingsManager - the power profile can not be read");
+    }
+
+    return legion::messages::PowerProfile_Profiles_POWER_PROFILE_UNKNOWN;
 }
 
 void DaemonSettingsManager::saveAllSettings(DataProviderManager* dataProviderManager)
@@ -111,10 +149,24 @@ std::vector<DaemonSettingsManager::Profile> DaemonSettingsManager::profiles()
     std::vector<Profile> profiles;
 
     for (const auto& name : settings.names()) {
-        profiles.push_back({ name, settings.description(name), settings.savedAt(name), settings.contents(name) });
+        profiles.push_back({ name, settings.description(name), settings.savedAt(name), settings.contents(name), savedPowerProfile(name) });
     }
 
     return profiles;
+}
+
+int DaemonSettingsManager::savedPowerProfile(const QString &name)
+{
+    legion::messages::PowerProfile profile;
+
+    SettingsLoaderPowerProfiles(SettingsProfiles::prefix(name)).loadPowerProfile(profile);
+
+    return profile.current_value();
+}
+
+bool DaemonSettingsManager::profileExists(const QString &name)
+{
+    return SettingsProfiles().exists(name);
 }
 
 void DaemonSettingsManager::saveProfile(DataProviderManager* dataProviderManager,const QString& name,const QString& description)

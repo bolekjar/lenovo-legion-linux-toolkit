@@ -16,6 +16,9 @@ message Profiles
         string description = 2;
         uint64 saved_at    = 3;            // Unix time (s) of the SAVE, 0 = unknown (saved by an older version)
         repeated string contents = 4;      // settings groups of the modules in the profile ("PowerProfile", "FanCurve", ...)
+        uint32 power_profile = 5;          // saved power profile (PowerProfile.Profiles: 1 Quiet, 2 Balanced, 3 Performance,
+                                           // 224 Extreme, 255 Custom), 0 = none; Performance, Extreme and Custom need the
+                                           // charger, on the battery they are skipped with the custom settings
     }
 
     repeated Profile profiles = 1;
@@ -33,3 +36,26 @@ message ProfileCommand
     string name        = 2;
     string description = 3;    // SAVE only
 }
+
+/*
+ * Automatic switching of the saved profiles by the daemon (DataType AUTOMATION), applied when the power source
+ * changes (also without the GUI, at the start of the daemon after the saved settings): a profile name, empty = nothing.
+ * The low battery rule (with its profile) takes precedence over the battery one when the charge is at or below
+ * low_battery_percent.
+ *  - GET: the rules and the state
+ *  - SET: the rules (saved by the daemon at once)
+ */
+message Automation
+{
+    bool   enabled             = 1;
+    string on_ac               = 2;
+    string on_battery          = 3;
+    uint32 low_battery_percent = 4;    // 5 - 50 %, 0 = the default 20 %
+    string on_low_battery      = 5;    // empty = no rule of the low battery
+
+    // Read only: the rule which applies now ("ac", "battery", "low_battery", "" = no data of the battery) and the
+    // profile loaded by the automation last (empty = none since the start of the daemon)
+    string active_rule         = 6;
+    string last_profile        = 7;
+}
+

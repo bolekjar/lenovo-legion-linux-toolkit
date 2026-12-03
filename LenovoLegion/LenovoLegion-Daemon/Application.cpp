@@ -19,6 +19,7 @@
  */
 #include "DataProviders/DataProviderDaemonSettings.h"
 #include "DataProviders/DataProviderProfiles.h"
+#include "DataProviders/DataProviderAutomation.h"
 #include "DataProviders/DataProviderModules.h"
 
 #include "Modules/ModuleLoader.h"
@@ -65,6 +66,11 @@ Application::Application(int &argc, char *argv[]) :
      */
     m_dataProviderManager->addDataProvider(new DataProviderDaemonSettings(m_dataProviderManager));
     m_dataProviderManager->addDataProvider(new DataProviderProfiles(m_dataProviderManager));
+
+    m_dataProviderAutomation = new DataProviderAutomation(m_dataProviderManager);
+    m_dataProviderManager->addDataProvider(m_dataProviderAutomation);
+
+    connect(m_dataProviderManager,&DataProviderManager::providerNotification,m_dataProviderAutomation,&DataProviderAutomation::providerNotification);
 
     m_dataProviderModules = new DataProviderModules(m_dataProviderManager);
     m_dataProviderManager->addDataProvider(m_dataProviderModules);
@@ -158,6 +164,11 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
      * Load settings
      */
     DaemonSettingsManager::getInstance().loadAllSettings(m_dataProviderManager);
+
+    /*
+     * Automatic switching of the profiles: the rule of the current power source after the saved settings
+     */
+    m_dataProviderAutomation->start();
 }
 
 void Application::appStopImpl() noexcept

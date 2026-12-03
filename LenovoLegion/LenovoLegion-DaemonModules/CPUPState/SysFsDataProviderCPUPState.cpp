@@ -210,9 +210,17 @@ legion::messages::CPUPState SysFsDataProviderCPUPState::readCPPPState() const
             cpuPState.set_no_turbo(getData(intePState.m_no_turbo.value()).toShort() == 1);
         }
 
-        if(!intePState.m_epp.empty())
+        /*
+         * The first policy which can be read (a CPU going offline makes its policy inactive before the driver is
+         * initialized again)
+         */
+        for(const auto& path : intePState.m_epp)
         {
-            cpuPState.set_energy_performance_preference(getData(intePState.m_epp.front()).trimmed().toStdString());
+            if(const auto epp = getOptionalData(path); epp.has_value())
+            {
+                cpuPState.set_energy_performance_preference(epp->trimmed().toStdString());
+                break;
+            }
         }
 
         if(!intePState.m_eppAvailable.empty())

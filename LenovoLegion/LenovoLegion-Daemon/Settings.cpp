@@ -77,6 +77,30 @@ SettingsSaverDaemonSettings& SettingsSaverDaemonSettings::saveDaemonSettings(con
 }
 
 // Profiles
+SettingsAutomation::SettingsAutomation() :
+    Settings("Automation")
+{
+}
+
+void SettingsAutomation::load(legion::messages::Automation &automation)
+{
+    automation.set_enabled(m_settings.value("enabled",false).toBool());
+    automation.set_on_ac(m_settings.value("on_ac").toString().toStdString());
+    automation.set_on_battery(m_settings.value("on_battery").toString().toStdString());
+    automation.set_low_battery_percent(m_settings.value("low_battery_percent",0).toUInt());
+    automation.set_on_low_battery(m_settings.value("on_low_battery").toString().toStdString());
+}
+
+void SettingsAutomation::save(const legion::messages::Automation &automation)
+{
+    m_settings.setValue("enabled",automation.enabled());
+    m_settings.setValue("on_ac",QString::fromStdString(std::string(automation.on_ac())));
+    m_settings.setValue("on_battery",QString::fromStdString(std::string(automation.on_battery())));
+    m_settings.setValue("low_battery_percent",automation.low_battery_percent());
+    m_settings.setValue("on_low_battery",QString::fromStdString(std::string(automation.on_low_battery())));
+    m_settings.sync();
+}
+
 SettingsProfiles::SettingsProfiles() :
     Settings("Profiles")
 {

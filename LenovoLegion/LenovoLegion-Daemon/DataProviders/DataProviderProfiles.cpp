@@ -34,6 +34,7 @@ QByteArray DataProviderProfiles::serializeAndGetData()
         profile->set_name(saved.name.toStdString());
         profile->set_description(saved.description.toStdString());
         profile->set_saved_at(saved.savedAt);
+        profile->set_power_profile(static_cast<uint32_t>(saved.powerProfile));
 
         for(const auto& group : saved.contents)
         {

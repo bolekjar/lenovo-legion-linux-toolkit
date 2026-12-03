@@ -109,7 +109,8 @@
   since kernel 6.16 the charge mode is also `charge_types` of the battery (battery settings of KDE / GNOME).
 - PCIe power saving (ASPM policy of the kernel).
 - Profiles: save the whole configuration under a name and load it later, presets Battery Saver, Quiet, Balanced,
-  Performance, Gaming and Defaults.
+  Performance, Gaming and Defaults; automatic switching of the profiles on the charger, on the battery and on a low
+  battery by the daemon.
 - Every group of settings can be set back to its defaults (↺ in its title).
 - The settings are restored by the daemon after a reboot (can be switched off in Settings).
 - Themes, tray icon, system check on the Help page.

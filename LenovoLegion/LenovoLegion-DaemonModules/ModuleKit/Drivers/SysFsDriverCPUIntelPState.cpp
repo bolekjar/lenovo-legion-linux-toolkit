@@ -10,10 +10,13 @@
 
 #include <SysFs.h>
 
+#include <algorithm>
+#include <vector>
+
 
 namespace LenovoLegionDaemon::Kit {
 
-SysFsDriverCPUIntelPState::SysFsDriverCPUIntelPState() : SysFsDriver(DRIVER_NAME,"/sys/devices/system/cpu/intel_pstate",{})
+SysFsDriverCPUIntelPState::SysFsDriverCPUIntelPState() : SysFsDriver(DRIVER_NAME,"/sys/devices/system/cpu/intel_pstate",{"cpu",{}})
 {
 
 }
@@ -56,10 +59,23 @@ void SysFsDriverCPUIntelPState::init()
         /*
          * Energy performance preference of the policies handled by intel_pstate (active mode only, not intel_cpufreq)
          */
-        std::error_code error;
+        std::error_code                    error;
+        std::vector<std::filesystem::path> policies;
 
         for(const auto& entry : std::filesystem::directory_iterator("/sys/devices/system/cpu/cpufreq",error))
         {
+            policies.push_back(entry.path());
+        }
+
+        /*
+         * The policies of the offline CPUs are inactive (their files can not be read, -EBUSY) and skipped: the scaling
+         * driver is not read; the driver is initialized again when a CPU goes online / offline
+         */
+        std::sort(policies.begin(),policies.end());
+
+        for(const auto& policy : policies)
+        {
+            const std::filesystem::directory_entry entry(policy);
             const std::filesystem::path epp = entry.path() / "energy_performance_preference";
 
             if(!entry.path().filename().string().starts_with("policy") || !std::filesystem::exists(epp))
@@ -97,7 +113,10 @@ void SysFsDriverCPUIntelPState::handleKernelEvent(const KernelEvent::Event &even
         return;
     }
 
-    if(event.m_driver == DRIVER_NAME)
+    /*
+     * A CPU online / offline (processor): its policy is active / inactive, the EPP files are found again
+     */
+    if(event.m_driver == DRIVER_NAME || event.m_subSystem == "cpu")
     {
         init();
         validate();

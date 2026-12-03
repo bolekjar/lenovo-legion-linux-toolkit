@@ -29,6 +29,7 @@ SOURCES +=  \
 SOURCES += \
         DataProviders/DataProviderDaemonSettings.cpp \
         DataProviders/DataProviderProfiles.cpp \
+        DataProviders/DataProviderAutomation.cpp \
         DataProviders/DataProviderModules.cpp
 
 # Daemon modules framework sources
@@ -56,6 +57,7 @@ HEADERS += \
 HEADERS += \
         DataProviders/DataProviderDaemonSettings.h \
         DataProviders/DataProviderProfiles.h \
+        DataProviders/DataProviderAutomation.h \
         DataProviders/DataProviderModules.h
 
 HEADERS +=  \

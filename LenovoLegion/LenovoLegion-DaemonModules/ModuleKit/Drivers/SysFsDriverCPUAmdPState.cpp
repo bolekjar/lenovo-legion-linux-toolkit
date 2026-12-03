@@ -28,7 +28,34 @@ QString scalingDriver(const std::filesystem::path& policy)
 
 }
 
-SysFsDriverCPUAmdPState::SysFsDriverCPUAmdPState() : SysFsDriver(DRIVER_NAME,"/sys/devices/system/cpu/amd_pstate",{}) {}
+SysFsDriverCPUAmdPState::SysFsDriverCPUAmdPState() : SysFsDriver(DRIVER_NAME,"/sys/devices/system/cpu/amd_pstate",{"cpu",{}}) {}
+
+void SysFsDriverCPUAmdPState::handleKernelEvent(const KernelEvent::Event &event)
+{
+    if(m_blockKernelEvent)
+    {
+        return;
+    }
+
+    /*
+     * A CPU online / offline: the policies of the offline CPUs are inactive (their files can not be read), the
+     * boost and EPP files are found again
+     */
+    if(event.m_subSystem == "cpu")
+    {
+        LOG_D(QString("AMD P-State: CPU ").append(event.m_sysName).append(' ').append(event.m_action).append(", the policies found again"));
+
+        init();
+        validate();
+
+        emit kernelEvent({
+            .m_driverName = DRIVER_NAME,
+            .m_action = SubsystemEvent::Action::RELOADED,
+            .m_DriverSpecificEventType = "reloaded",
+            .m_DriverSpecificEventValue = {}
+        });
+    }
+}
 
 void SysFsDriverCPUAmdPState::init()
 {

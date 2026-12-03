@@ -28,6 +28,7 @@ SettingsPage {
             result.push({ name: String(profiles.value("profiles[" + i + "].name", profiles.revision) ?? ""),
                           description: String(profiles.value("profiles[" + i + "].description", profiles.revision) ?? ""),
                           savedAt: Number(profiles.value("profiles[" + i + "].saved_at", profiles.revision) ?? 0),
+                          powerProfile: Number(profiles.value("profiles[" + i + "].power_profile", profiles.revision) ?? 0),
                           contents: profiles.repeatedValues("profiles[" + i + "].contents", profiles.revision) })
 
         return result.sort((a, b) => b.savedAt - a.savedAt || a.name.localeCompare(b.name))
@@ -57,6 +58,61 @@ SettingsPage {
     DataSource { id: tcc;          dataType: "CPU_TCC" }
     DataSource { id: msr;          dataType: "CPU_INTEL_MSR" }
     DataSource { id: cpuSmt;       dataType: "CPU_SMT" }
+
+    // Automatic switching of the profiles by the daemon (AUTOMATION), written at once
+    DataSource {
+        id: automation
+
+        dataType: "AUTOMATION"
+        autoApply: true
+    }
+
+    readonly property bool automationOn: automation.value("enabled", automation.revision) === true
+
+    // Level of the low battery rule, 0 (not set) is the default 20 % of the daemon
+    readonly property int lowBatteryPercent: (automation.value("low_battery_percent", automation.revision) ?? 0) > 0
+                                             ? automation.value("low_battery_percent", automation.revision) : 20
+
+    function automationProfile(rule) {
+        return String(automation.value(rule, automation.revision) ?? "")
+    }
+
+    // Power modes which need the charger (Performance, Extreme, Custom, the same as the daemon): on the battery they are
+    // skipped together with the custom settings (power limits, fan curve)
+    readonly property var chargerModes: ({ 3: "Performance", 224: "Extreme", 255: "Custom" })
+
+    // Profiles usable on the battery: their power mode does not need the charger (the daemon refuses the others)
+    readonly property var batteryNames: list.filter(profile => chargerModes[profile.powerProfile] === undefined).map(profile => profile.name)
+
+    // Warning for a battery rule whose profile needs the charger (saved again with such a mode later), "" otherwise
+    function batteryWarning(rule) {
+        const name    = automationProfile(rule)
+        const profile = list.find(item => item.name === name)
+
+        if (profile === undefined || chargerModes[profile.powerProfile] === undefined)
+            return ""
+
+        return "⚠ '" + name + "' uses the " + chargerModes[profile.powerProfile] + " mode, which needs the charger: it is not loaded on the battery. "
+             + "Choose another profile."
+    }
+
+    // Rules of a saved profile, shown on its card
+    function automationBadges(name) {
+        if (!automationOn)
+            return []
+
+        const badges = []
+
+        if (automationProfile("on_ac") === name)
+            badges.push("⚡ On the charger")
+        if (automationProfile("on_battery") === name)
+            badges.push("🔋 On the battery")
+        if (automationProfile("on_low_battery") === name)
+            badges.push("🪫 At " + lowBatteryPercent + " %")
+
+        return badges
+    }
+
     DataSource { id: cpuOptions;   dataType: "CPU_OPTIONS" }
     DataSource { id: cpuFrequency; dataType: "CPU_FREQUENCY" }
     DataSource { id: igpu;         dataType: "IGPU_FREQUENCY" }
@@ -372,6 +428,137 @@ SettingsPage {
         }
     }
 
+    // Automatic switching: a saved profile for the charger, the battery and the low battery, applied by the daemon
+    Section {
+        title: "Automatic Switching"
+        source: automation
+        visible: automation.available
+
+        RowLayout {
+            Layout.fillWidth: true
+
+            Label {
+                Layout.fillWidth: true
+                text: "Load a saved profile when the power source changes. The daemon does it also without this application and when the notebook starts; a profile you load yourself stays until the next change."
+                color: theme.disabledText
+                wrapMode: Text.Wrap
+            }
+
+            ThemedSwitch {
+                checked: page.automationOn
+                onToggled: {
+                    automation.applyValues({ "enabled": checked })
+                    checked = Qt.binding(() => page.automationOn)
+                }
+            }
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            enabled: page.automationOn
+            columns: 3
+            columnSpacing: 12
+            rowSpacing: 6
+
+            Label { text: "⚡ On the charger" }
+            RuleCombo { rule: "on_ac"; emptyText: "— nothing —"; source: automation; names: page.list.map(profile => profile.name) }
+            Item { Layout.fillWidth: true }
+
+            Label { text: "🔋 On the battery" }
+            RuleCombo { rule: "on_battery"; emptyText: "— nothing —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
+            Item { Layout.fillWidth: true }
+
+            RowLayout {
+                Label { text: "🪫 Battery at or below" }
+
+                ThemedSpinBox {
+                    from: 5
+                    to: 50
+                    stepSize: 5
+                    editable: true
+                    value: page.lowBatteryPercent
+                    onValueModified: automation.applyValues({ "low_battery_percent": value })
+
+                    ThemedToolTip {
+                        visible: parent.hovered
+                        delay: 500
+                        text: "Level of the low battery, 5 - 50 %. The rule works only with its own profile, without it the battery profile stays."
+                    }
+                }
+
+                Label { text: "%" }
+            }
+            RuleCombo { rule: "on_low_battery"; emptyText: "— nothing —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
+            Item { Layout.fillWidth: true }
+        }
+
+        // Profiles of the battery rules which need the charger
+        Repeater {
+            model: page.automationOn ? ["on_battery", "on_low_battery"].map(rule => page.batteryWarning(rule)).filter(text => text.length > 0) : []
+
+            delegate: Label {
+                required property string modelData
+
+                Layout.fillWidth: true
+                text: modelData
+                color: theme.modified
+                wrapMode: Text.Wrap
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: page.list.length === 0
+            text: "Save a profile first (a preset can be saved as a profile after loading it)."
+            color: theme.modified
+            wrapMode: Text.Wrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: page.list.length > page.batteryNames.length
+            text: "On the battery only profiles with the Quiet or Balanced mode are offered: Performance, Extreme and Custom need the charger."
+            color: theme.disabledText
+            font.pixelSize: theme.fontPixelSize - 1
+            wrapMode: Text.Wrap
+        }
+    }
+
+    // Profile of a rule of the automatic switching: the saved profiles, a missing (deleted) one is shown as missing.
+    // Inline component: no access to the ids of the file, the data source and the names are given.
+    component RuleCombo: ThemedComboBox {
+        id: ruleCombo
+
+        required property string     rule
+        required property string     emptyText
+        required property DataSource source
+        required property var        names
+        property var                 allNames: names   // all saved profiles: a profile not offered is "needs the charger", not "missing"
+
+        readonly property string profile: String(source.value(rule, source.revision) ?? "")
+
+        // Index in the model ([emptyText] + names) from the names (tracked, find() is not): the rule stays shown when
+        // the list of the profiles changes (a profile saved or deleted)
+        readonly property int profileIndex: profile.length > 0 ? names.indexOf(profile) + 1 : 0
+
+        implicitWidth: 260
+        model: [emptyText].concat(names)
+        currentIndex: profileIndex
+        displayText: profile.length === 0 ? emptyText
+                   : names.includes(profile) ? profile
+                   : profile + (allNames.includes(profile) ? " (needs the charger)" : " (missing)")
+
+        // A new model resets the current index of the combo box: the binding again
+        onModelChanged: currentIndex = Qt.binding(() => ruleCombo.profileIndex)
+
+        onActivated: index => {
+            const values = {}
+            values[rule] = index === 0 ? "" : textAt(index)
+            source.applyValues(values)
+            currentIndex = Qt.binding(() => ruleCombo.profileIndex)
+        }
+    }
+
     // Built-in presets as cards (applied at once, not editable)
     Section {
         Layout.alignment: Qt.AlignTop
@@ -449,6 +636,7 @@ SettingsPage {
                     name: modelData.name
                     description: modelData.description
                     saved: page.savedText(modelData.savedAt)
+                    badges: page.automationBadges(modelData.name)
                     chips: page.contentsText(modelData.contents)
                     accent: theme.accent
                     onLoadClicked: page.load(modelData.name)
@@ -489,6 +677,7 @@ SettingsPage {
         property var    chips: []
         property color  accent
         property bool   editable: true
+        property var    badges: []        // rules of the automatic switching which load the profile
 
         readonly property bool isProfileCard: true
 
@@ -606,6 +795,36 @@ SettingsPage {
                             visible: deleteButton.hovered
                             delay: 500
                             text: "Delete the profile"
+                        }
+                    }
+                }
+            }
+
+            // Rules of the automatic switching
+            Flow {
+                Layout.fillWidth: true
+                visible: card.badges.length > 0
+                spacing: 4
+
+                Repeater {
+                    model: card.badges
+
+                    delegate: Rectangle {
+                        required property string modelData
+
+                        implicitWidth: badgeText.implicitWidth + 14
+                        implicitHeight: badgeText.implicitHeight + 6
+                        radius: height / 2
+                        color: card.accent
+
+                        Label {
+                            id: badgeText
+
+                            anchors.centerIn: parent
+                            text: parent.modelData
+                            font.pixelSize: theme.fontPixelSize - 2
+                            font.bold: true
+                            color: "white"
                         }
                     }
                 }

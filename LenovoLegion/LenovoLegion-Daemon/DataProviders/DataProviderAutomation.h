@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright Jaroslav Bolek 2026
+ *
+ * Author(s):
+ *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
+ */
+#pragma once
+
+#include "../DataProvider.h"
+
+#include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
+#include "../LenovoLegion-PrepareBuild/Profiles.pb.h"
+
+#include <QTimer>
+
+namespace LenovoLegionDaemon {
+
+class DataProviderManager;
+
+/*
+ * Automatic switching of the saved profiles (DataType AUTOMATION): a profile for the charger, the battery and the low
+ * battery (5 - 50 %, only with its own profile). The rule of the power source is evaluated
+ *  - after the battery notifications of the Battery module (power supply changed, adapter connected),
+ *  - every CHECK_INTERVAL (the charge falls slowly, an event after a resume may be missing),
+ *  - at the start of the daemon after the saved settings (start()).
+ * A profile is loaded only when the rule changes and the new state lasts SETTLE_TIME (plugging the charger in and out
+ * does not load twice); a profile set by the user stays until the next change. A missing profile is logged and
+ * skipped. The loaded profile is told to the clients by the notification PROFILE_LOADED_AUTOMATICALLY.
+ */
+class DataProviderAutomation : public DataProvider
+{
+    Q_OBJECT
+
+public:
+    explicit DataProviderAutomation(DataProviderManager* dataProviderManager);
+    ~DataProviderAutomation() override = default;
+
+    QByteArray serializeAndGetData() override;
+    QByteArray deserializeAndSetData(const QByteArray& data) override;
+
+    void init() override;
+    void clean() override;
+
+    /*
+     * The rule of the current power source, after the saved settings were applied at the start of the daemon
+     */
+    void start();
+
+public slots:
+
+    /*
+     * Notification of a data provider: the battery ones evaluate the rules
+     */
+    void providerNotification(const QByteArray& payload);
+
+public:
+    static constexpr quint8 dataType = legion::messages::DataType::AUTOMATION;
+
+    static constexpr int SETTLE_TIME_MS     = 2000;
+    static constexpr int CHECK_INTERVAL_MS  = 60000;
+
+    // Level of the low battery rule (%): 0 % or 1 % would load the profile when the notebook turns off
+    static constexpr uint32_t LOW_BATTERY_MIN     = 5;
+    static constexpr uint32_t LOW_BATTERY_MAX     = 50;
+    static constexpr uint32_t LOW_BATTERY_DEFAULT = 20;
+
+private:
+
+    /*
+     * The rule which applies now: "ac", "battery", "low_battery", "" without the data of the battery
+     */
+    QString currentRule() const;
+
+    QString profileOf(const QString& rule) const;
+
+    void evaluate();
+    void apply();
+
+private:
+    DataProviderManager*            m_dataProviderManager;
+    legion::messages::Automation    m_rules;
+
+    QTimer                          m_settleTimer;
+    QTimer                          m_checkTimer;
+
+    QString                         m_appliedRule;     // the rule the last profile was loaded for ("" = none)
+    QString                         m_pendingRule;     // the rule waiting for SETTLE_TIME
+    QString                         m_lastProfile;
+    bool                            m_started = false;
+};
+
+}
