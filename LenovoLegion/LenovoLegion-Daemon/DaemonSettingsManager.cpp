@@ -149,6 +149,14 @@ std::vector<DaemonSettingsManager::Profile> DaemonSettingsManager::profiles()
     std::vector<Profile> profiles;
 
     for (const auto& name : settings.names()) {
+
+        /*
+         * Internal profiles of the daemon (the state before an application of the automatic switching)
+         */
+        if (name.startsWith("__")) {
+            continue;
+        }
+
         profiles.push_back({ name, settings.description(name), settings.savedAt(name), settings.contents(name), savedPowerProfile(name) });
     }
 

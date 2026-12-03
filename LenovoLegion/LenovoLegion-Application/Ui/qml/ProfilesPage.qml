@@ -110,7 +110,69 @@ SettingsPage {
         if (automationProfile("on_low_battery") === name)
             badges.push("🪫 At " + lowBatteryPercent + " %")
 
+        for (const rule of appRules)
+            if (rule.profile === name)
+                badges.push(appKinds[rule.kind].icon + " " + (rule.kind === 0 ? (rule.process.length > 0 ? rule.process : "application") : appKinds[rule.kind].short))
+
         return badges
+    }
+
+    // Rules of the applications (Automation.apps, the order is the priority): kind (AppRule.Kind), process, profile
+    readonly property var appKinds: [
+        { icon: "📄", short: "application",  text: "Application by name" },
+        { icon: "🎮", short: "Steam game",   text: "Any Steam game" },
+        { icon: "🍷", short: "Wine / Proton", text: "Any Wine / Proton application" },
+        { icon: "⚡", short: "GameMode game", text: "Any game with GameMode" }
+    ]
+
+    readonly property var appRules: {
+        const rules = []
+
+        for (let i = 0; i < automation.count("apps", automation.revision); ++i)
+            rules.push({ kind:    Number(automation.value("apps[" + i + "].kind", automation.revision) ?? 0),
+                         process: String(automation.value("apps[" + i + "].process", automation.revision) ?? ""),
+                         profile: String(automation.value("apps[" + i + "].profile", automation.revision) ?? "") })
+
+        return rules
+    }
+
+    // The whole list to the daemon (replace_apps): adding, removing and moving a rule
+    function sendApps(rules) {
+        const values = { "replace_apps": true }
+
+        for (let i = 0; i < rules.length; ++i) {
+            values["apps[" + i + "].kind"]    = rules[i].kind
+            values["apps[" + i + "].process"] = rules[i].process
+            values["apps[" + i + "].profile"] = rules[i].profile
+        }
+
+        automation.applyValues(values)
+    }
+
+    function changeApp(index, changes) {
+        const rules = appRules.map(rule => Object.assign({}, rule))
+
+        Object.assign(rules[index], changes)
+        sendApps(rules)
+    }
+
+    function moveApp(index, offset) {
+        const rules = appRules.slice()
+        const rule  = rules.splice(index, 1)[0]
+
+        rules.splice(index + offset, 0, rule)
+        sendApps(rules)
+    }
+
+    function removeApp(index) {
+        const rules = appRules.slice()
+
+        rules.splice(index, 1)
+        sendApps(rules)
+    }
+
+    function addApp(kind, process) {
+        sendApps(appRules.concat([{ kind: kind, process: process, profile: "" }]))
     }
 
     DataSource { id: cpuOptions;   dataType: "CPU_OPTIONS" }
@@ -492,6 +554,133 @@ SettingsPage {
             }
             RuleCombo { rule: "on_low_battery"; emptyText: "— nothing —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
             Item { Layout.fillWidth: true }
+        }
+
+        // Rules of the applications: they take precedence over the power source
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 10
+            enabled: page.automationOn
+
+            Label {
+                text: "Applications"
+                font.bold: true
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: "take precedence over the power source while they run; afterwards the power rule (or the state before) applies again"
+                color: theme.disabledText
+                font.pixelSize: theme.fontPixelSize - 1
+                elide: Text.ElideRight
+            }
+        }
+
+        Repeater {
+            model: page.appRules
+
+            delegate: RowLayout {
+                id: appRow
+
+                required property var modelData
+                required property int index
+
+                Layout.fillWidth: true
+                enabled: page.automationOn
+                spacing: 6
+
+                ToolButton {
+                    text: "▲"
+                    enabled: appRow.index > 0
+                    palette.buttonText: theme.text
+                    onClicked: page.moveApp(appRow.index, -1)
+                }
+
+                ToolButton {
+                    text: "▼"
+                    enabled: appRow.index < page.appRules.length - 1
+                    palette.buttonText: theme.text
+                    onClicked: page.moveApp(appRow.index, 1)
+                }
+
+                Label {
+                    Layout.preferredWidth: 28
+                    text: page.appKinds[appRow.modelData.kind].icon
+                    font.pixelSize: theme.fontPixelSize + 2
+                }
+
+                // The name of the application, or the kind of the rule
+                ThemedTextField {
+                    Layout.preferredWidth: 260
+                    visible: appRow.modelData.kind === 0
+                    text: appRow.modelData.process
+                    placeholderText: "Executable name, * allowed (cs2, *.exe)"
+                    onEditingFinished: if (text.trim() !== appRow.modelData.process) page.changeApp(appRow.index, { process: text.trim() })
+                }
+
+                Label {
+                    Layout.preferredWidth: 260
+                    visible: appRow.modelData.kind !== 0
+                    text: page.appKinds[appRow.modelData.kind].text
+                }
+
+                ThemedComboBox {
+                    id: appProfile
+
+                    readonly property var names: page.list.map(profile => profile.name)
+
+                    implicitWidth: 220
+                    model: names
+                    currentIndex: names.indexOf(appRow.modelData.profile)
+                    displayText: appRow.modelData.profile.length === 0 ? "— choose a profile —"
+                               : names.includes(appRow.modelData.profile) ? appRow.modelData.profile
+                               : appRow.modelData.profile + " (missing)"
+                    onModelChanged: currentIndex = Qt.binding(() => appProfile.names.indexOf(appRow.modelData.profile))
+                    onActivated: index => page.changeApp(appRow.index, { profile: textAt(index) })
+
+                    ThemedToolTip {
+                        visible: parent.hovered
+                        delay: 500
+                        text: "A profile with the Performance, Extreme or Custom mode is used only on the charger, on the battery the power rule applies."
+                    }
+                }
+
+                ToolButton {
+                    text: "✕"
+                    palette.buttonText: theme.text
+                    onClicked: page.removeApp(appRow.index)
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+            }
+        }
+
+        // Adding a rule: a kind, or a running application (its name)
+        ThemedComboBox {
+            id: addRule
+
+            readonly property var kinds: page.appKinds.slice(1).map(kind => kind.icon + " " + kind.text).concat([page.appKinds[0].icon + " Application by name…"])
+            readonly property var running: (automation.repeatedValues("running", automation.revision))
+
+            implicitWidth: 320
+            enabled: page.automationOn
+            model: kinds.concat(running.map(name => "▶ " + name))
+            currentIndex: -1
+            displayText: "+ Add a rule (a kind or a running application)"
+            onActivated: index => {
+                if (index < 3)
+                    page.addApp(index + 1, "")
+                else if (index === 3)
+                    page.addApp(0, "")
+                else
+                    page.addApp(0, running[index - kinds.length])
+
+                currentIndex = -1
+            }
+            // The running applications at the moment the list is opened
+            onActiveFocusChanged: if (activeFocus) automation.reload()
         }
 
         // Profiles of the battery rules which need the charger

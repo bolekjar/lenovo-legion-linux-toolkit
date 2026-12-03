@@ -53,9 +53,33 @@ message Automation
     uint32 low_battery_percent = 4;    // 5 - 50 %, 0 = the default 20 %
     string on_low_battery      = 5;    // empty = no rule of the low battery
 
-    // Read only: the rule which applies now ("ac", "battery", "low_battery", "" = no data of the battery) and the
-    // profile loaded by the automation last (empty = none since the start of the daemon)
+    // Read only: the rule which applies now ("ac", "battery", "low_battery", "app:<index>", "" = no data of the battery)
+    // and the profile loaded by the automation last (empty = none since the start of the daemon)
     string active_rule         = 6;
     string last_profile        = 7;
+
+    /*
+     * Rules of the applications: they take precedence over the power source while a matching process of a user runs
+     * (the first matching rule of the list); after the last one exits (5 s) the power rule applies again, without it
+     * the state before the application. A profile which needs the charger is not used on the battery.
+     */
+    message AppRule
+    {
+        enum Kind {
+            NAME       = 0;    // the executable name in process ("steam", "cs2", "Cyberpunk2077.exe", '*' wildcard)
+            STEAM_GAME = 1;    // any game started by Steam (SteamGameId / SteamAppId of the process)
+            WINE       = 2;    // any Wine / Proton application (*.exe, wine, WINEPREFIX, STEAM_COMPAT_DATA_PATH)
+            GAMEMODE   = 3;    // any game with Feral GameMode (libgamemodeauto in LD_PRELOAD, gamemoderun)
+        }
+
+        Kind   kind    = 1;
+        string process = 2;
+        string profile = 3;
+    }
+
+    repeated AppRule apps      = 8;
+    bool   replace_apps        = 9;    // write only: apps replace the rules of the applications (also an empty list)
+    string active_app          = 10;   // read only: the application of the rule which applies now ("cs2", "Steam game ...")
+    repeated string running    = 11;   // read only: executable names of the running processes of the users (to choose)
 }
 

@@ -48,8 +48,11 @@ DataProviderAutomation::DataProviderAutomation(DataProviderManager* dataProvider
     m_settleTimer.setInterval(SETTLE_TIME_MS);
     m_checkTimer.setInterval(CHECK_INTERVAL_MS);
 
+    m_appTimer.setInterval(APP_SCAN_MS);
+
     connect(&m_settleTimer,&QTimer::timeout,this,&DataProviderAutomation::apply);
     connect(&m_checkTimer,&QTimer::timeout,this,&DataProviderAutomation::evaluate);
+    connect(&m_appTimer,&QTimer::timeout,this,&DataProviderAutomation::scanApplications);
 }
 
 QByteArray DataProviderAutomation::serializeAndGetData()
@@ -59,8 +62,20 @@ QByteArray DataProviderAutomation::serializeAndGetData()
 
     LOG_T(__PRETTY_FUNCTION__);
 
-    automation.set_active_rule(currentRule().toStdString());
+    const QString rule = currentRule();
+
+    automation.set_active_rule(rule.toStdString());
     automation.set_last_profile(m_lastProfile.toStdString());
+
+    if(rule.startsWith("app:"))
+    {
+        automation.set_active_app(m_app.application.toStdString());
+    }
+
+    for(const QString& name : AutomationProcesses::running())
+    {
+        automation.add_running(name.toStdString());
+    }
 
     byteArray.resize(automation.ByteSizeLong());
     if(!automation.SerializeToArray(byteArray.data(), byteArray.size()))
@@ -111,6 +126,16 @@ QByteArray DataProviderAutomation::deserializeAndSetData(const QByteArray& data)
     if(automation.has_on_battery() && battery("on_battery",std::string(automation.on_battery())))                 m_rules.set_on_battery(automation.on_battery());
     if(automation.has_on_low_battery() && battery("on_low_battery",std::string(automation.on_low_battery())))     m_rules.set_on_low_battery(automation.on_low_battery());
 
+    /*
+     * The rules of the applications as a whole (the GUI sends the list), also an empty one
+     */
+    if(automation.has_replace_apps() && automation.replace_apps())
+    {
+        m_rules.mutable_apps()->CopyFrom(automation.apps());
+
+        scanApplications();
+    }
+
     if(automation.has_low_battery_percent())
     {
         if(automation.low_battery_percent() < LOW_BATTERY_MIN || automation.low_battery_percent() > LOW_BATTERY_MAX)
@@ -125,11 +150,12 @@ QByteArray DataProviderAutomation::deserializeAndSetData(const QByteArray& data)
 
     SettingsAutomation().save(m_rules);
 
-    LOG_D(QString("Automation: enabled=%1 ac=\"%2\" battery=\"%3\" low=%4 % \"%5\"")
+    LOG_D(QString("Automation: enabled=%1 ac=\"%2\" battery=\"%3\" low=%4 % \"%5\" applications=%6")
               .arg(m_rules.enabled())
               .arg(toQString(m_rules.on_ac()),toQString(m_rules.on_battery()))
               .arg(m_rules.low_battery_percent())
-              .arg(toQString(m_rules.on_low_battery())));
+              .arg(toQString(m_rules.on_low_battery()))
+              .arg(m_rules.apps_size()));
 
     /*
      * New rules: the rule of the current state is applied when the automation was switched on or the profile of the
@@ -160,6 +186,15 @@ void DataProviderAutomation::profileDeleted(const QString &name)
     if(m_rules.on_battery() == profile)     { m_rules.clear_on_battery();     changed = true; }
     if(m_rules.on_low_battery() == profile) { m_rules.clear_on_low_battery(); changed = true; }
 
+    for(int i = m_rules.apps_size() - 1; i >= 0; --i)
+    {
+        if(m_rules.apps(i).profile() == profile)
+        {
+            m_rules.mutable_apps()->DeleteSubrange(i,1);
+            changed = true;
+        }
+    }
+
     if(changed)
     {
         LOG_I(QString("Automation: profile \"").append(name).append("\" deleted, removed from the rules"));
@@ -176,14 +211,32 @@ void DataProviderAutomation::clean()
 {
     m_settleTimer.stop();
     m_checkTimer.stop();
+    m_appTimer.stop();
 }
 
 void DataProviderAutomation::start()
 {
     m_started = true;
     m_checkTimer.start();
+    m_appTimer.start();
 
+    scanApplications();
     evaluate();
+}
+
+void DataProviderAutomation::scanApplications()
+{
+    const AutomationProcesses::Match found = m_rules.enabled() ? AutomationProcesses::match(m_rules.apps()) : AutomationProcesses::Match();
+    const bool                       changed = found.rule != m_app.rule;
+
+    m_app = found;
+
+    if(changed)
+    {
+        LOG_D(found.rule >= 0 ? QString("Automation: application rule %1 matches (%2)").arg(found.rule).arg(found.application)
+                              : QString("Automation: no application rule matches"));
+        evaluate();
+    }
 }
 
 void DataProviderAutomation::providerNotification(const QByteArray &payload)
@@ -203,6 +256,26 @@ void DataProviderAutomation::providerNotification(const QByteArray &payload)
 }
 
 QString DataProviderAutomation::currentRule() const
+{
+    const QString power = powerRule();
+
+    /*
+     * An application rule with a usable profile: not missing, on the battery not one which needs the charger
+     */
+    if(m_app.rule >= 0 && m_app.rule < m_rules.apps_size())
+    {
+        const QString profile = toQString(m_rules.apps(m_app.rule).profile());
+
+        if(!profile.isEmpty() && DaemonSettingsManager::getInstance().profileExists(profile) && (power == "ac" || power.isEmpty() || !needsCharger(profile)))
+        {
+            return QString("app:%1").arg(m_app.rule);
+        }
+    }
+
+    return power;
+}
+
+QString DataProviderAutomation::powerRule() const
 {
     legion::messages::Battery battery;
 
@@ -243,6 +316,13 @@ QString DataProviderAutomation::currentRule() const
 
 QString DataProviderAutomation::profileOf(const QString &rule) const
 {
+    if(rule.startsWith("app:"))
+    {
+        const int index = rule.mid(4).toInt();
+
+        return index >= 0 && index < m_rules.apps_size() ? toQString(m_rules.apps(index).profile()) : QString();
+    }
+
     if(rule == "ac")          return toQString(m_rules.on_ac());
     if(rule == "battery")     return toQString(m_rules.on_battery());
 
@@ -272,11 +352,13 @@ void DataProviderAutomation::evaluate()
     }
 
     /*
-     * A new state: applied when it lasts SETTLE_TIME (the timer is not restarted by more events of the same state)
+     * A new state: applied when it lasts SETTLE_TIME, APP_EXIT_MS after an application exited (the timer is not
+     * restarted by more events of the same state)
      */
     if(rule != m_pendingRule || !m_settleTimer.isActive())
     {
         m_pendingRule = rule;
+        m_settleTimer.setInterval(m_appliedRule.startsWith("app:") && !rule.startsWith("app:") ? APP_EXIT_MS : SETTLE_TIME_MS);
         m_settleTimer.start();
     }
 }
@@ -291,12 +373,45 @@ void DataProviderAutomation::apply()
         return;
     }
 
-    const QString previous = m_appliedRule;
+    const QString previous    = m_appliedRule;
+    const QString previousApp = m_appliedApp;
+    const bool    application = rule.startsWith("app:");
+    const bool    leaving     = previous.startsWith("app:") && !application;
 
     m_appliedRule = rule;
+    m_appliedApp  = application ? m_app.application : QString();
     m_pendingRule.clear();
 
-    const QString profile = profileOf(rule);
+    QString       profile = profileOf(rule);
+    const QString reason  = application ? QString(m_app.application).append(" started")
+                          : leaving     ? QString(previousApp).append(" exited")
+                          : rule == "ac" ? QString("charger connected") : rule == "battery" ? QString("on the battery") : QString("low battery");
+
+    const bool snapshot = DaemonSettingsManager::getInstance().profileExists(SNAPSHOT_PROFILE);
+
+    /*
+     * An application without a profile of the power source before it: the state before it is saved to come back to it
+     */
+    if(application && !previous.startsWith("app:") && profileOf(previous).isEmpty())
+    {
+        try
+        {
+            DaemonSettingsManager::getInstance().saveProfile(m_dataProviderManager,SNAPSHOT_PROFILE,{});
+            LOG_D("Automation: the state before the application saved");
+        }
+        catch(...)
+        {
+            LOG_W("Automation: the state before the application can not be saved");
+        }
+    }
+
+    /*
+     * The application exited and the power source has no profile: the state before the application
+     */
+    if(leaving && profile.isEmpty() && snapshot)
+    {
+        profile = SNAPSHOT_PROFILE;
+    }
 
     /*
      * The same profile as for the previous rule (the low battery without its own profile): nothing to load
@@ -321,13 +436,13 @@ void DataProviderAutomation::apply()
     /*
      * A battery rule with a profile saved again later with a mode which needs the charger
      */
-    if(rule != "ac" && needsCharger(profile))
+    if(!application && rule != "ac" && profile != SNAPSHOT_PROFILE && needsCharger(profile))
     {
         LOG_W(QString("Automation: profile \"").append(profile).append("\" for ").append(rule).append(" needs the charger (its power mode), skipped"));
         return;
     }
 
-    LOG_I(QString("Automation: loading profile \"").append(profile).append("\" for ").append(rule));
+    LOG_I(QString("Automation: loading profile \"").append(profile).append("\" for ").append(rule).append(" (").append(reason).append(')'));
 
     try
     {
@@ -344,13 +459,32 @@ void DataProviderAutomation::apply()
         return;
     }
 
-    m_lastProfile = profile;
+    /*
+     * The state before the application is used once
+     */
+    if(!application && snapshot)
+    {
+        try
+        {
+            DaemonSettingsManager::getInstance().deleteProfile(SNAPSHOT_PROFILE);
+        }
+        catch(...)
+        {
+        }
+    }
 
+    m_lastProfile = profile == SNAPSHOT_PROFILE ? QString("the state before ").append(previousApp) : profile;
+
+    notify(m_lastProfile,reason);
+}
+
+void DataProviderAutomation::notify(const QString &profile, const QString &reason)
+{
     legion::messages::Notification notification;
 
     notification.set_action(legion::messages::Notification::PROFILE_LOADED_AUTOMATICALLY);
     notification.set_profile(profile.toStdString());
-    notification.set_reason(rule == "ac" ? "charger connected" : rule == "battery" ? "on the battery" : "low battery");
+    notification.set_reason(reason.toStdString());
 
     QByteArray payload;
 

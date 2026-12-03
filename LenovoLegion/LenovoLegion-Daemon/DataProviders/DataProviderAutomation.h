@@ -12,6 +12,8 @@
 #include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
 #include "../LenovoLegion-PrepareBuild/Profiles.pb.h"
 
+#include "AutomationProcesses.h"
+
 #include <QTimer>
 
 namespace LenovoLegionDaemon {
@@ -27,6 +29,11 @@ class DataProviderManager;
  * A profile is loaded only when the rule changes and the new state lasts SETTLE_TIME (plugging the charger in and out
  * does not load twice); a profile set by the user stays until the next change. A missing profile is logged and
  * skipped. The loaded profile is told to the clients by the notification PROFILE_LOADED_AUTOMATICALLY.
+ *
+ * The rules of the applications (AutomationProcesses, every APP_SCAN_MS) take precedence over the power source: the first
+ * rule of the list with a matching process; a profile which needs the charger is not used on the battery. After the last
+ * matching process exits (APP_EXIT_MS) the power rule applies again; without its profile the state before the
+ * application, saved as the internal profile SNAPSHOT_PROFILE, is loaded.
  */
 class DataProviderAutomation : public DataProvider
 {
@@ -64,6 +71,10 @@ public:
 
     static constexpr int SETTLE_TIME_MS     = 2000;
     static constexpr int CHECK_INTERVAL_MS  = 60000;
+    static constexpr int APP_SCAN_MS        = 2000;
+    static constexpr int APP_EXIT_MS        = 5000;   // a launcher hands over to the game, a game restarts
+
+    static constexpr const char* SNAPSHOT_PROFILE = "__automation_before_application__";
 
     // Level of the low battery rule (%): 0 % or 1 % would load the profile when the notebook turns off
     static constexpr uint32_t LOW_BATTERY_MIN     = 5;
@@ -73,9 +84,21 @@ public:
 private:
 
     /*
-     * The rule which applies now: "ac", "battery", "low_battery", "" without the data of the battery
+     * The rule which applies now: "app:<index>", "ac", "battery", "low_battery", "" without the data of the battery
      */
     QString currentRule() const;
+
+    /*
+     * The rule of the power source: "ac", "battery", "low_battery", "" without the data of the battery
+     */
+    QString powerRule() const;
+
+    /*
+     * The processes of the users against the rules of the applications
+     */
+    void scanApplications();
+
+    void notify(const QString& profile,const QString& reason);
 
     QString profileOf(const QString& rule) const;
 
@@ -88,6 +111,10 @@ private:
 
     QTimer                          m_settleTimer;
     QTimer                          m_checkTimer;
+    QTimer                          m_appTimer;
+
+    AutomationProcesses::Match      m_app;             // the application of the rule which matches now
+    QString                         m_appliedApp;      // the application the applied app rule was loaded for
 
     QString                         m_appliedRule;     // the rule the last profile was loaded for ("" = none)
     QString                         m_pendingRule;     // the rule waiting for SETTLE_TIME

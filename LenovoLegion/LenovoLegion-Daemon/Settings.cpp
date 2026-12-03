@@ -89,6 +89,21 @@ void SettingsAutomation::load(legion::messages::Automation &automation)
     automation.set_on_battery(m_settings.value("on_battery").toString().toStdString());
     automation.set_low_battery_percent(m_settings.value("low_battery_percent",0).toUInt());
     automation.set_on_low_battery(m_settings.value("on_low_battery").toString().toStdString());
+
+    const int apps = m_settings.beginReadArray("apps");
+
+    for(int i = 0; i < apps; ++i)
+    {
+        m_settings.setArrayIndex(i);
+
+        auto* app = automation.add_apps();
+
+        app->set_kind(static_cast<legion::messages::Automation::AppRule::Kind>(m_settings.value("kind",0).toInt()));
+        app->set_process(m_settings.value("process").toString().toStdString());
+        app->set_profile(m_settings.value("profile").toString().toStdString());
+    }
+
+    m_settings.endArray();
 }
 
 void SettingsAutomation::save(const legion::messages::Automation &automation)
@@ -98,6 +113,19 @@ void SettingsAutomation::save(const legion::messages::Automation &automation)
     m_settings.setValue("on_battery",QString::fromStdString(std::string(automation.on_battery())));
     m_settings.setValue("low_battery_percent",automation.low_battery_percent());
     m_settings.setValue("on_low_battery",QString::fromStdString(std::string(automation.on_low_battery())));
+
+    m_settings.remove("apps");
+    m_settings.beginWriteArray("apps",automation.apps_size());
+
+    for(int i = 0; i < automation.apps_size(); ++i)
+    {
+        m_settings.setArrayIndex(i);
+        m_settings.setValue("kind",static_cast<int>(automation.apps(i).kind()));
+        m_settings.setValue("process",QString::fromStdString(std::string(automation.apps(i).process())));
+        m_settings.setValue("profile",QString::fromStdString(std::string(automation.apps(i).profile())));
+    }
+
+    m_settings.endArray();
     m_settings.sync();
 }
 

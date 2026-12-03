@@ -277,6 +277,10 @@ profile to tune it.
 - **Automatic Switching** loads a saved profile when the power source changes: on the charger, on the battery and \
 when the battery is at or below a level. The daemon does it also without the GUI and when the notebook starts; a \
 profile you load yourself stays until the next change. The cards show which rule loads the profile.
+- **Applications** take precedence over the power source while they run: an application by its name (`*` allowed), \
+any Steam game, any Wine / Proton application or any game with GameMode, the first matching rule of the list. When \
+it exits (after 5 s) the power rule applies again, without it the state before the application. A profile which \
+needs the charger is used only on the charger. A rule can be added from the running applications.
 - The cards of the saved profiles show the time of the save and what the profile contains, the newest first
 - **Load** applies the profile after confirmation, all pages read the data again
 - **✎** (on hover) puts the name and the description into the form (to save the current settings under this name)
