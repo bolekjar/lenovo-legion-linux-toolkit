@@ -42,14 +42,25 @@ QByteArray SysFsDataProviderCPUOptions::serializeAndGetData()
             if(cpux->cpu_online())
             {
 
-                if(!cpuXlist.cpuList().at(i).m_topology.has_value())
+                /*
+                 * The cpufreq files are re-created when the scaling driver changes (intel_pstate passive <-> active):
+                 * a thread which can not be read now is sent without the governor, the others are read
+                 */
+                if(const auto available = getOptionalData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingAvailableGovernors); available.has_value())
                 {
-                    LOG_D(QString(__PRETTY_FUNCTION__) + "- CPUX Driver Topology not available");
-                    break;
+                    cpux->set_available_governors(available->toStdString());
                 }
 
-                cpux->set_available_governors(getData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingAvailableGovernors).toStdString());
-                cpux->set_governor(getData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingGovernor).toStdString());
+                if(const auto governor = getOptionalData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingGovernor); governor.has_value())
+                {
+                    cpux->set_governor(governor->toStdString());
+                }
+
+                if(!cpuXlist.cpuList().at(i).m_topology.has_value())
+                {
+                    LOG_D(QString(__PRETTY_FUNCTION__) + QString("- CPU %1: topology not available").arg(i));
+                    continue;
+                }
 
                 cpux->set_cpu_core_id(getData(cpuXlist.cpuList().at(i).m_topology.value().m_coreId).toUInt());
                 cpux->set_die_id(getData(cpuXlist.cpuList().at(i).m_topology.value().m_dieId).toUInt());

@@ -36,47 +36,67 @@ void SysFsDriverCPUXList::init()
 
                 m_descriptorsInVector.resize(std::max(cpuIndex + 1,m_descriptorsInVector.size()));
 
-                if(std::filesystem::exists(std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("cpufreq")))
+                const std::filesystem::path cpu     = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex));
+                const std::filesystem::path cpufreq = cpu / "cpufreq";
+                const std::filesystem::path topo    = cpu / "topology";
+
+                auto& descriptor = m_descriptorsInVector[cpuIndex];
+
+                /*
+                 * Online state: also of an offline CPU (it has no cpufreq and no topology then)
+                 */
+                if(std::filesystem::exists(cpu / "online"))
                 {
-                    LOG_D(QString("Found CPUX cpufreq driver in path: ") + std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("cpufreq").c_str());
+                    descriptor["cpuOnline"] = cpu / "online";
+                }
 
-                    m_descriptorsInVector[cpuIndex]["affectedCpus"]                    = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string( cpuIndex)).append("cpufreq").append("affected_cpus");
-                    if(std::filesystem::exists(std::filesystem::path(m_path).append(std::string("cpu") + std::to_string( cpuIndex)).append("cpufreq").append("base_frequency")))
-                    {
-                        m_descriptorsInVector[cpuIndex]["cpuBaseFreq"]                     = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string( cpuIndex)).append("cpufreq").append("base_frequency");
-                    }
-                    m_descriptorsInVector[cpuIndex]["cpuInfoMinFreq"]                  = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string( cpuIndex)).append("cpufreq").append("cpuinfo_min_freq");
-                    m_descriptorsInVector[cpuIndex]["cpuInfoMaxFreq"]                  = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string( cpuIndex)).append("cpufreq").append("cpuinfo_max_freq");
-                    m_descriptorsInVector[cpuIndex]["cpuScalingAvailableGovernors"]    = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string( cpuIndex)).append("cpufreq").append("scaling_available_governors");
-                    m_descriptorsInVector[cpuIndex]["cpuScalingGovernor"]              = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string( cpuIndex)).append("cpufreq").append("scaling_governor");
-                    m_descriptorsInVector[cpuIndex]["cpuScalingCurFreq"]               = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string( cpuIndex)).append("cpufreq").append("scaling_cur_freq");
-                    m_descriptorsInVector[cpuIndex]["cpuScalingMinFreq"]               = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string( cpuIndex)).append("cpufreq").append("scaling_min_freq");
-                    m_descriptorsInVector[cpuIndex]["cpuScalingMaxFreq"]               = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string( cpuIndex)).append("cpufreq").append("scaling_max_freq");
+                /*
+                 * cpufreq: the files of an online CPU, always the paths (the directory is removed while the CPU is offline
+                 * and re-created when the scaling driver changes, e.g. intel_pstate passive -> active); the readers read
+                 * them only for an online CPU and tolerate a missing file
+                 */
+                descriptor["affectedCpus"]                 = cpufreq / "affected_cpus";
+                descriptor["cpuInfoMinFreq"]               = cpufreq / "cpuinfo_min_freq";
+                descriptor["cpuInfoMaxFreq"]               = cpufreq / "cpuinfo_max_freq";
+                descriptor["cpuScalingAvailableGovernors"] = cpufreq / "scaling_available_governors";
+                descriptor["cpuScalingGovernor"]           = cpufreq / "scaling_governor";
+                descriptor["cpuScalingCurFreq"]            = cpufreq / "scaling_cur_freq";
+                descriptor["cpuScalingMinFreq"]            = cpufreq / "scaling_min_freq";
+                descriptor["cpuScalingMaxFreq"]            = cpufreq / "scaling_max_freq";
 
+                if(std::filesystem::exists(cpufreq / "base_frequency"))
+                {
+                    descriptor["cpuBaseFreq"] = cpufreq / "base_frequency";
+                }
 
-                    if(std::filesystem::exists(std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology")))
-                    {
-                        LOG_D(QString("Found CPUX topology driver in path: ") + std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").c_str());
+                if(std::filesystem::exists(topo))
+                {
+                    LOG_D(QString("Found CPUX topology driver in path: ") + topo.c_str());
 
-                        m_descriptorsInVector[cpuIndex]["clusterId"]                       = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").append("cluster_id");
-                        m_descriptorsInVector[cpuIndex]["physicalPackageId"]               = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").append("physical_package_id");
-                        m_descriptorsInVector[cpuIndex]["coreId"]                          = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").append("core_id");
-                        m_descriptorsInVector[cpuIndex]["dieId"]                           = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").append("die_id");
-                        m_descriptorsInVector[cpuIndex]["clusterCpusList"]                 = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").append("cluster_cpus_list");
-                        m_descriptorsInVector[cpuIndex]["packageCpusList"]                 = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").append("package_cpus_list");
-                        m_descriptorsInVector[cpuIndex]["dieCpusList"]                     = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").append("die_cpus_list");
-                        m_descriptorsInVector[cpuIndex]["coreCpusList"]                    = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").append("core_cpus_list");
-                        m_descriptorsInVector[cpuIndex]["coreSiblingsList"]                = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").append("core_siblings_list");
-                        m_descriptorsInVector[cpuIndex]["threadSiblingsList"]              = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("topology").append("thread_siblings_list");
-                    }
-
-                    if(std::filesystem::exists(std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("online")))
-                    {
-                        m_descriptorsInVector[cpuIndex]["cpuOnline"]                       = std::filesystem::path(m_path).append(std::string("cpu") + std::to_string(cpuIndex)).append("online");
-                    }
+                    descriptor["clusterId"]          = topo / "cluster_id";
+                    descriptor["physicalPackageId"]  = topo / "physical_package_id";
+                    descriptor["coreId"]             = topo / "core_id";
+                    descriptor["dieId"]              = topo / "die_id";
+                    descriptor["clusterCpusList"]    = topo / "cluster_cpus_list";
+                    descriptor["packageCpusList"]    = topo / "package_cpus_list";
+                    descriptor["dieCpusList"]        = topo / "die_cpus_list";
+                    descriptor["coreCpusList"]       = topo / "core_cpus_list";
+                    descriptor["coreSiblingsList"]   = topo / "core_siblings_list";
+                    descriptor["threadSiblingsList"] = topo / "thread_siblings_list";
                 }
             }
         }
+    }
+}
+
+void SysFsDriverCPUXList::validate() const
+{
+    /*
+     * The files of the CPUs come and go with the online state and the scaling driver, only the directory is checked
+     */
+    if(!std::filesystem::exists(m_path))
+    {
+        THROW_EXCEPTION(exception_T,ERROR_CODES::VALIDATION_ERROR,std::string("Driver not found in path: ").append(m_path.string()));
     }
 }
 

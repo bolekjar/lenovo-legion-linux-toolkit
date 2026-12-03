@@ -233,11 +233,12 @@ legion::messages::CPUFrequency SysFsDataProviderCPUFrequency::readCPPFrequency(b
 
 
             if(cpux->online())
+            try
             {
                 if(!cpuXlist.cpuList().at(i).m_topology.has_value())
                 {
-                    LOG_D(QString(__PRETTY_FUNCTION__) + "- CPUX Driver Topology not available");
-                    break;
+                    LOG_D(QString(__PRETTY_FUNCTION__) + QString("- CPU %1: topology not available").arg(i));
+                    continue;
                 }
 
                 cpux->set_scaling_min_freq(getData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingMinFreq).toUInt());
@@ -261,6 +262,15 @@ legion::messages::CPUFrequency SysFsDataProviderCPUFrequency::readCPPFrequency(b
                 cpux->set_die_id(getData(cpuXlist.cpuList().at(i).m_topology.value().m_dieId).toUInt());
                 cpux->set_physical_package_id(getData(cpuXlist.cpuList().at(i).m_topology.value().m_physicalPackageId).toUInt());
                 cpux->set_cluster_id(getData(cpuXlist.cpuList().at(i).m_topology.value().m_clusterId).toUInt());
+            }
+            catch(DataProvider::exception_T&)
+            {
+                /*
+                 * The cpufreq files are re-created when the scaling driver changes: the thread without its values now
+                 */
+                LOG_D(QString(__PRETTY_FUNCTION__) + QString("- CPU %1: cpufreq not readable now").arg(i));
+                cpux->clear_scaling_min_freq();
+                cpux->clear_scaling_max_freq();
             }
         }
     } catch(SysFsDriver::exception_T& ex)

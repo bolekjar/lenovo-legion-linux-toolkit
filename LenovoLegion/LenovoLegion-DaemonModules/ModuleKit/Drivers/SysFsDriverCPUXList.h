@@ -140,6 +140,11 @@ public:
 
     virtual void handleKernelEvent(const KernelEvent::Event& event) override;
 
+    /*
+     * Only the directory of the CPUs: their files come and go (online state, scaling driver)
+     */
+    void validate() const override;
+
 
     /*
      * Driver name, system driver __ prefix is used to mark  system driver no modprobe loadable

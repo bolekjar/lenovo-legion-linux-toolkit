@@ -99,6 +99,7 @@ QByteArray SysFsDataProviderHWMon::serializeAndGetData()
 
 
             if(cpFreq->cpu_online())
+            try
             {
                 cpFreq->set_cpu_base_freq(cpus.cpuList().at(i).m_freq.m_cpuBaseFreq.has_value() ? getData(cpus.cpuList().at(i).m_freq.m_cpuBaseFreq.value()).toUInt() : 0);
                 cpFreq->set_cpu_info_min_freq(getData(cpus.cpuList().at(i).m_freq.m_cpuInfoMinFreq).toUInt());
@@ -106,6 +107,13 @@ QByteArray SysFsDataProviderHWMon::serializeAndGetData()
                 cpFreq->set_cpu_scaling_cur_freq(getData(cpus.cpuList().at(i).m_freq.m_cpuScalingCurFreq).toUInt());
                 cpFreq->set_cpu_scaling_min_freq(getData(cpus.cpuList().at(i).m_freq.m_cpuScalingMinFreq).toUInt());
                 cpFreq->set_cpu_scaling_max_freq(getData(cpus.cpuList().at(i).m_freq.m_cpuScalingMaxFreq).toUInt());
+            }
+            catch(DataProvider::exception_T&)
+            {
+                /*
+                 * The cpufreq files are re-created when the scaling driver changes: this sample without the thread
+                 */
+                LOG_T(QString("HWMon: CPU %1 cpufreq not readable now").arg(i));
             }
         }
     } catch(SysFsDriver::exception_T& ex)
