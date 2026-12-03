@@ -11,6 +11,8 @@
 
 
 #include <KitLog.h>
+
+#include <algorithm>
 #include <QTimerEvent>
 
 #include <google/protobuf/util/field_mask_util.h>
@@ -197,24 +199,23 @@ void SysFsDataProviderCPUFrequency::settable(legion::messages::CPUFrequency &fre
         const uint min = minFreq->toUInt();
         const uint max = maxFreq->toUInt();
 
-        auto inRange = [&](bool has,uint value,const char* field) {
+        /*
+         * The range of the hardware changes with turbo / boost (cpuinfo_max_freq is the base frequency without it): a
+         * value of a saved setting or a profile out of the current range is clamped to it (the kernel does the same
+         * with the limits), not skipped
+         */
+        auto clamp = [&](bool has,uint value,const char* field,auto setter) {
             if(has && (value < min || value > max))
             {
-                skipField(origin,QString(name).append(' ').append(field).append('=').append(QString::number(value)),QString("range <").append(QString::number(min)).append(',').append(QString::number(max)).append('>'));
-                return false;
+                const uint clamped = std::clamp(value,min,max);
+
+                LOG_D(QString(name).append(' ').append(field).append(QString("=%1 out of the range <%2,%3>, set to %4").arg(value).arg(min).arg(max).arg(clamped)));
+                setter(clamped);
             }
-            return true;
         };
 
-        if(!inRange(cpux->has_scaling_min_freq(),cpux->scaling_min_freq(),"scaling_min_freq"))
-        {
-            cpux->clear_scaling_min_freq();
-        }
-
-        if(!inRange(cpux->has_scaling_max_freq(),cpux->scaling_max_freq(),"scaling_max_freq"))
-        {
-            cpux->clear_scaling_max_freq();
-        }
+        clamp(cpux->has_scaling_min_freq(),cpux->scaling_min_freq(),"scaling_min_freq",[cpux](uint value) { cpux->set_scaling_min_freq(value); });
+        clamp(cpux->has_scaling_max_freq(),cpux->scaling_max_freq(),"scaling_max_freq",[cpux](uint value) { cpux->set_scaling_max_freq(value); });
     }
 }
 

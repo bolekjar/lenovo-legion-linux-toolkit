@@ -33,7 +33,11 @@ public:
 
     SettingsPolicy settingsPolicy() const override
     {
-        return { .persistent = true, .order = 111, .customOnly = false };
+        /*
+         * Before the threads (CPUOptions 10: the mode changes the governors) and the frequencies (CPUFrequency 20:
+         * boost changes the range of the hardware)
+         */
+        return { .persistent = true, .order = 6, .customOnly = false };
     }
 
 protected:
