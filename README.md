@@ -71,8 +71,8 @@
 - Runtime power management of the discrete GPU: its state (active / suspended) and a warning when it is never
   powered down.
 - Frequency of the integrated GPU: minimum, maximum and boost on Intel (i915, xe), minimum and maximum on AMD (amdgpu).
-- GPU mode: Hybrid, Hybrid (Auto), iGPU only (set at once) and dGPU only (G-Sync, after a restart, the application
-  offers to restart); a dGPU switched off in the BIOS (GPU Working Mode: Integrated) is recognized.
+- GPU Working Mode as in the BIOS: Dynamic with its modes Default, Auto and iGPU (set at once) and Dedicated (G-Sync,
+  after a restart, the application offers to restart); Integrated set in the BIOS is recognized.
 
 **RGB keyboard**
 - Brightness, device profiles and the logo LED.

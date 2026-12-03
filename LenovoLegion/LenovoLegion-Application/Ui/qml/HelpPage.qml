@@ -198,7 +198,7 @@ discrete GPU
 - **Power** – CPU and GPU power limits and temperature limits of the current power profile
 - **Fan Curve** – fan curve with 10 points (drag the points, the curve stays rising and in the limits of the \
 firmware), labeled by the sensor temperatures of the points; fan full speed
-- **Device** – touchpad, Windows key, Fn lock, camera power, display overdrive, battery conservation mode (charging stops at about 80 %), rapid charge, USB charging when off, turning the notebook on (Instant Boot by the charger or USB-C, Flip to Start by opening the lid) and the GPU mode (Hybrid, Auto and iGPU only at once; dGPU only after a restart, a banner offers it; with the dGPU switched off in the BIOS only dGPU only can be chosen)
+- **Device** – touchpad, Windows key, Fn lock, camera power, display overdrive, battery conservation mode (charging stops at about 80 %), rapid charge, USB charging when off, turning the notebook on (Instant Boot by the charger or USB-C, Flip to Start by opening the lid) and the GPU Working Mode as in the BIOS (Dynamic with its modes Default, Auto and iGPU set at once; Dedicated after a restart, a banner offers it; Integrated is set in the BIOS only, then only Dedicated can be chosen)
 
 Tabs with the Lenovo icon need the Lenovo Legion kernel driver; without it they are shown grayed with the reason." },
 
@@ -269,7 +269,7 @@ and GPU settings). The profiles are saved and applied by the daemon, so they wor
 confirmation and keeps its description
 - **Presets** (*Battery Saver*, *Quiet*, *Balanced*, *Performance*, *Gaming*, *Defaults*) set the power mode and the \
 CPU and GPU settings where the hardware offers them; power limits, the fan curve and the voltage offsets stay (except \
-*Defaults*). *Gaming* switches the GPU mode to dGPU only, it takes effect after a restart. Save the result as your own \
+*Defaults*). *Gaming* switches the GPU Working Mode to Dedicated, it takes effect after a restart. Save the result as your own \
 profile to tune it.
 - The cards of the saved profiles show the time of the save and what the profile contains, the newest first
 - **Load** applies the profile after confirmation, all pages read the data again

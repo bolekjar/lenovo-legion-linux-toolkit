@@ -150,6 +150,8 @@ SettingsPage {
 
     // Radio buttons below each other with the tool tips of the modes, the same as OtherControl
     Section {
+        id: gpuControl
+
         title: "GPU Control"
         source: DataSource {
             id: gpuSwitch
@@ -158,18 +160,148 @@ SettingsPage {
             autoApply: true
         }
 
-        Field { source: gpuSwitch; path: "current"; radioColumns: 1; labelVisible: false }
+        // The GPU mode the same as GPU Working Mode of the BIOS (GpuSwitchValue.current):
+        //  - Dynamic (G-Sync off, Hybrid): the iGPU drives the display, its modes Default / Auto / iGPU only (the iGPU
+        //    mode of the firmware, set at once) shown only then,
+        //  - Dedicated (G-Sync on, dGPU only): set from the application, after a restart,
+        //  - Integrated (the dGPU switched off in the BIOS): read only, shown only when it is set, Dedicated can be set.
+        readonly property int  mode:      gpuSwitch.value("current", gpuSwitch.revision) ?? -1
+        readonly property var  settable:  gpuSwitch.repeatedValues("settable_modes", gpuSwitch.revision)
+        readonly property bool supported: gpuSwitch.value("supported", gpuSwitch.revision) === true
+        readonly property bool dynamic:   mode === 0 || mode === 1 || mode === 2
+        readonly property bool biosIntegrated: mode === 4
 
-        // The dGPU switched off in the BIOS (GPU Working Mode: Integrated): only dGPU only is offered
-        Label {
+        function setMode(value) {
+            const field = gpuSwitch.field("current", gpuSwitch.revision)
+
+            if (field !== null && value !== mode)
+                field.value = value
+        }
+
+        GridLayout {
+            id: gpuModes
+
             Layout.fillWidth: true
-            Layout.topMargin: 4
-            visible: gpuSwitch.value("dgpu_disabled", gpuSwitch.revision) === true
-            wrapMode: Text.Wrap
-            color: theme.disabledText
-            text: "ⓘ The discrete GPU is switched off in the BIOS (GPU Working Mode: Integrated), it is not in the system. "
-                + "Hybrid, Auto and iGPU only have no effect then; dGPU only can be selected (after a restart), "
-                + "the hybrid modes come back through the BIOS setup (F2)."
+            visible: gpuControl.supported
+            columns: 2
+            columnSpacing: 16
+            rowSpacing: 4
+
+            readonly property Item section: gpuControl
+
+            Label {
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: 6
+                text: "GPU Working Mode"
+                font.bold: true
+            }
+
+            ColumnLayout {
+                spacing: 0
+
+                ThemedRadioButton {
+                    visible: !gpuModes.section.biosIntegrated
+                    text: "Dynamic – both GPUs, the integrated one drives the display"
+                    checked: gpuModes.section.dynamic
+                    enabled: gpuModes.section.settable.includes(0)
+                    onClicked: {
+                        if (!gpuModes.section.dynamic)
+                            gpuModes.section.setMode(0)
+                        // The click replaced the binding: the state of the daemon again
+                        checked = Qt.binding(() => gpuModes.section.dynamic)
+                    }
+
+                    ThemedToolTip {
+                        visible: parent.hovered
+                        delay: 500
+                        text: "The display is connected to the integrated GPU, the discrete GPU renders on demand (games, PRIME offload). How the discrete GPU is used is set below. Takes effect after a restart when switching from Dedicated."
+                    }
+                }
+
+                ThemedRadioButton {
+                    text: "Dedicated – the discrete GPU only (G-Sync)"
+                    checked: gpuModes.section.mode === 3
+                    enabled: gpuModes.section.settable.includes(3)
+                    onClicked: {
+                        gpuModes.section.setMode(3)
+                        checked = Qt.binding(() => gpuModes.section.mode === 3)
+                    }
+
+                    ThemedToolTip {
+                        visible: parent.hovered
+                        delay: 500
+                        text: "The display is connected to the discrete GPU through the MUX: G-Sync, the lowest latency, the highest power. Takes effect after a restart of the system."
+                    }
+                }
+
+                // Integrated of the BIOS: shown only when it is set, not settable from the application
+                ThemedRadioButton {
+                    visible: gpuModes.section.biosIntegrated
+                    text: "Integrated – the integrated GPU only (set in the BIOS)"
+                    checked: gpuModes.section.biosIntegrated
+                    enabled: false
+                }
+
+                Label {
+                    Layout.leftMargin: 28
+                    text: gpuModes.section.biosIntegrated ? "The discrete GPU is switched off in the BIOS. Dedicated takes effect after a restart, Dynamic is set back in the BIOS setup (F2)."
+                                                          : "A change of the working mode takes effect after a restart."
+                    color: theme.disabledText
+                    font.pixelSize: theme.fontPixelSize - 1
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+            }
+
+            // Modes of Dynamic: the iGPU mode of the firmware, only in Dynamic
+            Label {
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: 6
+                visible: gpuModes.section.dynamic
+                text: "Dynamic Mode"
+                font.bold: true
+            }
+
+            ColumnLayout {
+                visible: gpuModes.section.dynamic
+                spacing: 0
+
+                Repeater {
+                    model: [
+                        { value: 0, text: "Default – the discrete GPU used on demand",
+                          tooltip: "The discrete GPU is powered down when no application uses it and wakes up for games and other applications which need it." },
+                        { value: 2, text: "Auto – the discrete GPU off on the battery",
+                          tooltip: "On the charger the same as Default, on the battery the firmware switches the discrete GPU off." },
+                        { value: 1, text: "iGPU – the discrete GPU off",
+                          tooltip: "The firmware switches the discrete GPU off, applications use the integrated GPU only. On Linux the GPU stays in the system and sleeps (it is not ejected as on Windows)." }
+                    ]
+
+                    delegate: ThemedRadioButton {
+                        required property var modelData
+
+                        text: modelData.text
+                        checked: gpuModes.section.mode === modelData.value
+                        enabled: gpuModes.section.settable.includes(modelData.value)
+                        onClicked: {
+                            gpuModes.section.setMode(modelData.value)
+                            checked = Qt.binding(() => gpuModes.section.mode === modelData.value)
+                        }
+
+                        ThemedToolTip {
+                            visible: parent.hovered
+                            delay: 500
+                            text: parent.modelData.tooltip
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.leftMargin: 28
+                    text: "Set at once, no restart."
+                    color: theme.disabledText
+                    font.pixelSize: theme.fontPixelSize - 1
+                }
+            }
         }
     }
 

@@ -104,8 +104,8 @@ SettingsPage {
               { source: amdPstate,    values: { "energy_performance_preference": "performance", "boost": true } },
               { source: uncore,       values: { "max_freq": "@max" } },
               { source: igpu,         values: { "max_freq": "@max" } } ] },
-        { name: "Gaming", color: "#aa55ff", description: "Performance with the discrete GPU driving the display (G-Sync, lower latency). The GPU mode needs a restart.",
-          chips: ["Performance mode", "EPP performance", "Turbo", "Uncore max", "dGPU only (restart)"],
+        { name: "Gaming", color: "#aa55ff", description: "Performance with the GPU Working Mode Dedicated: the discrete GPU drives the display (G-Sync, lower latency), after a restart.",
+          chips: ["Performance mode", "EPP performance", "Turbo", "Uncore max", "Dedicated GPU (restart)"],
           changes: [
               { source: powerProfile, values: { "current_value": 3 } },
               { source: pstate,       values: { "energy_performance_preference": "performance", "no_turbo": false } },
