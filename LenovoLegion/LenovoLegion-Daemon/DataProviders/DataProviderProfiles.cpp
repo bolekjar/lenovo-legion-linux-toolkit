@@ -8,6 +8,7 @@
 #include "DataProviderProfiles.h"
 #include "DaemonSettingsManager.h"
 #include "DataProviderManager.h"
+#include "DataProviderAutomation.h"
 
 #include "../LenovoLegion-PrepareBuild/Profiles.pb.h"
 
@@ -74,6 +75,14 @@ QByteArray DataProviderProfiles::deserializeAndSetData(const QByteArray& data)
         break;
     case legion::messages::ProfileCommand::DELETE:
         DaemonSettingsManager::getInstance().deleteProfile(name);
+
+        /*
+         * The rules of the automatic switching do not keep a deleted profile
+         */
+        if(auto* automation = dynamic_cast<DataProviderAutomation*>(&m_dataProviderManager->getDataProvider(DataProviderAutomation::dataType)))
+        {
+            automation->profileDeleted(name);
+        }
         break;
     default:
         THROW_EXCEPTION(exception_T, DataProvider::ERROR_CODES::INVALID_DATA, QString("Unknown profile command ").append(QString::number(command.action())).append(" !").toStdString().c_str());

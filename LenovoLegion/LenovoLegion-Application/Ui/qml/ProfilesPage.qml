@@ -330,7 +330,9 @@ SettingsPage {
 
     function remove(name) {
         confirm.ask("Delete Profile", "Delete profile '" + name + "'? This cannot be undone.", "Delete", true, () => {
-            command("DELETE", name, "", "Profile '" + name + "' deleted")
+            // The daemon removes the profile from the rules of the automatic switching too
+            if (command("DELETE", name, "", "Profile '" + name + "' deleted"))
+                automation.reload()
         })
     }
 

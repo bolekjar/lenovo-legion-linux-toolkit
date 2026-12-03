@@ -47,6 +47,11 @@ public:
      */
     void start();
 
+    /*
+     * A deleted profile is removed from the rules
+     */
+    void profileDeleted(const QString& name);
+
 public slots:
 
     /*

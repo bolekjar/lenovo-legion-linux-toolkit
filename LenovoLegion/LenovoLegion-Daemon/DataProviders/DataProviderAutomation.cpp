@@ -83,6 +83,13 @@ QByteArray DataProviderAutomation::deserializeAndSetData(const QByteArray& data)
     }
 
     /*
+     * The rule of the current state before the change: its profile is loaded again only when it changes
+     */
+    const QString rule       = currentRule();
+    const bool    wasEnabled = m_rules.enabled();
+    const QString wasProfile = profileOf(rule);
+
+    /*
      * The changed fields only (the GUI sends the changes); the read only state is not taken
      */
     if(automation.has_enabled())             m_rules.set_enabled(automation.enabled());
@@ -125,12 +132,39 @@ QByteArray DataProviderAutomation::deserializeAndSetData(const QByteArray& data)
               .arg(toQString(m_rules.on_low_battery())));
 
     /*
-     * New rules: the rule of the current state is applied (switched on, a profile for the current source chosen)
+     * New rules: the rule of the current state is applied when the automation was switched on or the profile of the
+     * current state changed (a change of another rule, e.g. the battery one on the charger, loads nothing)
      */
-    m_appliedRule.clear();
-    evaluate();
+    if(m_rules.enabled() && (!wasEnabled || profileOf(rule) != wasProfile))
+    {
+        m_appliedRule.clear();
+        evaluate();
+    }
+    else if(m_rules.enabled() && m_appliedRule.isEmpty())
+    {
+        m_appliedRule = rule;
+    }
 
     return serializeAndGetData();
+}
+
+void DataProviderAutomation::profileDeleted(const QString &name)
+{
+    const std::string profile = name.toStdString();
+    bool              changed = false;
+
+    /*
+     * A deleted profile is removed from the rules (the rule does nothing then)
+     */
+    if(m_rules.on_ac() == profile)          { m_rules.clear_on_ac();          changed = true; }
+    if(m_rules.on_battery() == profile)     { m_rules.clear_on_battery();     changed = true; }
+    if(m_rules.on_low_battery() == profile) { m_rules.clear_on_low_battery(); changed = true; }
+
+    if(changed)
+    {
+        LOG_I(QString("Automation: profile \"").append(name).append("\" deleted, removed from the rules"));
+        SettingsAutomation().save(m_rules);
+    }
 }
 
 void DataProviderAutomation::init()
