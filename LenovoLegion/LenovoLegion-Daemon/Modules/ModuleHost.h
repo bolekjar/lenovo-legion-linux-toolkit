@@ -68,6 +68,7 @@ public:
     void blockKernelEvents(bool block) override;
     void processPendingKernelEvents(std::chrono::milliseconds timeout) override;
     void kernelModuleWaiting(const QString& kernelModule,bool waiting) override;
+    bool reportSkipped(const QString& field,const QString& reason) override;
 
     void notify(const QByteArray& payload) override;
     void saveSettings() override;

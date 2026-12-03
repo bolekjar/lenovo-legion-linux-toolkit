@@ -66,6 +66,14 @@ public:
 
 
     /*
+     * A value of a set request the module skipped (not settable now, e.g. a CPU offline, no NVIDIA GPU). While the
+     * framework applies the saved settings or a profile it collects them for one summary and the user (true: the
+     * module logs it as debug only); otherwise false (the module logs a warning).
+     */
+    virtual bool reportSkipped(const QString& field,const QString& reason) = 0;
+
+
+    /*
      * Timers (replaces QObject::startTimer in modules, exceptions are caught by the framework)
      */
     virtual TimerId addTimer(std::chrono::milliseconds interval,TimerCallback callback) = 0;

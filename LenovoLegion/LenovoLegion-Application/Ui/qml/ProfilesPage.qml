@@ -29,6 +29,7 @@ SettingsPage {
                           description: String(profiles.value("profiles[" + i + "].description", profiles.revision) ?? ""),
                           savedAt: Number(profiles.value("profiles[" + i + "].saved_at", profiles.revision) ?? 0),
                           powerProfile: Number(profiles.value("profiles[" + i + "].power_profile", profiles.revision) ?? 0),
+                          skipped: profiles.repeatedValues("profiles[" + i + "].skipped", profiles.revision),
                           contents: profiles.repeatedValues("profiles[" + i + "].contents", profiles.revision) })
 
         return result.sort((a, b) => b.savedAt - a.savedAt || a.name.localeCompare(b.name))
@@ -383,11 +384,35 @@ SettingsPage {
             run()
     }
 
+    // Profile loaded by the user: told when the list comes back whether all its settings were applied
+    property string loadedProfile: ""
+
     function load(name) {
         confirm.ask("Load Profile", "Apply profile '" + name + "'? All its saved settings are applied to the hardware.", "Load", false, () => {
-            if (command("LOAD", name, "", "Profile '" + name + "' applied"))
+            if (profiles.sendCommand({ "action": "LOAD", "name": name, "description": "" })) {
+                loadedProfile = name
                 profiles.reloadAllSources()
+            } else {
+                notifications.notify("Profile '" + name + "'", profiles.lastError.length > 0 ? profiles.lastError : "The daemon did not accept the command")
+            }
         })
+    }
+
+    Connections {
+        target: profiles
+
+        function onMessageChanged() {
+            if (page.loadedProfile.length === 0)
+                return
+
+            const profile = page.list.find(item => item.name === page.loadedProfile)
+            const skipped = profile !== undefined ? profile.skipped.length : 0
+
+            notifications.notify("Profiles", skipped === 0 ? "Profile '" + page.loadedProfile + "' applied"
+                                 : "Profile '" + page.loadedProfile + "' applied, " + skipped + " settings not applied now (hover the warning of the card)",
+                                 skipped === 0 ? "info" : "warning")
+            page.loadedProfile = ""
+        }
     }
 
     function remove(name) {
@@ -828,6 +853,7 @@ SettingsPage {
                     description: modelData.description
                     saved: page.savedText(modelData.savedAt)
                     badges: page.automationBadges(modelData.name)
+                    skipped: modelData.skipped
                     chips: page.contentsText(modelData.contents)
                     accent: theme.accent
                     onLoadClicked: page.load(modelData.name)
@@ -869,6 +895,7 @@ SettingsPage {
         property color  accent
         property bool   editable: true
         property var    badges: []        // rules of the automatic switching which load the profile
+        property var    skipped: []       // settings not applied at the last load (not settable now)
 
         readonly property bool isProfileCard: true
 
@@ -988,6 +1015,31 @@ SettingsPage {
                             text: "Delete the profile"
                         }
                     }
+                }
+            }
+
+            // Settings not applied at the last load: the hardware changed since the save (a CPU offline, no NVIDIA GPU, ...)
+            Label {
+                id: skippedLabel
+
+                Layout.fillWidth: true
+                visible: card.skipped.length > 0
+                text: "⚠ Partly applied: " + card.skipped.length + " settings not settable now"
+                color: theme.modified
+                font.pixelSize: theme.fontPixelSize - 1
+                wrapMode: Text.Wrap
+
+                HoverHandler {
+                    id: skippedHover
+                }
+
+                ThemedToolTip {
+                    visible: skippedHover.hovered
+                    delay: 300
+                    text: "Not applied at the last load (the hardware changed since the profile was saved):\n\n"
+                          + card.skipped.slice(0, 20).join("\n")
+                          + (card.skipped.length > 20 ? "\n… and " + (card.skipped.length - 20) + " more" : "")
+                          + "\n\nSave the profile again (✎, then Save) to use the current settings."
                 }
             }
 

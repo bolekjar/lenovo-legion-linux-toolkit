@@ -444,9 +444,11 @@ void DataProviderAutomation::apply()
 
     LOG_I(QString("Automation: loading profile \"").append(profile).append("\" for ").append(rule).append(" (").append(reason).append(')'));
 
+    QStringList skipped;
+
     try
     {
-        DaemonSettingsManager::getInstance().loadProfile(m_dataProviderManager,profile);
+        skipped = DaemonSettingsManager::getInstance().loadProfile(m_dataProviderManager,profile);
     }
     catch(std::exception& ex)
     {
@@ -475,7 +477,10 @@ void DataProviderAutomation::apply()
 
     m_lastProfile = profile == SNAPSHOT_PROFILE ? QString("the state before ").append(previousApp) : profile;
 
-    notify(m_lastProfile,reason);
+    /*
+     * Settings not settable now (a CPU offline, no NVIDIA GPU): the user is told how many
+     */
+    notify(m_lastProfile,skipped.isEmpty() ? reason : QString(reason).append(QString(", %1 settings not applied").arg(skipped.size())));
 }
 
 void DataProviderAutomation::notify(const QString &profile, const QString &reason)

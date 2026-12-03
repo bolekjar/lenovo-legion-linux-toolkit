@@ -8,6 +8,7 @@
 #include "ModuleHost.h"
 
 #include "../SysFsDriverManager.h"
+#include "../DaemonSettingsManager.h"
 
 #include <Core/LoggerHolder.h>
 
@@ -159,6 +160,11 @@ void ModuleHost::processPendingKernelEvents(std::chrono::milliseconds timeout)
 void ModuleHost::notify(const QByteArray &payload)
 {
     emit notification(payload);
+}
+
+bool ModuleHost::reportSkipped(const QString &field, const QString &reason)
+{
+    return DaemonSettingsManager::getInstance().reportSkipped(moduleName(),field,reason);
 }
 
 void ModuleHost::saveSettings()

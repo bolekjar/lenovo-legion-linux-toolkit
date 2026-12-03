@@ -497,7 +497,7 @@ QByteArray SysFsDataProviderPowerStatistics::serializeAndGetData()
 
 QByteArray SysFsDataProviderPowerStatistics::settableData(const QByteArray &data, Origin origin)
 {
-    return settableMessage<legion::messages::PowerStatistics>(data,[origin](legion::messages::PowerStatistics& statistics) {
+    return settableMessage<legion::messages::PowerStatistics>(data,[this,origin](legion::messages::PowerStatistics& statistics) {
         /*
          * Only the switch and the reset are written, the statistics are read only
          */

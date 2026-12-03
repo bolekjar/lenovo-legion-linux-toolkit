@@ -10,11 +10,11 @@
 
 namespace LenovoLegionDaemon::Kit {
 
-void DataProvider::skipField(Origin origin, const QString &field, const QString &reason)
+void DataProvider::skipField(Origin origin, const QString &field, const QString &reason) const
 {
     const QString message = QString(field).append(" is not settable (").append(reason).append("), skipped");
 
-    if(origin == Origin::REQUEST)
+    if(origin == Origin::REQUEST && (m_host == nullptr || !m_host->reportSkipped(field,reason)))
     {
         LOG_W(message);
     }

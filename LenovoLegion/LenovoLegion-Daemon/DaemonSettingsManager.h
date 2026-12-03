@@ -16,6 +16,8 @@
 
 #include <utility>
 #include <vector>
+#include <optional>
+#include <map>
 
 namespace LenovoLegionDaemon {
 
@@ -80,7 +82,22 @@ public:
      */
     static int savedPowerProfile(const QString& name);
     void saveProfile(DataProviderManager* dataProviderManager,const QString& name,const QString& description);
-    void loadProfile(DataProviderManager* dataProviderManager,const QString& name);
+    /*
+     * The settings of the profile not applied (not settable now: "CPUFrequency: CPU16 scaling_max_freq (CPU is
+     * offline)"), also kept for lastSkipped()
+     */
+    QStringList loadProfile(DataProviderManager* dataProviderManager,const QString& name);
+
+    /*
+     * The settings not applied at the last load of the profile since the start of the daemon
+     */
+    QStringList lastSkipped(const QString& name) const;
+
+    /*
+     * A module skipped a value of a request (IModuleHost::reportSkipped): collected while the saved settings or a profile
+     * are applied (true), otherwise false
+     */
+    bool reportSkipped(const QString& module,const QString& field,const QString& reason);
     void deleteProfile(const QString& name);
 
     // Load individual setting types
@@ -102,13 +119,19 @@ private:
     /*
      * Settings of the modules in the order of their policy, prefix selects the saved settings (empty) or a profile
      */
-    void applyModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix);
+    /*
+     * The skipped settings are collected and logged as one summary (what: "Saved settings", "Profile \"Gaming\"")
+     */
+    QStringList applyModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix,const QString& what);
     void storeModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix);
 
     static void checkProfileName(const QString& name);
     ~DaemonSettingsManager() = default;
 
     legion::messages::DaemonSettings m_daemonSettings;
+
+    std::optional<QStringList>       m_skipped;        // collected while settings are applied
+    std::map<QString,QStringList>    m_lastSkipped;    // of the last load of every profile
 };
 
 }

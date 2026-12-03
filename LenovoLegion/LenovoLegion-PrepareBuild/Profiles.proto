@@ -19,6 +19,8 @@ message Profiles
         uint32 power_profile = 5;          // saved power profile (PowerProfile.Profiles: 1 Quiet, 2 Balanced, 3 Performance,
                                            // 224 Extreme, 255 Custom), 0 = none; Performance, Extreme and Custom need the
                                            // charger, on the battery they are skipped with the custom settings
+        repeated string skipped = 6;       // settings not applied at the last load since the start of the daemon (not
+                                           // settable now: "CPUFrequency: CPU16 scaling_max_freq (CPU is offline)")
     }
 
     repeated Profile profiles = 1;

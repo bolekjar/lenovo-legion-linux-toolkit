@@ -12,6 +12,8 @@
 #include "Modules/ModuleDataProviderAdapter.h"
 
 #include <QDateTime>
+#include <QMap>
+#include <QScopeGuard>
 
 #include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
 
@@ -54,13 +56,56 @@ void DaemonSettingsManager::loadAllSettings(DataProviderManager* dataProviderMan
     
     LOG_T("DaemonSettingsManager::loadAllSettings - applying saved hardware settings");
 
-    applyModuleSettings(dataProviderManager,{});
+    applyModuleSettings(dataProviderManager,{},"Saved settings");
 
     LOG_T("DaemonSettingsManager::loadAllSettings - complete");
 }
 
-void DaemonSettingsManager::applyModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix)
+bool DaemonSettingsManager::reportSkipped(const QString &module, const QString &field, const QString &reason)
 {
+    if (!m_skipped.has_value()) {
+        return false;
+    }
+
+    m_skipped->append(QString(module).append(": ").append(field).append(" (").append(reason).append(')'));
+    return true;
+}
+
+QStringList DaemonSettingsManager::lastSkipped(const QString &name) const
+{
+    const auto it = m_lastSkipped.find(name);
+
+    return it != m_lastSkipped.end() ? it->second : QStringList();
+}
+
+QStringList DaemonSettingsManager::applyModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix,const QString& what)
+{
+    /*
+     * The values the modules can not set now (a CPU offline, no NVIDIA GPU, ...) are expected after a change of the
+     * hardware: collected and logged as one summary, not a warning per value
+     */
+    m_skipped = QStringList();
+
+    auto summary = qScopeGuard([this,&what] {
+        if (!m_skipped->isEmpty()) {
+            QMap<QString,int> modules;
+
+            for (const QString& skipped : std::as_const(*m_skipped)) {
+                ++modules[skipped.section(':',0,0)];
+            }
+
+            QStringList counts;
+
+            for (auto it = modules.cbegin(); it != modules.cend(); ++it) {
+                counts.append(QString("%1: %2").arg(it.key()).arg(it.value()));
+            }
+
+            LOG_I(QString("%1: %2 settings not applied now (%3), see the debug log").arg(what).arg(m_skipped->size()).arg(counts.join(", ")));
+        }
+
+        m_skipped.reset();
+    });
+
     // Load power profile first to check if CUSTOM mode is saved
     legion::messages::PowerProfile savedProfile;
     SettingsLoaderPowerProfiles(prefix).loadPowerProfile(savedProfile);
@@ -98,6 +143,7 @@ void DaemonSettingsManager::applyModuleSettings(DataProviderManager* dataProvide
 
             if (!*customActive) {
                 LOG_D(QString("DaemonSettingsManager::loadAllSettings - skipping ").append(module->info().name).append(" (CUSTOM profile not active, e.g. on the battery)"));
+                m_skipped->append(QString(module->info().name).append(": all settings (the Custom mode is not active, it needs the charger)"));
                 continue;
             }
         }
@@ -105,6 +151,8 @@ void DaemonSettingsManager::applyModuleSettings(DataProviderManager* dataProvide
         LOG_T(QString("DaemonSettingsManager::loadAllSettings - ").append(module->info().name));
         module->loadSettings(prefix);
     }
+
+    return *m_skipped;
 }
 
 int DaemonSettingsManager::activePowerProfile(DataProviderManager* dataProviderManager)
@@ -197,7 +245,7 @@ void DaemonSettingsManager::saveProfile(DataProviderManager* dataProviderManager
     storeModuleSettings(dataProviderManager,SettingsProfiles::prefix(name));
 }
 
-void DaemonSettingsManager::loadProfile(DataProviderManager* dataProviderManager,const QString& name)
+QStringList DaemonSettingsManager::loadProfile(DataProviderManager* dataProviderManager,const QString& name)
 {
     checkProfileName(name);
 
@@ -207,7 +255,11 @@ void DaemonSettingsManager::loadProfile(DataProviderManager* dataProviderManager
 
     LOG_D(QString("DaemonSettingsManager::loadProfile - ").append(name));
 
-    applyModuleSettings(dataProviderManager,SettingsProfiles::prefix(name));
+    const QStringList skipped = applyModuleSettings(dataProviderManager,SettingsProfiles::prefix(name),QString("Profile \"").append(name).append('"'));
+
+    m_lastSkipped[name] = skipped;
+
+    return skipped;
 }
 
 void DaemonSettingsManager::deleteProfile(const QString& name)

@@ -101,9 +101,10 @@ public:
 protected:
 
     /*
-     * Field removed by settableData(): warning for a request, debug for the current state
+     * Field removed by settableData(): warning for a request, debug for the current state; a request of the saved
+     * settings or of a profile is reported to the framework (one summary, IModuleHost::reportSkipped) and logged as debug
      */
-    static void skipField(Origin origin,const QString& field,const QString& reason);
+    void skipField(Origin origin,const QString& field,const QString& reason) const;
 
     /*
      * Limit with descriptors per power mode (CPUPower::Limit, GPUPower::Limit): descriptors are read-only and removed,
@@ -112,7 +113,7 @@ protected:
      * Returns false if the limit has no settable value (caller clears the limit).
      */
     template<class Limit>
-    static bool settableLimit(Limit& limit,const Limit& current,int mode,Origin origin,const QString& field)
+    bool settableLimit(Limit& limit,const Limit& current,int mode,Origin origin,const QString& field) const
     {
         const auto& descriptors = current.mode_descriptor_map();
 

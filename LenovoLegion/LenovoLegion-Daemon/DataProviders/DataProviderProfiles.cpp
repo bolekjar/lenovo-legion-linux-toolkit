@@ -37,6 +37,11 @@ QByteArray DataProviderProfiles::serializeAndGetData()
         profile->set_saved_at(saved.savedAt);
         profile->set_power_profile(static_cast<uint32_t>(saved.powerProfile));
 
+        for(const auto& skipped : DaemonSettingsManager::getInstance().lastSkipped(saved.name))
+        {
+            profile->add_skipped(skipped.toStdString());
+        }
+
         for(const auto& group : saved.contents)
         {
             profile->add_contents(group.toStdString());
