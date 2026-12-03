@@ -101,11 +101,16 @@ ComboBox {
     }
 
     // List (QComboBox QAbstractItemView of the stylesheet)
+    // Highest list of the choices, a longer one scrolls (e.g. the running applications of the automatic switching)
+    property int maxPopupHeight: 360
+
     popup: Popup {
         y: combo.height + 2
         width: combo.width
         padding: 4
-        implicitHeight: contentItem.implicitHeight + topPadding + bottomPadding
+        // Kept inside the window: shown above the combo box or made smaller near the bottom edge
+        margins: 8
+        implicitHeight: Math.min(contentItem.implicitHeight + topPadding + bottomPadding, combo.maxPopupHeight)
 
         contentItem: ListView {
             clip: true
@@ -113,6 +118,12 @@ ComboBox {
             implicitHeight: contentHeight
             model: combo.popup.visible ? combo.delegateModel : null
             currentIndex: combo.highlightedIndex
+            boundsBehavior: Flickable.StopAtBounds
+            highlightMoveDuration: 0
+
+            ScrollBar.vertical: ThemedScrollBar {
+                policy: parent.contentHeight > parent.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            }
         }
 
         background: Rectangle {
