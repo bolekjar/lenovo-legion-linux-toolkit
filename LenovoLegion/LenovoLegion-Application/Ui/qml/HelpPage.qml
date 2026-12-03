@@ -176,7 +176,10 @@ values are the defaults. The tool tips of the values say their default." },
 **HW Monitoring** at the top shows temperatures, frequencies, power and utilization of the CPU and the GPU and the fan \
 speeds. The check box in the title of the CPU and GPU groups opens a window with the details (frequency of every CPU, \
 GPU clocks and memory). The load of the integrated GPU is the share of the time it works: it sleeps between the frames, \
-the display is shown also then. The NVIDIA chart is hidden without the NVIDIA GPU (iGPU only).
+the display is shown also then. The NVIDIA chart is hidden without the NVIDIA GPU (iGPU only). \
+On the battery the CPU frequency jumps between the lowest and the highest one under load: the firmware keeps its \
+power limit (about 70 W on Legion Pro 7) by switching it quickly. A maximum at the base frequency (CPU Freq Control, \
+preset *Base frequency*) keeps it even.
 
 **Power Profiles** on the left switch the thermal mode of the notebook: *Quiet*, *Balanced*, *Performance*, *Extreme* \
 and *Custom*. Fn+Q switches them too. The power limits and the fan curve belong to the profile. **Saved Profiles** \

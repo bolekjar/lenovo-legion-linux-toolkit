@@ -413,6 +413,12 @@ Section {
                     // The selection of the user replaced the binding
                     currentIndex = Qt.binding(() => grid.shownPreset)
                 }
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: "Limits of the shown threads, applied by Apply.\n\nBase frequency (no boost): the maximum at the base frequency of every thread. On the battery the firmware keeps its power limit by switching the frequency quickly between the lowest and the highest one (measured on Legion Pro 7: about 70 W, 400 <-> 4000 MHz); with the maximum at the base frequency the frequency stays even, with less heat and noise."
+                }
             }
         }
     }

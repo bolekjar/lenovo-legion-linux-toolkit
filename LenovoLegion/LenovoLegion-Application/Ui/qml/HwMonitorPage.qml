@@ -143,7 +143,8 @@ SettingsPage {
              + name + " Min Frequency: " + range.min + " MHz\n"
              + name + " Max Frequency: " + range.max + " MHz\n"
              + name + " Scale Min Frequency: " + range.scaleMin + " MHz\n"
-             + name + " Scale Max Frequency: " + range.scaleMax + " MHz"
+             + name + " Scale Max Frequency: " + range.scaleMax + " MHz\n\n"
+             + "On the battery the firmware keeps its power limit by switching the frequency quickly between the lowest and the highest one (measured on Legion Pro 7: about 70 W, 400 <-> 4000 MHz, about 1.9 GHz on average), the charts show the drops. A maximum at the base frequency (CPU Freq Control, preset Base frequency) keeps the frequency even."
     }
 
     readonly property var performanceRange: (frequencyRange(performance))
