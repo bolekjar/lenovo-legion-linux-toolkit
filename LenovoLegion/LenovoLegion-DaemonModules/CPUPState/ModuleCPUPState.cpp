@@ -34,8 +34,8 @@ public:
     SettingsPolicy settingsPolicy() const override
     {
         /*
-         * Before the threads (CPUOptions 10: the status changes the governors) and the frequencies (CPUFrequency 20:
-         * turbo changes the range of the hardware)
+         * After the threads are online (CPUOptions 3: turbo updates the limits of the online threads only) and before
+         * the frequencies (CPUFrequency 20: turbo changes the range of the hardware)
          */
         return { .persistent = true, .order = 5, .customOnly = false };
     }

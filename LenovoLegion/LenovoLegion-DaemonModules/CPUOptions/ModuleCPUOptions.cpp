@@ -36,7 +36,11 @@ public:
 
     SettingsPolicy settingsPolicy() const override
     {
-        return { .persistent = true, .order = 10, .customOnly = false };
+        /*
+         * The threads online before the P-State (5): intel_pstate updates the limits (cpuinfo_max_freq) of the online
+         * threads only when turbo is switched, a thread switched on later keeps the limits of the other turbo state
+         */
+        return { .persistent = true, .order = 3, .customOnly = false };
     }
 
 protected:

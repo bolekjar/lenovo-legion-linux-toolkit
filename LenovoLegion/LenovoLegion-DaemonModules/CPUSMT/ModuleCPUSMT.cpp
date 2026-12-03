@@ -36,10 +36,10 @@ public:
     SettingsPolicy settingsPolicy() const override
     {
         /*
-         * Before the threads (CPUOptions 10): SMT on switches all sibling threads on, the threads switched off one by
+         * Before the threads (CPUOptions 3): SMT on switches all sibling threads on, the threads switched off one by
          * one are switched off after it; their frequencies (CPUFrequency 20) after both
          */
-        return { .persistent = true, .order = 8, .customOnly = false };
+        return { .persistent = true, .order = 2, .customOnly = false };
     }
 
 protected:

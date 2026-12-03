@@ -34,8 +34,8 @@ public:
     SettingsPolicy settingsPolicy() const override
     {
         /*
-         * Before the threads (CPUOptions 10: the mode changes the governors) and the frequencies (CPUFrequency 20:
-         * boost changes the range of the hardware)
+         * After the threads are online (CPUOptions 3) and before the frequencies (CPUFrequency 20: boost changes the
+         * range of the hardware)
          */
         return { .persistent = true, .order = 6, .customOnly = false };
     }
