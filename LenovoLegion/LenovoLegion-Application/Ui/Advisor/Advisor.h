@@ -151,6 +151,12 @@ private:
     QTimer            m_timer;
     QSet<QString>     m_dataTypes;        // data types of the rules and metrics
     QHash<QString,DataSource*> m_ownSources;
+
+    /*
+     * HW monitor of the daemon: its history (of the charts) is switched together with the statistics
+     */
+    DataSource* hwMonitor();
+    DataSource* m_hwMonitor = nullptr;
     QStringList       m_ignored;
     QVariantList      m_metrics;
     QString           m_headline;

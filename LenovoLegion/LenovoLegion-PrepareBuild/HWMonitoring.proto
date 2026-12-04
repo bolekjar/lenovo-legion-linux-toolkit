@@ -37,7 +37,35 @@ message HardwareMonitor
     };
 
 
+    /*
+     * History of the charts of the HW monitor, sent only for a request with history (HardwareMonitorRequest): a sample
+     * every second while collecting (the switch "Collect power statistics" of the GUI), the oldest first
+     */
+    message Series {
+        string         name   = 1;      // "cpu_power" (W), "cpu_freq", "cpu_freq_p", "cpu_freq_e" (MHz, average of the
+                                        // online threads, P / E only on a hybrid CPU), "temp<i>" (°C), "fan<i>" (RPM),
+                                        // <i> = the index of legion.temps / legion.fans
+        repeated float values = 2;      // NaN: no value in the sample
+    }
+
+    message History {
+        uint32          interval_ms = 1;
+        repeated Series series      = 2;
+    }
+
     Legion              legion      = 1;
     IntelPowerRapl      intel_power = 2;
     repeated CPUXFreq   cpux_freq   = 3;
+
+    History             history         = 4;   // only for a request with history
+    bool                history_enabled = 5;   // the history is collected (default true, saved)
+    uint32              history_minutes = 6;   // length of the history: 10 (default) or 30 minutes (saved)
+}
+
+/*
+ * Request of GET (legion.ui.request of HW_MONITORING): history = also the history of the charts (about 100 kB)
+ */
+message HardwareMonitorRequest
+{
+    bool history = 1;
 }

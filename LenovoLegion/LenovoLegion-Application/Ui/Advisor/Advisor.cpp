@@ -475,6 +475,22 @@ void Advisor::setStatisticsEnabled(bool enabled)
     {
         gpu->applyValues({ { "statistics_enabled", enabled } });
     }
+
+    if(DataSource* monitor = hwMonitor(); monitor->available())
+    {
+        monitor->applyValues({ { "history_enabled", enabled } });
+    }
+}
+
+DataSource *Advisor::hwMonitor()
+{
+    if(m_hwMonitor == nullptr)
+    {
+        m_hwMonitor = new DataSource(this);
+        m_hwMonitor->setDataType("HW_MONITORING");
+    }
+
+    return m_hwMonitor;
 }
 
 void Advisor::resetToDefaults()
@@ -492,6 +508,11 @@ void Advisor::resetToDefaults()
     if(DataSource* gpu = m_ownSources.value("NVIDIA_NWML"); gpu != nullptr && gpu->available())
     {
         gpu->applyValues({ { "statistics_enabled", true } });
+    }
+
+    if(DataSource* monitor = hwMonitor(); monitor->available())
+    {
+        monitor->applyValues({ { "history_enabled", true }, { "history_minutes", 10 } });
     }
 
     if(!m_enabled)

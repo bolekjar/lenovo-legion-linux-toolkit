@@ -44,7 +44,7 @@ SettingsPage {
         ["FanOptionData", "Fan"], ["CPUsControlData", "CPU threads"], ["CPUSMTData", "SMT"], ["CPUFrequencyData", "CPU frequency"],
         ["CPUPStateData", "P-State"], ["CPUAmdPStateData", "AMD P-State"], ["CPUUncoreData", "Uncore"], ["CPUTccData", "TCC offset"],
         ["IntelMSRData", "CPU voltage"], ["NvidiaNvmlData", "NVIDIA GPU"], ["IGPUFrequencyData", "iGPU"], ["PCIeASPMData", "PCIe ASPM"],
-        ["OtherData", "Device"], ["RGB4ZoneData", "Keyboard"], ["PowerStatisticsData", "Statistics"]
+        ["OtherData", "Device"], ["RGB4ZoneData", "Keyboard"], ["PowerStatisticsData", "Statistics"], ["HWMonData", "HW monitor"]
     ]
 
     // Chips of a saved profile: the label of the group and the saved values in the tool tip (title, "Label: value" lines)

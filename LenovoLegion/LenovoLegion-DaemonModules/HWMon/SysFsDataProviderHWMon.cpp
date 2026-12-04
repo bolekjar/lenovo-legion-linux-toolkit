@@ -10,11 +10,15 @@
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverIntelPowercapRapl.h>
 #include <Drivers/SysFsDriverCPUXList.h>
+#include <Drivers/SysFsDriverCPUCore.h>
+#include <Drivers/SysFsDriverCPUAtom.h>
 
 #include <HWMonitoring.pb.h>
 
 
 #include <KitLog.h>
+
+#include <algorithm>
 
 
 namespace LenovoLegionDaemon::Kit {
@@ -23,11 +27,9 @@ SysFsDataProviderHWMon::SysFsDataProviderHWMon(SysFsDriverManager* sysFsDriverMa
 
 
 
-QByteArray SysFsDataProviderHWMon::serializeAndGetData()
+legion::messages::HardwareMonitor SysFsDataProviderHWMon::read()
 {
     legion::messages::HardwareMonitor hardwareMonitoring;
-    QByteArray                        byteArray;
-
 
     LOG_T(__PRETTY_FUNCTION__);
 
@@ -129,18 +131,291 @@ QByteArray SysFsDataProviderHWMon::serializeAndGetData()
         }
     }
 
-    byteArray.resize(hardwareMonitoring.ByteSizeLong());
-    if(!hardwareMonitoring.SerializeToArray(byteArray.data(),byteArray.size()))
-    {
-        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::SERIALIZE_ERROR,"Serialize of data message error !");
-    }
-
-    return byteArray;
+    return hardwareMonitoring;
 }
 
-QByteArray SysFsDataProviderHWMon::deserializeAndSetData(const QByteArray &)
+QByteArray SysFsDataProviderHWMon::serializeAndGetData()
 {
+    legion::messages::HardwareMonitor data = read();
+
+    data.set_history_enabled(m_historyEnabled);
+    data.set_history_minutes(m_historyMinutes);
+
+    return serializeMessage(data);
+}
+
+QByteArray SysFsDataProviderHWMon::serializeAndGetData(const QByteArray &requestData)
+{
+    const auto request = parseMessage<legion::messages::HardwareMonitorRequest>(requestData);
+
+    legion::messages::HardwareMonitor data = read();
+
+    data.set_history_enabled(m_historyEnabled);
+    data.set_history_minutes(m_historyMinutes);
+
+    if(request.history())
+    {
+        history(data);
+    }
+
+    return serializeMessage(data);
+}
+
+QByteArray SysFsDataProviderHWMon::settableData(const QByteArray &data, Origin origin)
+{
+    return settableMessage<legion::messages::HardwareMonitor>(data,[this,origin](legion::messages::HardwareMonitor& monitor) {
+        /*
+         * Only the switch and the length of the history are written, the rest is read only
+         */
+        const bool     hasEnabled = monitor.has_history_enabled();
+        const bool     enabled    = monitor.history_enabled();
+        const bool     hasMinutes = monitor.has_history_minutes();
+        const uint32_t minutes    = monitor.history_minutes();
+
+        monitor.Clear();
+
+        if(hasEnabled)
+        {
+            monitor.set_history_enabled(enabled);
+        }
+
+        if(hasMinutes && minutes != 10 && minutes != 30)
+        {
+            skipField(origin,QString("HW monitor history_minutes=%1").arg(minutes),"10 or 30");
+        }
+        else if(hasMinutes)
+        {
+            monitor.set_history_minutes(minutes);
+        }
+    });
+}
+
+QByteArray SysFsDataProviderHWMon::deserializeAndSetData(const QByteArray &data)
+{
+    const auto monitor = parseMessage<legion::messages::HardwareMonitor>(settableData(data,Origin::REQUEST));
+
+    setHistory(monitor.has_history_enabled() ? monitor.history_enabled() : m_historyEnabled,
+               monitor.has_history_minutes() ? monitor.history_minutes() : m_historyMinutes);
+
     return {};
+}
+
+void SysFsDataProviderHWMon::setHistory(bool enabled, uint32_t minutes)
+{
+    m_historyMinutes = minutes;
+    m_historyEnabled = enabled;
+
+    while(m_samples.size() > m_historyMinutes * 60)
+    {
+        m_samples.pop_front();
+    }
+
+    if(enabled && m_timerId == -1)
+    {
+        LOG_D("HW monitor: history collected");
+        m_timerId = startTimer(std::chrono::milliseconds(HISTORY_INTERVAL_MS));
+    }
+    else if(!enabled && m_timerId != -1)
+    {
+        LOG_D("HW monitor: history stopped");
+        killTimer(m_timerId);
+        m_timerId = -1;
+        m_samples.clear();
+        m_lastEnergy.reset();
+    }
+}
+
+void SysFsDataProviderHWMon::init()
+{
+    clean();
+
+    if(m_historyEnabled)
+    {
+        m_timerId = startTimer(std::chrono::milliseconds(HISTORY_INTERVAL_MS));
+    }
+}
+
+void SysFsDataProviderHWMon::clean()
+{
+    if(m_timerId != -1)
+    {
+        killTimer(m_timerId);
+        m_timerId = -1;
+    }
+
+    m_samples.clear();
+    m_lastEnergy.reset();
+}
+
+void SysFsDataProviderHWMon::timerEvent(QTimerEvent *event)
+{
+    if(event->timerId() == m_timerId)
+    {
+        sample();
+    }
+}
+
+std::vector<int> SysFsDataProviderHWMon::cpusOf(const char *driver) const
+{
+    std::vector<int> cpus;
+
+    if(!m_sysFsDriverManager->isLoaded(driver))
+    {
+        return cpus;
+    }
+
+    const auto list = getOptionalData(SysFsDriverCPUCore::CPUCore(m_sysFsDriverManager->getDriverDesriptor(driver)).m_cpus);
+
+    /*
+     * "0-7,16-19"
+     */
+    for(const QString& range : list.value_or(QString()).trimmed().split(',',Qt::SkipEmptyParts))
+    {
+        const int first = range.section('-',0,0).toInt();
+        const int last  = range.contains('-') ? range.section('-',1,1).toInt() : first;
+
+        for(int cpu = first; cpu <= last; ++cpu)
+        {
+            cpus.push_back(cpu);
+        }
+    }
+
+    return cpus;
+}
+
+float SysFsDataProviderHWMon::average(const legion::messages::HardwareMonitor &data, const std::vector<int> &cpus)
+{
+    double sum   = 0;
+    int    count = 0;
+
+    for(const int cpu : cpus)
+    {
+        if(cpu < data.cpux_freq_size() && data.cpux_freq(cpu).cpu_online() && data.cpux_freq(cpu).cpu_scaling_cur_freq() > 0)
+        {
+            sum += data.cpux_freq(cpu).cpu_scaling_cur_freq() / 1000.0;
+            ++count;
+        }
+    }
+
+    return count > 0 ? static_cast<float>(sum / count) : qQNaN();
+}
+
+void SysFsDataProviderHWMon::sample()
+{
+    legion::messages::HardwareMonitor data;
+
+    try
+    {
+        data = read();
+    }
+    catch(const std::exception& ex)
+    {
+        LOG_D(QString("HW monitor: history sample not read: ").append(ex.what()));
+        return;
+    }
+
+    Sample sample;
+
+    /*
+     * CPU power: the RAPL energy (uJ) per time
+     */
+    if(data.has_intel_power() && data.intel_power().power_cap_cpu_energy() > 0)
+    {
+        const quint64 energy = data.intel_power().power_cap_cpu_energy();
+        const auto    now    = std::chrono::steady_clock::now();
+
+        if(m_lastEnergy && energy >= *m_lastEnergy)
+        {
+            const double seconds = std::chrono::duration<double>(now - m_lastEnergyTime).count();
+
+            if(seconds > 0.1)
+            {
+                sample.cpuPower = static_cast<float>((energy - *m_lastEnergy) / 1e6 / seconds);
+            }
+        }
+
+        m_lastEnergy     = energy;
+        m_lastEnergyTime = now;
+    }
+
+    std::vector<int> all;
+
+    for(int cpu = 0; cpu < data.cpux_freq_size(); ++cpu)
+    {
+        all.push_back(cpu);
+    }
+
+    sample.freq = average(data,all);
+
+    const std::vector<int> efficient = cpusOf(SysFsDriverCPUAtom::DRIVER_NAME);
+
+    if(!efficient.empty())
+    {
+        sample.freqP = average(data,cpusOf(SysFsDriverCPUCore::DRIVER_NAME));
+        sample.freqE = average(data,efficient);
+    }
+
+    for(const auto& temp : data.legion().temps())
+    {
+        sample.temps.push_back(static_cast<float>(temp.temp_value() / 1000.0));
+    }
+
+    for(const auto& fan : data.legion().fans())
+    {
+        sample.fans.push_back(static_cast<float>(fan.fan_speed()));
+    }
+
+    m_samples.push_back(std::move(sample));
+
+    while(m_samples.size() > m_historyMinutes * 60)
+    {
+        m_samples.pop_front();
+    }
+}
+
+void SysFsDataProviderHWMon::history(legion::messages::HardwareMonitor &data) const
+{
+    auto* history = data.mutable_history();
+
+    history->set_interval_ms(HISTORY_INTERVAL_MS);
+
+    auto series = [&](const QString& name,auto value) {
+        auto* item = history->add_series();
+
+        item->set_name(name.toStdString());
+
+        for(const Sample& sample : m_samples)
+        {
+            item->add_values(value(sample));
+        }
+    };
+
+    if(m_samples.empty())
+    {
+        return;
+    }
+
+    series("cpu_power",[](const Sample& sample) { return sample.cpuPower; });
+    series("cpu_freq",[](const Sample& sample) { return sample.freq; });
+
+    if(std::any_of(m_samples.begin(),m_samples.end(),[](const Sample& sample) { return !qIsNaN(sample.freqE); }))
+    {
+        series("cpu_freq_p",[](const Sample& sample) { return sample.freqP; });
+        series("cpu_freq_e",[](const Sample& sample) { return sample.freqE; });
+    }
+
+    const size_t temps = m_samples.back().temps.size();
+    const size_t fans  = m_samples.back().fans.size();
+
+    for(size_t i = 0; i < temps; ++i)
+    {
+        series(QString("temp%1").arg(i),[i](const Sample& sample) { return i < sample.temps.size() ? sample.temps[i] : qQNaN(); });
+    }
+
+    for(size_t i = 0; i < fans; ++i)
+    {
+        series(QString("fan%1").arg(i),[i](const Sample& sample) { return i < sample.fans.size() ? sample.fans[i] : qQNaN(); });
+    }
 }
 
 

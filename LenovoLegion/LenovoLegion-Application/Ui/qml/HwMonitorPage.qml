@@ -7,7 +7,9 @@
 //  - temperatures (30..110 °C) and fan speeds (min..max + 100 RPM) of the Legion sensors,
 //  - data reloaded every 500 ms in a worker thread (DataSource.interval),
 //  - check boxes of "CPU Details" and "GPU details" open the detail windows (frequency per thread, NVIDIA GPU),
-//    the windows take the data of the page and add samples only while shown.
+//    the windows take the data of the page and add samples only while shown,
+//  - the history of the daemon (a sample per second, while the power statistics are collected) fills the charts when the
+//    page opens; the time window 1 / 10 / 30 min of all charts (a longer one: 100 bars of the maximum of their part).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -225,6 +227,76 @@ SettingsPage {
         nvmlSource: nvml
     }
 
+    // History of the charts kept by the daemon (HWMon): read once, it fills the charts when the page opens
+    DataSource {
+        id: hwHistory
+
+        dataType: "HW_MONITORING"
+        request: ({ "history": true })
+    }
+
+    property bool historySeeded: false
+
+    function seedHistory() {
+        if (historySeeded || !hwHistory.available)
+            return
+
+        const charts = { "cpu_power": cpuPowerChart, "cpu_freq": cpuAverage, "cpu_freq_p": pAverage, "cpu_freq_e": eAverage }
+
+        for (let i = 0; i < hwHistory.count("history.series", hwHistory.revision); ++i) {
+            const name   = String(hwHistory.value("history.series[" + i + "].name", hwHistory.revision))
+            const values = hwHistory.repeatedValues("history.series[" + i + "].values", hwHistory.revision)
+            const chart  = charts[name] ?? (name.startsWith("temp") ? temps.itemAt(Number(name.slice(4)))
+                                         : name.startsWith("fan") ? fans.itemAt(Number(name.slice(3))) : null)
+
+            if (chart)
+                chart.seed(values)
+        }
+
+        historySeeded = true
+    }
+
+    Connections {
+        target: hwHistory
+
+        function onMessageChanged() { Qt.callLater(page.seedHistory) }
+    }
+
+    Component.onCompleted: Qt.callLater(page.seedHistory)
+
+    // Time window of all charts (seconds, 0 = the last 100 live samples)
+    property int historyWindow: 0
+
+    RowLayout {
+        Layout.fillWidth: true
+
+        Item {
+            Layout.fillWidth: true
+        }
+
+        Label {
+            text: "Time window"
+            color: theme.text
+        }
+
+        ThemedComboBox {
+            id: windowCombo
+
+            readonly property var windows: [0, 600, 1800]
+
+            implicitWidth: 140
+            model: ["1 min (live)", "10 min", "30 min"]
+            currentIndex: windows.indexOf(page.historyWindow)
+            onActivated: index => page.historyWindow = windows[index]
+
+            ThemedToolTip {
+                visible: parent.hovered
+                delay: 500
+                text: "Time window of the charts: 1 min shows every live sample, 10 and 30 min the history of the daemon (a sample every second, collected while the power statistics are on, see Settings) – every bar is the maximum of its part, the peaks stay visible."
+            }
+        }
+    }
+
     // All groups in one row, the width is divided by the number of the charts (charts of the same width):
     // tiny preferred widths, the whole width is distributed by the stretch factors
     RowLayout {
@@ -244,6 +316,7 @@ SettingsPage {
             RowLayout {
                 HistoryChart {
                     id: cpuAverage
+                    windowSeconds: page.historyWindow
                     Layout.fillWidth: true
                     twoLines: true
                     title: "Avg [%1 MHz]"
@@ -255,6 +328,7 @@ SettingsPage {
 
                 HistoryChart {
                     id: pAverage
+                    windowSeconds: page.historyWindow
                     visible: page.hybrid
                     Layout.fillWidth: true
                     twoLines: true
@@ -267,6 +341,7 @@ SettingsPage {
 
                 HistoryChart {
                     id: eAverage
+                    windowSeconds: page.historyWindow
                     visible: page.hybrid
                     Layout.fillWidth: true
                     twoLines: true
@@ -292,6 +367,7 @@ SettingsPage {
             RowLayout {
                 HistoryChart {
                     id: cpuPowerChart
+                    windowSeconds: page.historyWindow
                     Layout.fillWidth: true
                     twoLines: true
                     title: "CPU Power [%1 W]"
@@ -302,6 +378,7 @@ SettingsPage {
 
                 HistoryChart {
                     id: gpuPowerChart
+                    windowSeconds: page.historyWindow
                     visible: page.dgpuShown
                     Layout.fillWidth: true
                     twoLines: true
@@ -317,6 +394,7 @@ SettingsPage {
                 // is shown also while it sleeps)
                 HistoryChart {
                     id: igpuChart
+                    windowSeconds: page.historyWindow
                     visible: page.igpuShown
                     Layout.fillWidth: true
                     twoLines: true
@@ -349,6 +427,8 @@ SettingsPage {
                     delegate: HistoryChart {
                         required property int index
 
+                        windowSeconds: page.historyWindow
+
                         readonly property string label: hw.value("legion.temps[" + index + "].temp_label", hw.revision)
 
                         Layout.fillWidth: true
@@ -380,6 +460,8 @@ SettingsPage {
 
                     delegate: HistoryChart {
                         required property int index
+
+                        windowSeconds: page.historyWindow
 
                         readonly property string label: hw.value("legion.fans[" + index + "].fan_label", hw.revision)
                         readonly property int    speedMin: hw.value("legion.fans[" + index + "].fan_speed_min", hw.revision)

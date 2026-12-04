@@ -562,7 +562,7 @@ SettingsPage {
         SwitchRow {
             visible: statistics.available
             title: "Collect power statistics"
-            description: "The daemon samples the CPU power, temperature and throttling (and the NVIDIA GPU power while the application runs) and keeps the last 10 minutes in memory. The assistant compares them with the settings. The default is on."
+            description: "The daemon samples the CPU power, temperature and throttling (and the NVIDIA GPU power while the application runs) and keeps the last 10 minutes in memory. The assistant compares them with the settings, the HW monitor shows its history right when it opens. The default is on."
             checked: statistics.value("enabled", statistics.revision) === true
             onToggled: value => advisor.setStatisticsEnabled(value)
         }
@@ -580,6 +580,25 @@ SettingsPage {
             ]
             value: statistics.value("sample_interval_ms", statistics.revision)
             onSelected: value => statistics.applyValues({ "sample_interval_ms": value })
+        }
+
+        // Length of the history of the HW monitor (module HWMon, saved by the daemon)
+        DataSource {
+            id: hwMonitor
+
+            dataType: "HW_MONITORING"
+        }
+
+        ChoiceRow {
+            visible: statistics.available && statistics.value("enabled", statistics.revision) === true && hwMonitor.available
+            title: "History of the HW monitor"
+            description: "How long the daemon keeps the history of the charts of the HW monitor (a sample every second); the charts show it when the page opens."
+            choices: [
+                { text: "10 min (default)", value: 10 },
+                { text: "30 min", value: 30 }
+            ]
+            value: hwMonitor.value("history_minutes", hwMonitor.revision)
+            onSelected: value => hwMonitor.applyValues({ "history_minutes": value })
         }
 
         // How often the assistant reads the statistics (setting of the application)

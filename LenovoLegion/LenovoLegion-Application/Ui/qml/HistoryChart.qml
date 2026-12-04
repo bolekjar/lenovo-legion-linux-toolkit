@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
-// Rolling bar chart of the last 100 values the same as HWMonitor of the widget pages:
+// Rolling bar chart of the last 100 values the same as HWMonitor of the widget pages (or of a longer window: the history
+// of a value per second, 100 bars of the maximum of their part, the peaks stay visible):
 // gray background, white bars (orange / red above the warning / critical thresholds), grid with axis labels (values, time),
 // title with the current value ("%1" in the title), tool tip
 import QtQuick
@@ -40,6 +41,21 @@ Rectangle {
     property var          history: []
     property real         value: minimum
 
+    // Window of the chart: 0 = the last 100 live samples, otherwise seconds of the long history (600, 1800)
+    property int          windowSeconds: 0
+
+    // Long history: a value per second (the maximum of the live samples of the second), filled by seed() with the
+    // history of the daemon when the page opens
+    readonly property int longSamples: 1800
+    property var          longHistory: []
+    property real         pendingMax: NaN
+    property int          pendingMs: 0
+
+    function seed(values) {
+        longHistory = values.slice(-longSamples)
+        canvas.requestPaint()
+    }
+
     function push(newValue) {
         value = newValue
 
@@ -47,8 +63,49 @@ Rectangle {
 
         values.push(newValue)
         history = values
+
+        pendingMax = isNaN(pendingMax) ? newValue : Math.max(pendingMax, newValue)
+        pendingMs += sampleInterval
+
+        if (pendingMs >= 1000) {
+            const long = longHistory.length >= longSamples ? longHistory.slice(longHistory.length - longSamples + 1) : longHistory.slice()
+
+            long.push(pendingMax)
+            longHistory = long
+            pendingMax = NaN
+            pendingMs = 0
+        }
+
         canvas.requestPaint()
     }
+
+    // Bars of the window: the live samples, or the long history in 100 parts (the maximum of a part, NaN without values),
+    // the newest on the right
+    function bars() {
+        if (windowSeconds <= 0)
+            return history
+
+        const values = longHistory.slice(-windowSeconds)
+        const part = windowSeconds / samples
+        const count = Math.ceil(values.length / part)
+        const result = []
+
+        for (let bar = 0; bar < count; ++bar) {
+            const end = values.length - Math.round((count - 1 - bar) * part)
+            const begin = Math.max(0, values.length - Math.round((count - bar) * part))
+            let max = NaN
+
+            for (let i = begin; i < end; ++i)
+                if (!isNaN(values[i]))
+                    max = isNaN(max) ? values[i] : Math.max(max, values[i])
+
+            result.push(max)
+        }
+
+        return result
+    }
+
+    onWindowSecondsChanged: canvas.requestPaint()
 
     // Narrow charts in one row of the HW monitor, a too long title is elided (the tool tip has the whole text)
     implicitWidth: 80
@@ -161,7 +218,8 @@ Rectangle {
 
             context.textBaseline = "top"
             context.textAlign = "left"
-            context.fillText("-" + Math.round(chart.samples * chart.sampleInterval / 1000) + " s", left, bottom + 2)
+            context.fillText(chart.windowSeconds > 0 ? "-" + Math.round(chart.windowSeconds / 60) + " min"
+                                                     : "-" + Math.round(chart.samples * chart.sampleInterval / 1000) + " s", left, bottom + 2)
             context.textAlign = "right"
             context.fillText("0 s", width, bottom + 2)
 
@@ -187,15 +245,19 @@ Rectangle {
             context.stroke()
 
             // Newest value on the right
+            const bars = chart.bars()
             const barWidth = plotWidth / chart.samples
-            const offset = chart.samples - chart.history.length
+            const offset = chart.samples - bars.length
 
-            // Bar of every sample in the color of its level (warning / critical history is visible)
-            for (let i = 0; i < chart.history.length; ++i) {
-                const level = Math.max(0, Math.min(1, (chart.history[i] - chart.minimum) / range))
+            // Bar of every sample in the color of its level (warning / critical history is visible), none without a value
+            for (let i = 0; i < bars.length; ++i) {
+                if (isNaN(bars[i]))
+                    continue
+
+                const level = Math.max(0, Math.min(1, (bars[i] - chart.minimum) / range))
                 const barHeight = level * plotHeight
 
-                context.fillStyle = chart.barColors[chart.level(chart.history[i])]
+                context.fillStyle = chart.barColors[chart.level(bars[i])]
                 context.fillRect(left + (offset + i) * barWidth, top + plotHeight - barHeight, Math.max(barWidth, 1), barHeight)
             }
         }

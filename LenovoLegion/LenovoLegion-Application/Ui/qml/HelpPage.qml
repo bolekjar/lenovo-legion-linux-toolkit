@@ -178,6 +178,10 @@ values are the defaults. The tool tips of the values say their default." },
 speeds. The check box in the title of the CPU and GPU groups opens a window with the details (frequency of every CPU, \
 GPU clocks and memory). The load of the integrated GPU is the share of the time it works: it sleeps between the frames, \
 the display is shown also then. The NVIDIA chart is hidden without the NVIDIA GPU (iGPU only). \
+**Time window** (1 min live, 10 min, 30 min): the daemon keeps the history of the CPU power, frequencies, temperatures \
+and fans (a sample every second while the power statistics are collected, the length in Settings), so the charts show \
+it right when the page opens; a bar of a longer window is the maximum of its part. The GPU power and the iGPU load are \
+collected only while the application runs. \
 On the battery the CPU frequency jumps between the lowest and the highest one under load: the firmware keeps its \
 power limit (about 70 W on Legion Pro 7) by switching it quickly. A maximum at the base frequency (CPU Freq Control, \
 preset *Base frequency*) keeps it even.
