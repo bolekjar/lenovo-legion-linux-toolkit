@@ -110,10 +110,11 @@ SettingsPage {
     }
 
     /*
-     * Tool tip of the settings not settable ("Module: field (reason)" of the daemon): a title, the settings grouped by
-     * the module, the same reason once ("CPU frequency: 21 settings – CPU is offline"), a note at the end
+     * Tool tip of the settings not settable ("Module: field (reason)" of the daemon), styled: a title, what happened, the
+     * settings grouped by the module with the reason once ("CPU frequency · 21 settings – CPU is offline") and the
+     * recommendation in the accent color
      */
-    function settingsTip(items, title, note) {
+    function settingsTip(items, title, intro, advice) {
         const modules = new Map()
 
         for (const item of items) {
@@ -144,18 +145,34 @@ SettingsPage {
             modules.set(module, reasons)
         }
 
-        const lines = []
+        const escape = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        const dim    = String(Qt.rgba(theme.text.r, theme.text.g, theme.text.b, 0.65))
+        const gap    = "<font size=\"1\">&nbsp;</font><br>"
+        const indent = "&nbsp;&nbsp;&nbsp;&nbsp;"
+        const result = ["<b>" + escape(title) + "</b><br>",
+                        "<font color=\"" + dim + "\">" + escape(intro) + "</font><br>", gap]
 
         for (const [module, reasons] of modules) {
-            const parts = []
+            let count = 0
 
-            for (const [reason, fields] of reasons)
-                parts.push((fields.length <= 3 ? fields.join(", ") : fields.length + " settings") + (reason.length > 0 ? " – " + reason : ""))
+            for (const fields of reasons.values())
+                count += fields.length
 
-            lines.push((moduleLabels[module] ?? module) + ": " + parts.join("; "))
+            result.push("<font color=\"" + theme.modified + "\">●</font> <b>" + escape(moduleLabels[module] ?? module) + "</b>"
+                        + (count > 1 ? " <font color=\"" + dim + "\">· " + count + " settings</font>" : "") + "<br>")
+
+            // More settings with one reason: the count is in the title already, only the reason
+            for (const [reason, fields] of reasons) {
+                const what = fields.length <= 3 ? fields.join(", ") : reasons.size > 1 ? fields.length + " settings" : ""
+
+                result.push(indent + escape(what)
+                            + (reason.length > 0 ? " <font color=\"" + dim + "\">" + (what.length > 0 ? "– " : "") + "<i>" + escape(reason) + "</i></font>" : "") + "<br>")
+            }
         }
 
-        return title + "\n\n" + lines.join("\n") + "\n\n" + note
+        result.push(gap, "<font color=\"" + theme.accent + "\"><b>💡 Recommended</b></font><br>", escape(advice))
+
+        return result.join("")
     }
 
     // Settings of a saved profile which can not be set on this hardware now (checked by the daemon without loading)
@@ -166,8 +183,9 @@ SettingsPage {
     }
 
     function incompatibleTip(items) {
-        return settingsTip(items, "Not settable on this hardware now",
-                           "The hardware or the BIOS changed since the profile was saved. The rest of the profile is applied; save it again (✎, then Save) to keep the current settings only.")
+        return settingsTip(items, "⚠ Not settable on this hardware now",
+                           "The hardware or the BIOS changed since the profile was saved. The rest of the profile is applied.",
+                           "Save the profile again (✎, then Save) to keep only what this hardware supports now.")
     }
 
     function automationBadges(name) {
@@ -873,6 +891,8 @@ SettingsPage {
             visible: markHover.hovered
             delay: 300
             text: mark.tip
+            styled: true
+            maxWidth: 480
         }
     }
 
@@ -957,8 +977,9 @@ SettingsPage {
                     skipped: modelData.skipped
                     incompatible: modelData.incompatible
                     incompatibleTip: page.incompatibleTip(modelData.incompatible)
-                    skippedTip: page.settingsTip(modelData.skipped, "Not applied at the last load",
-                                                 "The hardware changed since the profile was saved. Save it again (✎, then Save) to keep the current settings only.")
+                    skippedTip: page.settingsTip(modelData.skipped, "⚠ Partly applied at the last load",
+                                                 "These settings could not be set at that moment (e.g. on the battery or with some threads switched off). The rest of the profile was applied.",
+                                                 "Load the profile again when the condition is gone, or save it again (✎, then Save) to keep the current settings.")
                     chips: page.contentsText(modelData.contents)
                     accent: theme.accent
                     onLoadClicked: page.load(modelData.name)
@@ -1144,6 +1165,8 @@ SettingsPage {
                     visible: incompatibleHover.hovered
                     delay: 300
                     text: card.incompatibleTip
+                    styled: true
+                    maxWidth: 480
                 }
             }
 
@@ -1166,6 +1189,8 @@ SettingsPage {
                     visible: skippedHover.hovered
                     delay: 300
                     text: card.skippedTip
+                    styled: true
+                    maxWidth: 480
                 }
             }
 

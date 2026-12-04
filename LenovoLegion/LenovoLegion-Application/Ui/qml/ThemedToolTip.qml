@@ -3,14 +3,16 @@
 // formatted for reading (format()):
 //  - a short first line over more lines is the title (bold),
 //  - "Key: value" lines have the key dimmed, a term explained by a sentence ("Term: a long text") is bold,
-//  - empty lines separate the paragraphs.
+//  - empty lines separate the paragraphs;
+// a caller with its own layout gives the styled text (styled: true).
 import QtQuick
 import QtQuick.Controls
 
 ToolTip {
     id: control
 
-    property int maxWidth: 440
+    property int  maxWidth: 440
+    property bool styled: false    // the text is styled already (StyledText of the caller), not formatted
 
     leftPadding: 16
     rightPadding: 14
@@ -63,7 +65,7 @@ ToolTip {
             id: label
 
             width: parent.width
-            text: control.format(control.text)
+            text: control.styled ? control.text : control.format(control.text)
             textFormat: Text.StyledText
             font.pixelSize: theme.fontPixelSize
             color: theme.text
