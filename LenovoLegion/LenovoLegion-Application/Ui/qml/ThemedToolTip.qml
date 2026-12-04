@@ -41,7 +41,7 @@ ToolTip {
                 continue
             }
 
-            const pair = line.match(/^([A-Za-z●][\w ()\/.\-]{0,30}):\s+(.+)$/)
+            const pair = line.match(/^([A-Za-z●][\w ()\/.\-–+]{0,30}):\s+(.+)$/)
 
             // A short value: the key dimmed, the value stands out ("Governor: powersave"); a sentence: the explained term
             // in bold ("Thermal Control Circuit offset: the processor starts to throttle …")

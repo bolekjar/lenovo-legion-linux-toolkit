@@ -45,7 +45,7 @@ message FanCurve
     }
 
     // The kernel accepts only the whole curve: changed points are sent with the other points (atomic)
-    Points current_value                 = 1 [(legion.ui.field) = { atomic: true }];
+    Points current_value                 = 1 [(legion.ui.field) = { label: "Fan curve", atomic: true }];
 
     /*
      * Default Fan Curves for different modes - Legion 5/7 2021+

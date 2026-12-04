@@ -233,6 +233,11 @@ FieldPath resolve(const Descriptor *descriptor, const QString &path)
     return steps;
 }
 
+const Message* parent(const Message &message, const FieldPath &path)
+{
+    return path.empty() ? nullptr : parentOf(message,path,true);
+}
+
 std::vector<const FieldDescriptor *> descriptors(const FieldPath &path)
 {
     std::vector<const FieldDescriptor*> fields;

@@ -43,6 +43,11 @@ using FieldPath = std::vector<PathStep>;
 FieldPath resolve(const google::protobuf::Descriptor* descriptor,const QString& path);
 
 /*
+ * Message which contains the leaf of the path, nullptr if a parent is not present
+ */
+const google::protobuf::Message* parent(const google::protobuf::Message& message,const FieldPath& path);
+
+/*
  * Descriptors of the fields of the path (options of the fields)
  */
 std::vector<const google::protobuf::FieldDescriptor*> descriptors(const FieldPath& path);

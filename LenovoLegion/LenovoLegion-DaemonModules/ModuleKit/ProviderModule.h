@@ -51,6 +51,7 @@ public:
 
     void loadSettings(const Module::ISettingsStorage& storage) override;
     void checkSettings(const Module::ISettingsStorage& storage) override;
+    QByteArray savedSettings(const Module::ISettingsStorage& storage) override { return readSettings(storage); }
     void saveSettings(Module::ISettingsStorage& storage) override;
 
 protected:

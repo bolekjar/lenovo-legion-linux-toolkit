@@ -102,6 +102,18 @@ public:
     QStringList checkProfile(DataProviderManager* dataProviderManager,const QString& name);
 
     /*
+     * The settings of the profile as the messages of the modules (shown to the user)
+     */
+    struct SavedGroup
+    {
+        QString    group;       // settings group of the module (Profile::contents)
+        quint8     dataType;
+        QByteArray message;
+    };
+
+    std::vector<SavedGroup> savedGroups(DataProviderManager* dataProviderManager,const QString& name);
+
+    /*
      * A module skipped a value of a request (IModuleHost::reportSkipped): collected while the saved settings or a profile
      * are applied (true), otherwise false
      */

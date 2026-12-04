@@ -21,9 +21,20 @@ message Profiles
                                            // charger, on the battery they are skipped with the custom settings
         repeated string skipped = 6;       // settings not applied when it is the last loaded profile (not
                                            // settable now: "CPUFrequency: CPU16 scaling_max_freq (CPU is offline)")
+        /*
+         * The saved settings of a module as its message (the message of the data type), shown to the user
+         */
+        message SavedGroup
+        {
+            string group     = 1;      // settings group of the module (one of contents)
+            uint32 data_type = 2;      // DataType of the message
+            bytes  message   = 3;
+        }
+
         repeated string incompatible = 7;  // settings which can not be set on this hardware now, checked without loading
                                            // ("NvidiaNvml: gpu_offset=100 (no NVIDIA GPU device)"); the charger is not
                                            // checked (power_profile tells it)
+        repeated SavedGroup saved = 8;
     }
 
     repeated Profile profiles = 1;

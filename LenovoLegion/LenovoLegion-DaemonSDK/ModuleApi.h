@@ -22,7 +22,7 @@ namespace LenovoLegionDaemon::Module {
 /*
  * Increase on every incompatible change of the SDK (headers in this directory)
  */
-constexpr uint32_t ABI_VERSION = 5;   // 4: IModuleHost::reportSkipped, 5: IModule::checkSettings
+constexpr uint32_t ABI_VERSION = 5;   // 4: IModuleHost::reportSkipped, 5: IModule::checkSettings, savedSettings
 
 /*
  * Legacy data type is not used, the framework assigns one (dynamic data types, LIST_MODULES)

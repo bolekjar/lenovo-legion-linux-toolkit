@@ -31,25 +31,32 @@ SettingsPage {
                           powerProfile: Number(profiles.value("profiles[" + i + "].power_profile", profiles.revision) ?? 0),
                           skipped: profiles.repeatedValues("profiles[" + i + "].skipped", profiles.revision),
                           incompatible: profiles.repeatedValues("profiles[" + i + "].incompatible", profiles.revision),
+                          saved: profiles.describeSaved("profiles[" + i + "].saved", profiles.revision),
                           contents: profiles.repeatedValues("profiles[" + i + "].contents", profiles.revision) })
 
         return result.sort((a, b) => b.savedAt - a.savedAt || a.name.localeCompare(b.name))
     }
 
-    // Settings groups of the daemon modules -> labels of the contents, in the order of the pages
+    // Settings groups of the daemon modules (Profile.contents, the settings group of the module) -> labels of the
+    // contents, in the order of the pages
     readonly property var contentLabels: [
-        ["PowerProfile", "Power profile"], ["CPUPower", "CPU power"], ["GPUPower", "GPU power"], ["FanCurve", "Fan curve"],
-        ["FanOption", "Fan"], ["CPUOptions", "CPU threads"], ["CPUSMT", "SMT"], ["CPUFrequency", "CPU frequency"],
-        ["CPUPState", "P-State"], ["CPUAmdPState", "AMD P-State"], ["CPUUncore", "Uncore"], ["CPUTcc", "TCC offset"],
-        ["IntelMSRData", "CPU voltage"], ["NvidiaNvml", "NVIDIA GPU"], ["IGPUFrequency", "iGPU"], ["PCIeASPM", "PCIe ASPM"],
-        ["Other", "Device"], ["RGB4Zone", "Keyboard"], ["PowerStatistics", "Statistics"]
+        ["PowerProfileData", "Power profile"], ["CPUPowerData", "CPU power"], ["GPUPowerData", "GPU power"], ["FanCurveData", "Fan curve"],
+        ["FanOptionData", "Fan"], ["CPUsControlData", "CPU threads"], ["CPUSMTData", "SMT"], ["CPUFrequencyData", "CPU frequency"],
+        ["CPUPStateData", "P-State"], ["CPUAmdPStateData", "AMD P-State"], ["CPUUncoreData", "Uncore"], ["CPUTccData", "TCC offset"],
+        ["IntelMSRData", "CPU voltage"], ["NvidiaNvmlData", "NVIDIA GPU"], ["IGPUFrequencyData", "iGPU"], ["PCIeASPMData", "PCIe ASPM"],
+        ["OtherData", "Device"], ["RGB4ZoneData", "Keyboard"], ["PowerStatisticsData", "Statistics"]
     ]
 
-    function contentsText(groups) {
-        const known = contentLabels.filter(entry => groups.includes(entry[0])).map(entry => entry[1])
-        const other = groups.filter(group => !contentLabels.some(entry => entry[0] === group))
+    // Chips of a saved profile: the label of the group and the saved values in the tool tip (title, "Label: value" lines)
+    function contentChips(groups, saved) {
+        const ordered = contentLabels.filter(entry => groups.includes(entry[0]))
+                        .concat(groups.filter(group => !contentLabels.some(entry => entry[0] === group)).map(group => [group, group]))
 
-        return known.concat(other)
+        return ordered.map(entry => {
+            const lines = saved[entry[0]] ?? []
+
+            return { text: entry[1], details: lines.length > 0 ? entry[1] + "\n" + lines.join("\n") : "" }
+        })
     }
 
     // Data of the presets (other data types than the profiles of the daemon)
@@ -101,10 +108,12 @@ SettingsPage {
     // Rules of a saved profile, shown on its card
     // Modules of the daemon -> labels of the settings (the groups of the contents and the modules without a group)
     readonly property var moduleLabels: {
-        const labels = { "IntelMSR": "CPU voltage", "OtherGpuSwitch": "GPU switch", "GPURuntimePM": "dGPU power management" }
+        const labels = { "CPUOptions": "CPU threads", "OtherGpuSwitch": "GPU switch", "GPURuntimePM": "dGPU power management" }
 
+        // The name of a module is its settings group without "Data" (CPUOptions: CPUsControlData above)
         for (const [group, label] of contentLabels)
-            labels[group.replace(/Data$/, "")] = label
+            if (labels[group.replace(/Data$/, "")] === undefined)
+                labels[group.replace(/Data$/, "")] = label
 
         return labels
     }
@@ -980,7 +989,7 @@ SettingsPage {
                     skippedTip: page.settingsTip(modelData.skipped, "⚠ Partly applied at the last load",
                                                  "These settings could not be set at that moment (e.g. on the battery or with some threads switched off). The rest of the profile was applied.",
                                                  "Load the profile again when the condition is gone, or save it again (✎, then Save) to keep the current settings.")
-                    chips: page.contentsText(modelData.contents)
+                    chips: page.contentChips(modelData.contents, modelData.saved)
                     accent: theme.accent
                     onLoadClicked: page.load(modelData.name)
                     onEditClicked: page.edit(modelData)
@@ -1241,8 +1250,14 @@ SettingsPage {
                 Repeater {
                     model: card.chips
 
+                    // A chip is a text (presets) or { text, details } (saved profiles: the saved values in the tool tip)
                     delegate: Rectangle {
-                        required property string modelData
+                        id: chip
+
+                        required property var modelData
+
+                        readonly property string text:    typeof modelData === "string" ? modelData : modelData.text
+                        readonly property string details: typeof modelData === "string" ? "" : modelData.details
 
                         implicitWidth: chipText.implicitWidth + 14
                         implicitHeight: chipText.implicitHeight + 6
@@ -1251,11 +1266,24 @@ SettingsPage {
                         border.width: 1
                         border.color: Qt.rgba(card.accent.r, card.accent.g, card.accent.b, 0.45)
 
+                        HoverHandler {
+                            id: chipHover
+
+                            enabled: chip.details.length > 0
+                        }
+
+                        ThemedToolTip {
+                            visible: chipHover.hovered
+                            delay: 400
+                            maxWidth: 520
+                            text: chip.details
+                        }
+
                         Label {
                             id: chipText
 
                             anchors.centerIn: parent
-                            text: parent.modelData
+                            text: chip.text
                             font.pixelSize: theme.fontPixelSize - 2
                             color: theme.listText
                         }

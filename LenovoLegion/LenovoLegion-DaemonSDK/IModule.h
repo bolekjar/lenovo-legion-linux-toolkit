@@ -103,6 +103,12 @@ public:
      */
     virtual void checkSettings(const ISettingsStorage&)  {}
 
+    /*
+     * Saved settings (a profile) as the message of the module (the same as get()/set()), empty without them: shown to the
+     * user, nothing is applied
+     */
+    virtual QByteArray savedSettings(const ISettingsStorage&) { return {}; }
+
     /* Read current state of the hardware and save it */
     virtual void saveSettings(ISettingsStorage&)         {}
 

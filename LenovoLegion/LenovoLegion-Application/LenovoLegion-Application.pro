@@ -78,6 +78,7 @@ SOURCES += \
         Ui/KeyboardLayout.cpp \
         Ui/PageSources.cpp \
         Ui/Reflection.cpp \
+        Ui/SettingsDescription.cpp \
         Ui/Theme.cpp
 
 HEADERS += \
@@ -100,6 +101,7 @@ HEADERS += \
         Ui/KeyboardLayout.h \
         Ui/PageSources.h \
         Ui/Reflection.h \
+        Ui/SettingsDescription.h \
         Ui/Theme.h
 
 RESOURCES += \

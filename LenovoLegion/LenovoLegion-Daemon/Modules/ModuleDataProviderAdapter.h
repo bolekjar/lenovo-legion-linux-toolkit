@@ -86,6 +86,16 @@ public:
     void checkSettings(const QString& prefix);
 
     /*
+     * The settings with the prefix as the message of the module (IModule::savedSettings), empty without them
+     */
+    QByteArray savedSettings(const QString& prefix);
+
+    /*
+     * Group of the settings of the module (a profile contains the same groups)
+     */
+    QString settingsGroup() const;
+
+    /*
      * SettingsPolicy::deviceMemory: the saved settings without applying them (start without "apply settings on start")
      */
     void loadState();
@@ -105,7 +115,6 @@ private:
     static quint8 checkInfo(const Module::Info* info);
 
     void    checkRunning() const;
-    QString settingsGroup() const;
 
 private:
 

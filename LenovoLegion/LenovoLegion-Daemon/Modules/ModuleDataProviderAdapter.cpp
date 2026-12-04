@@ -205,6 +205,22 @@ void ModuleDataProviderAdapter::checkSettings(const QString &prefix)
     m_host->callModule("check settings",[this,&storage] { m_module->checkSettings(storage); });
 }
 
+QByteArray ModuleDataProviderAdapter::savedSettings(const QString &prefix)
+{
+    QByteArray message;
+
+    if(!settingsPolicy().persistent)
+    {
+        return message;
+    }
+
+    ModuleSettingsStorage storage(QString(prefix).append(settingsGroup()));
+
+    m_host->callModule("saved settings",[this,&storage,&message] { message = m_module->savedSettings(storage); });
+
+    return message;
+}
+
 void ModuleDataProviderAdapter::loadState()
 {
     if(!settingsPolicy().persistent || !settingsPolicy().deviceMemory)

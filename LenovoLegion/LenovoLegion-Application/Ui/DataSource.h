@@ -224,6 +224,7 @@ public:
     Q_INVOKABLE QVariant     daemonValue(const QString& path,int revision) const    { Q_UNUSED(revision) return daemonValue(path); }
     Q_INVOKABLE QVariantList repeatedValues(const QString& path,int revision) const { Q_UNUSED(revision) return repeatedValues(path); }
     Q_INVOKABLE int          count(const QString& path,int revision) const          { Q_UNUSED(revision) return count(path); }
+    Q_INVOKABLE QVariantMap  describeSaved(const QString& path,int revision) const  { Q_UNUSED(revision) return describeSaved(path); }
     Q_INVOKABLE bool         present(const QString& path,int revision) const        { Q_UNUSED(revision) return present(path); }
     Q_INVOKABLE QVariant     data(const QString& field,int revision) const          { Q_UNUSED(revision) return data(field); }
 
@@ -273,6 +274,12 @@ public:
      * Number of elements of a repeated field in the data from the daemon (CPUs, ranges of the CPU topology)
      */
     Q_INVOKABLE int count(const QString& path) const;
+
+    /*
+     * Saved settings of modules for the user: path of a repeated message with group, data_type and message (the message
+     * of the data type, Profiles.Profile.saved) -> map group -> lines ("Label: value", SettingsDescription)
+     */
+    Q_INVOKABLE QVariantMap describeSaved(const QString& path) const;
 
     /*
      * Whole field of the data from the daemon as QML values (Reflection::toVariant): a message is an object of its

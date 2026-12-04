@@ -296,6 +296,26 @@ QStringList DaemonSettingsManager::checkProfile(DataProviderManager* dataProvide
     return *m_skipped;
 }
 
+std::vector<DaemonSettingsManager::SavedGroup> DaemonSettingsManager::savedGroups(DataProviderManager* dataProviderManager,const QString& name)
+{
+    std::vector<SavedGroup> groups;
+
+    if (!SettingsProfiles().exists(name)) {
+        return groups;
+    }
+
+    for (auto* module : persistentModules(dataProviderManager)) {
+
+        const QByteArray message = module->savedSettings(SettingsProfiles::prefix(name));
+
+        if (!message.isEmpty()) {
+            groups.push_back({ module->settingsGroup(), module->m_dataType, message });
+        }
+    }
+
+    return groups;
+}
+
 void DaemonSettingsManager::deleteProfile(const QString& name)
 {
     checkProfileName(name);

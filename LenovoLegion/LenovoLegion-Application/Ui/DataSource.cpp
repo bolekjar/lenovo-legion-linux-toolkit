@@ -13,6 +13,7 @@
 
 #include "../LenovoLegion-PrepareBuild/DaemonSettings.pb.h"
 #include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
+#include "SettingsDescription.h"
 #include "../LenovoLegion-PrepareBuild/Notification.pb.h"
 #include "../LenovoLegion-PrepareBuild/UiOptions.pb.h"
 
@@ -1134,6 +1135,75 @@ QVariantList DataSource::repeatedValues(const QString &path) const
     }
 
     return Reflection::repeatedValues(*m_message,fields);
+}
+
+QVariantMap DataSource::describeSaved(const QString &path) const
+{
+    QVariantMap result;
+
+    if(m_message == nullptr)
+    {
+        return result;
+    }
+
+    const Reflection::FieldPath fieldPath = Reflection::resolve(m_message->GetDescriptor(),path);
+    const Message*              parent    = Reflection::parent(*m_message,fieldPath);
+
+    if(parent == nullptr || !fieldPath.back().field->is_repeated() || fieldPath.back().field->cpp_type() != FieldDescriptor::CPPTYPE_MESSAGE)
+    {
+        return result;
+    }
+
+    const google::protobuf::Reflection* reflection = parent->GetReflection();
+
+    for(int index = 0; index < reflection->FieldSize(*parent,fieldPath.back().field); ++index)
+    {
+        const Message&    saved      = reflection->GetRepeatedMessage(*parent,fieldPath.back().field,index);
+        const Descriptor* descriptor = saved.GetDescriptor();
+
+        const FieldDescriptor* group    = descriptor->FindFieldByName("group");
+        const FieldDescriptor* dataType = descriptor->FindFieldByName("data_type");
+        const FieldDescriptor* bytes    = descriptor->FindFieldByName("message");
+
+        if(group == nullptr || dataType == nullptr || bytes == nullptr)
+        {
+            continue;
+        }
+
+        /*
+         * The message of the data type (legion.ui.message)
+         */
+        const EnumValueDescriptor* type = legion::messages::DataType_descriptor()->FindValueByNumber(static_cast<int>(saved.GetReflection()->GetUInt32(saved,dataType)));
+
+        if(type == nullptr)
+        {
+            continue;
+        }
+
+        const Descriptor* messageType = DescriptorPool::generated_pool()->FindMessageTypeByName(type->options().GetExtension(legion::ui::message));
+
+        if(messageType == nullptr)
+        {
+            continue;
+        }
+
+        std::unique_ptr<Message> message(MessageFactory::generated_factory()->GetPrototype(messageType)->New());
+        const std::string        data = saved.GetReflection()->GetString(saved,bytes);
+
+        if(!message->ParseFromString(data))
+        {
+            continue;
+        }
+
+        const QStringList lines = SettingsDescription::describe(*message);
+
+        if(!lines.isEmpty())
+        {
+            result.insert(QString::fromStdString(saved.GetReflection()->GetString(saved,group)),lines);
+        }
+    }
+
+    return result;
 }
 
 int DataSource::count(const QString &path) const
