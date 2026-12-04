@@ -13,6 +13,11 @@
 #include <OS/Linux/Signal.h>
 
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusObjectPath>
+#include <QDBusReply>
+#include <QDBusServiceWatcher>
+#include <QDBusVariant>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
@@ -78,6 +83,20 @@ void AgentApplication::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T>)
     {
         LOG_W(QString("The signal Notify of the daemon can not be received: ").append(QDBusConnection::systemBus().lastError().message()));
     }
+
+    /*
+     * The daemon not running: its name on the system bus, the state of the service by systemd; at the login after
+     * DAEMON_START_MS (the daemon may start later)
+     */
+    m_daemonWatcher = new QDBusServiceWatcher(SERVICE,QDBusConnection::systemBus(),
+                                              QDBusServiceWatcher::WatchForRegistration | QDBusServiceWatcher::WatchForUnregistration,this);
+
+    connect(m_daemonWatcher,&QDBusServiceWatcher::serviceUnregistered,this,&AgentApplication::daemonUnregistered);
+    connect(m_daemonWatcher,&QDBusServiceWatcher::serviceRegistered,this,&AgentApplication::daemonRegistered);
+
+    m_daemonCheck.setSingleShot(true);
+    connect(&m_daemonCheck,&QTimer::timeout,this,&AgentApplication::checkDaemon);
+    m_daemonCheck.start(DAEMON_START_MS);
 }
 
 void AgentApplication::appStopImpl() noexcept
@@ -113,6 +132,84 @@ void AgentApplication::signalEventHandler(int signal) noexcept
 void AgentApplication::daemonNotification(const QString &kind, const QString &title, const QString &text)
 {
     /*
+     * The same kind of a notification replaces the previous one ("Profile …" by the first word)
+     */
+    showNotification(kind,title,text,title.section(' ',0,0),kind == "warning" ? 10000 : 5000);
+}
+
+void AgentApplication::daemonUnregistered()
+{
+    /*
+     * A restart of the daemon gives its name back at once
+     */
+    m_daemonCheck.start(DAEMON_RESTART_MS);
+}
+
+void AgentApplication::daemonRegistered()
+{
+    m_daemonCheck.stop();
+
+    if(m_daemonDown)
+    {
+        m_daemonDown = false;
+        LOG_I("The daemon runs again");
+        showNotification("info","Lenovo Legion daemon runs again","The settings are applied and the profiles switched again.",DAEMON_KEY,5000);
+    }
+}
+
+void AgentApplication::checkDaemon()
+{
+    if(m_daemonDown || QDBusConnection::systemBus().interface()->isServiceRegistered(SERVICE))
+    {
+        return;
+    }
+
+    const QString state = daemonUnitState();
+
+    /*
+     * The service runs only without D-Bus (no policy): the GUI works, nothing to tell
+     */
+    if(state == "active" || state == "activating" || state == "reloading")
+    {
+        LOG_W(QString("The daemon runs (").append(state).append(") without its name on the system bus, the policy io.github.bolekjar.LenovoLegion.conf missing?"));
+        return;
+    }
+
+    m_daemonDown = true;
+    LOG_W(QString("The daemon is not running (").append(state.isEmpty() ? QString("unknown") : state).append(')'));
+
+    showNotification("warning","Lenovo Legion daemon is not running",
+                     QString(state == "failed" ? "The daemon failed." : "The daemon is stopped.")
+                     .append(" The settings are not applied and the profiles are not switched. Check: systemctl status lenovo-legion-daemon"),
+                     DAEMON_KEY,0);
+}
+
+QString AgentApplication::daemonUnitState()
+{
+    QDBusMessage getUnit = QDBusMessage::createMethodCall("org.freedesktop.systemd1","/org/freedesktop/systemd1",
+                                                          "org.freedesktop.systemd1.Manager","LoadUnit");
+
+    getUnit << QString(DAEMON_UNIT);
+
+    const QDBusReply<QDBusObjectPath> unit = QDBusConnection::systemBus().call(getUnit);
+
+    if(!unit.isValid())
+    {
+        return {};
+    }
+
+    QDBusMessage get = QDBusMessage::createMethodCall("org.freedesktop.systemd1",unit.value().path(),"org.freedesktop.DBus.Properties","Get");
+
+    get << QString("org.freedesktop.systemd1.Unit") << QString("ActiveState");
+
+    const QDBusReply<QDBusVariant> state = QDBusConnection::systemBus().call(get);
+
+    return state.isValid() ? state.value().variant().toString() : QString();
+}
+
+void AgentApplication::showNotification(const QString &kind, const QString &title, const QString &text, const QString &key, int timeout)
+{
+    /*
      * Switched off while running (the switch in the Settings of the GUI)
      */
     if(disabledByUser())
@@ -134,11 +231,6 @@ void AgentApplication::daemonNotification(const QString &kind, const QString &ti
     hints.insert("desktop-entry",QString("LenovoLegion"));
     hints.insert("image-path",icon);
 
-    /*
-     * The same kind of a notification replaces the previous one ("Profile …" by the first word)
-     */
-    const QString key = title.section(' ',0,0);
-
     QDBusMessage message = QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications",
                                                           "org.freedesktop.Notifications","Notify");
 
@@ -149,7 +241,7 @@ void AgentApplication::daemonNotification(const QString &kind, const QString &ti
             << text
             << QStringList()
             << hints
-            << static_cast<int>(kind == "warning" ? 10000 : 5000);
+            << timeout;
 
     auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message),this);
 
