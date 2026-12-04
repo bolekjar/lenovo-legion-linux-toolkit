@@ -77,7 +77,12 @@ public:
     /*
      * Settings in the groups with the prefix (saved profile, SettingsProfiles::prefix)
      */
-    void loadSettings(const QString& prefix);
+    /*
+     * False when the module failed (an exception, logged), the error in lastSettingsError()
+     */
+    bool loadSettings(const QString& prefix);
+
+    QString lastSettingsError() const;
     void saveSettings(const QString& prefix);
 
     /*

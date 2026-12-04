@@ -114,7 +114,10 @@ QByteArray SysFsDataProviderCPUOptions::deserializeAndSetData(const QByteArray &
     m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUXList::DRIVER_NAME,true);
     auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUXList::DRIVER_NAME,false); });
 
-
+    /*
+     * A CPU refused by the kernel does not stop the others
+     */
+    WriteBatch batch(*this);
 
     for (int i = 0 ; i < cpuOptions.cpus_size() ;++i)
     {
@@ -126,12 +129,12 @@ QByteArray SysFsDataProviderCPUOptions::deserializeAndSetData(const QByteArray &
 
         if(cpuOptions.cpus().at(i).has_cpu_online())
         {
-            setData(cpuXlist.cpuList().at(i).m_cpuOnline.value(),cpuOptions.cpus().at(i).cpu_online());
+            batch.set(cpuXlist.cpuList().at(i).m_cpuOnline.value(),cpuOptions.cpus().at(i).cpu_online(),QString("CPU%1 online").arg(i));
         }
 
         if(cpuOptions.cpus().at(i).has_governor())
         {
-            setData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingGovernor,cpuOptions.cpus().at(i).governor());
+            batch.set(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingGovernor,std::string_view(cpuOptions.cpus().at(i).governor()),QString("CPU%1 scaling_governor").arg(i));
         }
     }
 
@@ -139,6 +142,7 @@ QByteArray SysFsDataProviderCPUOptions::deserializeAndSetData(const QByteArray &
     m_sysFsDriverManager->processAllUdevEvents(100);
     m_sysFsDriverManager->refreshDriver(SysFsDriverCPUXList::DRIVER_NAME);
 
+    batch.finish();
     return {};
 }
 

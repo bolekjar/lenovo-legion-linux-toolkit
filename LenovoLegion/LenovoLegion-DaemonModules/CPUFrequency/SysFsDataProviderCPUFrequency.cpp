@@ -106,6 +106,11 @@ QByteArray SysFsDataProviderCPUFrequency::deserializeAndSetData(const QByteArray
         return {};
     }
 
+    /*
+     * A CPU refused by the kernel does not stop the others
+     */
+    WriteBatch batch(*this);
+
     for (int i = 0 ; i < cpuFrequency.cpus_size() ;++i)
     {
         if(i >= static_cast<int>(cpuXlist.cpuList().size()))
@@ -114,9 +119,9 @@ QByteArray SysFsDataProviderCPUFrequency::deserializeAndSetData(const QByteArray
             break;
         }
 
-        if(cpuFrequency.cpus().at(i).has_scaling_min_freq())
+        if(cpuFrequency.cpus().at(i).has_scaling_min_freq() &&
+           batch.set(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingMinFreq,cpuFrequency.cpus().at(i).scaling_min_freq(),QString("CPU%1 scaling_min_freq").arg(i)))
         {
-            setData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingMinFreq,cpuFrequency.cpus().at(i).scaling_min_freq());
             if(i < m_lastCpuFrequency.cpus_size())
             {
                 m_lastCpuFrequency.mutable_cpus(i)->set_scaling_min_freq(cpuFrequency.cpus().at(i).scaling_min_freq());
@@ -127,9 +132,9 @@ QByteArray SysFsDataProviderCPUFrequency::deserializeAndSetData(const QByteArray
             }
         }
 
-        if(cpuFrequency.cpus().at(i).has_scaling_max_freq())
+        if(cpuFrequency.cpus().at(i).has_scaling_max_freq() &&
+           batch.set(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingMaxFreq,cpuFrequency.cpus().at(i).scaling_max_freq(),QString("CPU%1 scaling_max_freq").arg(i)))
         {
-            setData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingMaxFreq,cpuFrequency.cpus().at(i).scaling_max_freq());
             m_requestedMax[i] = cpuFrequency.cpus().at(i).scaling_max_freq();
             if(i < m_lastCpuFrequency.cpus_size())
             {
@@ -142,6 +147,7 @@ QByteArray SysFsDataProviderCPUFrequency::deserializeAndSetData(const QByteArray
         }
     }
 
+    batch.finish();
     return {};
 }
 

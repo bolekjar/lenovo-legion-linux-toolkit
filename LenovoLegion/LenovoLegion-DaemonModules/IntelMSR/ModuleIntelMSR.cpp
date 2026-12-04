@@ -413,13 +413,15 @@ private:
     }
 
     /*
-     * Errors of the offsets which were not written (also logged)
+     * Errors of the offsets which were not written (also logged); while the saved settings or a profile are applied they
+     * are reported to the framework too (summary, partly applied profile), a failed plane does not stop the others
      */
     QStringList apply(CpuIntelMSR message)
     {
         if(!m_available)
         {
             m_host.logger().error("IntelMSR: device not available, request is ignored !");
+            m_host.reportSkipped("voltage offsets","the driver legion-intel-msr is not available");
             return { "IntelMSR: device not available" };
         }
 
@@ -453,6 +455,9 @@ private:
                  */
                 errors.append(QString("CPU voltage offset ").append(plane.m_name).append(' ').append(QString::number(offset / 1000)).append(" mV was not applied (")
                               .append(error).append("): undervolting is probably disabled in the BIOS"));
+
+                m_host.reportSkipped(QString(plane.m_name).append(" offset ").append(QString::number(offset / 1000)).append(" mV"),
+                                     QString("write failed: ").append(error).append(", undervolting is probably disabled in the BIOS"));
             }
         }
 

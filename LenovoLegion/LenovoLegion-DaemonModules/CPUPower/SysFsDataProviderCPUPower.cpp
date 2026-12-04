@@ -318,35 +318,42 @@ QByteArray SysFsDataProviderCPUPower::deserializeAndSetData(const QByteArray &da
     m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,true);
     auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,false); });
 
+    /*
+     * A limit refused by the firmware does not stop the others
+     */
+    WriteBatch batch(*this);
+
     if(cpuPower.has_cpu_tmp_limit()) {
-        setData(cpuControl.m_cpu_tmp_limit.m_current_value,cpuPower.cpu_tmp_limit().current_value());
+        batch.set(cpuControl.m_cpu_tmp_limit.m_current_value,cpuPower.cpu_tmp_limit().current_value(),"cpu_tmp_limit");
     }
     if(cpuPower.has_cpu_clp_limit()) {
-        setData(cpuControl.m_cpu_clp_limit.m_current_value,cpuPower.cpu_clp_limit().current_value());
+        batch.set(cpuControl.m_cpu_clp_limit.m_current_value,cpuPower.cpu_clp_limit().current_value(),"cpu_clp_limit");
     }
     if(cpuPower.has_cpu_ltp_limit()) {
-        setData(cpuControl.m_cpu_ltp_limit.m_current_value,cpuPower.cpu_ltp_limit().current_value());
+        batch.set(cpuControl.m_cpu_ltp_limit.m_current_value,cpuPower.cpu_ltp_limit().current_value(),"cpu_ltp_limit");
     }
     if(cpuPower.has_cpu_stp_limit()) {
-        setData(cpuControl.m_cpu_stp_limit.m_current_value,cpuPower.cpu_stp_limit().current_value());
+        batch.set(cpuControl.m_cpu_stp_limit.m_current_value,cpuPower.cpu_stp_limit().current_value(),"cpu_stp_limit");
     }
     if(cpuPower.has_cpu_pp_limit()) {
-        setData(cpuControl.m_cpu_pp_limit.m_current_value,cpuPower.cpu_pp_limit().current_value());
+        batch.set(cpuControl.m_cpu_pp_limit.m_current_value,cpuPower.cpu_pp_limit().current_value(),"cpu_pp_limit");
     }
     if(cpuPower.has_apus_pptp_limit()) {
-        setData(cpuControl.m_apus_pptp_limit.m_current_value,cpuPower.apus_pptp_limit().current_value());
+        batch.set(cpuControl.m_apus_pptp_limit.m_current_value,cpuPower.apus_pptp_limit().current_value(),"apus_pptp_limit");
     }
     if(cpuPower.has_cpu_pl1_tau()) {
-        setData(cpuControl.m_cpu_pl1_tau.m_current_value,cpuPower.cpu_pl1_tau().current_value());
+        batch.set(cpuControl.m_cpu_pl1_tau.m_current_value,cpuPower.cpu_pl1_tau().current_value(),"cpu_pl1_tau");
     }
     if(cpuPower.has_gpu_total_onac()) {
-        setData(gpuControl.m_gpu_total_onac.m_current_value,cpuPower.gpu_total_onac().current_value());
+        batch.set(gpuControl.m_gpu_total_onac.m_current_value,cpuPower.gpu_total_onac().current_value(),"gpu_total_onac");
     }
     if(cpuPower.has_gpu_to_cpu_dynamic_boost()) {
-        setData(gpuControl.m_gpu_to_cpu_dynamic_boost.m_current_value,cpuPower.gpu_to_cpu_dynamic_boost().current_value());
+        batch.set(gpuControl.m_gpu_to_cpu_dynamic_boost.m_current_value,cpuPower.gpu_to_cpu_dynamic_boost().current_value(),"gpu_to_cpu_dynamic_boost");
     }
 
     m_sysFsDriverManager->processAllUdevEvents(100);
+
+    batch.finish();
     return {};
 }
 

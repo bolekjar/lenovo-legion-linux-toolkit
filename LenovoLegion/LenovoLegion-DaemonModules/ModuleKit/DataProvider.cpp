@@ -33,6 +33,11 @@ void DataProvider::skipField(Origin origin, const QString &field, const QString 
     }
 }
 
+bool DataProvider::reportSkipped(const QString &field, const QString &reason) const
+{
+    return m_host != nullptr && m_host->reportSkipped(field,reason);
+}
+
 DataProvider::DataProvider(quint8 dataType) :
     m_dataType(dataType)
 {}

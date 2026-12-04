@@ -18,6 +18,10 @@
 #include "DataProvider.h"
 #include "SysFsDriverManager.h"
 
+#include <QList>
+#include <QPair>
+
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -59,6 +63,42 @@ public:
     static void setData(const std::filesystem::path &path, const std::vector<quint8>& values);
     static void setData(const std::filesystem::path &path, const std::vector<quint32>& values);
     static void setData(const std::filesystem::path &path, const std::string_view &value);
+
+    /*
+     * Writes of the independent values of one request: a failed write does not stop the others. finish() after the
+     * last write:
+     *  - while the saved settings or a profile are applied, every failed value is reported to the framework (summary,
+     *    "partly applied" profile) and nothing is thrown (the other values are set),
+     *  - otherwise (a request of a client) one exception with all failed values (an error for the client).
+     * Failed writes are always logged as warnings.
+     */
+    class WriteBatch
+    {
+    public:
+
+        explicit WriteBatch(const SysFsDataProvider& provider) : m_provider(provider) {}
+
+        WriteBatch(const WriteBatch&)            = delete;
+        WriteBatch& operator=(const WriteBatch&) = delete;
+
+        template<class T>
+        bool set(const std::filesystem::path& path,const T& value,const QString& field)
+        {
+            return run(field,[&path,&value] { SysFsDataProvider::setData(path,value); });
+        }
+
+        /*
+         * A write of its own (more files, a driver specific order), field is the name for the user
+         */
+        bool run(const QString& field,const std::function<void()>& write);
+
+        void finish();
+
+    private:
+
+        const SysFsDataProvider&      m_provider;
+        QList<QPair<QString,QString>> m_failed;    // field, error
+    };
 
 protected:
 

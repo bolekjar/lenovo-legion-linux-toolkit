@@ -231,18 +231,24 @@ QByteArray SysFsDataProviderGPUPower::deserializeAndSetData(const QByteArray &da
     m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,true);
     auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,false); });
 
+    /*
+     * A limit refused by the firmware does not stop the others
+     */
+    WriteBatch batch(*this);
+
     if(power.has_gpu_power_boost()) {
-        setData(gpuControl.m_gpu_power_boost.m_current_value,power.gpu_power_boost().current_value());
+        batch.set(gpuControl.m_gpu_power_boost.m_current_value,power.gpu_power_boost().current_value(),"gpu_power_boost");
     }
     if(power.has_gpu_configurable_tgp()) {
-        setData(gpuControl.m_gpu_configurable_tgp.m_current_value,power.gpu_configurable_tgp().current_value());
+        batch.set(gpuControl.m_gpu_configurable_tgp.m_current_value,power.gpu_configurable_tgp().current_value(),"gpu_configurable_tgp");
     }
     if(power.has_gpu_temperature_limit()) {
-        setData(gpuControl.m_gpu_temperature_limit.m_current_value,power.gpu_temperature_limit().current_value());
+        batch.set(gpuControl.m_gpu_temperature_limit.m_current_value,power.gpu_temperature_limit().current_value(),"gpu_temperature_limit");
     }
 
     m_sysFsDriverManager->processAllUdevEvents(100);
 
+    batch.finish();
     return {};
 }
 

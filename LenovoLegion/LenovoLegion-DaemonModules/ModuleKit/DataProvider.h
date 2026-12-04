@@ -110,6 +110,12 @@ protected:
     void skipField(Origin origin,const QString& field,const QString& reason) const;
 
     /*
+     * A value which was not set reported to the framework (IModuleHost::reportSkipped): true while the saved settings or
+     * a profile are applied (collected for the summary and the user), false otherwise
+     */
+    bool reportSkipped(const QString& field,const QString& reason) const;
+
+    /*
      * Limit with descriptors per power mode (CPUPower::Limit, GPUPower::Limit): descriptors are read-only and removed,
      * value must be supported in the mode and must be one of its steps (if any) or within <min_value,max_value>.
      * Descriptors are taken from the current state (request contains only the value).

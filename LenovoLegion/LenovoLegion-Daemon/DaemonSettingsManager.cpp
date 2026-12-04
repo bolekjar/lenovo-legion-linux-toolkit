@@ -147,7 +147,13 @@ QStringList DaemonSettingsManager::applyModuleSettings(DataProviderManager* data
         }
 
         LOG_T(QString("DaemonSettingsManager::loadAllSettings - ").append(module->info().name));
-        module->loadSettings(prefix);
+
+        /*
+         * A module which failed (an exception, e.g. a value refused by the firmware) is a part not applied too
+         */
+        if (!module->loadSettings(prefix)) {
+            m_skipped->append(QString(module->info().name).append(": settings (").append(module->lastSettingsError()).append(')'));
+        }
     }
 
     return *m_skipped;

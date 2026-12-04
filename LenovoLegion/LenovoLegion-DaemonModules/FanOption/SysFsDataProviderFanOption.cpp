@@ -107,12 +107,18 @@ QByteArray SysFsDataProviderFanOption::deserializeAndSetData(const QByteArray &d
     m_sysFsDriverManager->blockKernelEvent(full.m_driverName,true);
     auto cleanup =  qScopeGuard([this,&full] { m_sysFsDriverManager->blockKernelEvent(full.m_driverName,false); });
 
+    /*
+     * A refused write is reported like a skipped setting while a profile is applied
+     */
+    WriteBatch batch(*this);
+
     if(fanOptionMsg.has_full_speed()) {
-        setData(full.m_current_value,fanOptionMsg.full_speed().current_value());
+        batch.set(full.m_current_value,fanOptionMsg.full_speed().current_value(),"full_speed");
     }
 
     m_sysFsDriverManager->processAllUdevEvents(100);
 
+    batch.finish();
     return {};
 }
 

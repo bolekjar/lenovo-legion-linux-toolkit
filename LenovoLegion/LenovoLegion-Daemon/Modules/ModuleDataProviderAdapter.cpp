@@ -171,17 +171,19 @@ void ModuleDataProviderAdapter::saveSettings()
     saveSettings({});
 }
 
-void ModuleDataProviderAdapter::loadSettings(const QString &prefix)
+bool ModuleDataProviderAdapter::loadSettings(const QString &prefix)
 {
     if(!settingsPolicy().persistent)
     {
-        return;
+        return true;
     }
+
+    bool loaded;
 
     {
         ModuleSettingsStorage storage(QString(prefix).append(settingsGroup()));
 
-        m_host->callModule("load settings",[this,&storage] { m_module->loadSettings(storage); });
+        loaded = m_host->callModule("load settings",[this,&storage] { m_module->loadSettings(storage); });
     }
 
     /*
@@ -191,6 +193,8 @@ void ModuleDataProviderAdapter::loadSettings(const QString &prefix)
     {
         saveSettings({});
     }
+
+    return loaded;
 }
 
 void ModuleDataProviderAdapter::checkSettings(const QString &prefix)
@@ -219,6 +223,11 @@ QByteArray ModuleDataProviderAdapter::savedSettings(const QString &prefix)
     m_host->callModule("saved settings",[this,&storage,&message] { message = m_module->savedSettings(storage); });
 
     return message;
+}
+
+QString ModuleDataProviderAdapter::lastSettingsError() const
+{
+    return m_host->lastError();
 }
 
 void ModuleDataProviderAdapter::loadState()

@@ -41,6 +41,11 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
     }
 
     /*
+     * A value refused by the kernel does not stop the others
+     */
+    WriteBatch batch(*this);
+
+    /*
      * Mode first: it recreates the cpufreq policies (EPP exists only in the active mode)
      */
     if(pstate.has_status())
@@ -52,7 +57,7 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
 
         if(getData(amd.m_status).trimmed().toStdString() != pstate.status())
         {
-            setData(amd.m_status,std::string_view(pstate.status()));
+            batch.set(amd.m_status,std::string_view(pstate.status()),"amd_pstate status");
             m_sysFsDriverManager->processAllUdevEvents(100);
         }
 
@@ -65,7 +70,7 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
     {
         for(const auto& path : amd.m_boost)
         {
-            setData(path,pstate.boost());
+            batch.set(path,pstate.boost(),QString("amd_pstate boost (") + QString::fromStdString(path.parent_path().filename().string()) + ")");
         }
     }
 
@@ -93,7 +98,8 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
                     continue;
                 }
 
-                setData(amd.m_epp[i],std::string_view(pstate.energy_performance_preference()));
+                batch.set(amd.m_epp[i],std::string_view(pstate.energy_performance_preference()),
+                          QString("amd_pstate energy_performance_preference (") + QString::fromStdString(amd.m_epp[i].parent_path().filename().string()) + ")");
             }
 
             if(performance > 0)
@@ -110,6 +116,7 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
 
     m_last = read();
 
+    batch.finish();
     return {};
 }
 

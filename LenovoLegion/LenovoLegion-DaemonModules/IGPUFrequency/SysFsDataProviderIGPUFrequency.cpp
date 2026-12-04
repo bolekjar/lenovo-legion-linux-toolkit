@@ -175,20 +175,39 @@ QByteArray SysFsDataProviderIGPUFrequency::deserializeAndSetData(const QByteArra
 
     const SysFsDriverIGpuFrequency::Frequency driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIGpuFrequency::DRIVER_NAME));
 
+    /*
+     * A refused write is reported like a skipped setting while a profile is applied
+     */
+    WriteBatch batch(*this);
+
     if(driver.m_driver == "amdgpu")
     {
-        setAmd(driver,frequency);
+        batch.run("iGPU frequency (amdgpu)",[this,&driver,&frequency] { setAmd(driver,frequency); });
+        batch.finish();
         return {};
     }
 
     /*
-     * The driver keeps min <= boost <= max: max, min, boost and max again (the order of the new values is not known)
+     * The driver keeps min <= boost <= max: max, min, boost and max again (the order of the new values is not known,
+     * the first max may be refused)
      */
-    if(frequency.has_max_freq())                           setData(driver.m_max,frequency.max_freq());
-    if(frequency.has_min_freq())                           setData(driver.m_min,frequency.min_freq());
-    if(frequency.has_boost_freq() && !driver.m_boost.empty()) setData(driver.m_boost,frequency.boost_freq());
-    if(frequency.has_max_freq())                           setData(driver.m_max,frequency.max_freq());
+    if(frequency.has_max_freq())
+    {
+        try
+        {
+            setData(driver.m_max,frequency.max_freq());
+        }
+        catch(const exception_T& ex)
+        {
+            LOG_D(QString("iGPU max frequency, the first pass: ").append(ex.what()));
+        }
+    }
 
+    if(frequency.has_min_freq())                              batch.set(driver.m_min,frequency.min_freq(),"iGPU min frequency");
+    if(frequency.has_boost_freq() && !driver.m_boost.empty()) batch.set(driver.m_boost,frequency.boost_freq(),"iGPU boost frequency");
+    if(frequency.has_max_freq())                              batch.set(driver.m_max,frequency.max_freq(),"iGPU max frequency");
+
+    batch.finish();
     return {};
 }
 

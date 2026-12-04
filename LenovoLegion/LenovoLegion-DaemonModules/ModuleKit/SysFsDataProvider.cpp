@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "SysFsDataProvider.h"
+#include "KitLog.h"
 
 #include <QFile>
 #include <SysFs.h>
@@ -88,6 +89,48 @@ void SysFsDataProvider::setData(const std::filesystem::path &path, const std::ve
 void SysFsDataProvider::setData(const std::filesystem::path &path, const std::string_view &value)
 {
     writeData(path,QByteArray(value.data(),static_cast<qsizetype>(value.size())));
+}
+
+bool SysFsDataProvider::WriteBatch::run(const QString &field, const std::function<void ()> &write)
+{
+    try
+    {
+        write();
+        return true;
+    }
+    catch(const std::exception& ex)
+    {
+        m_failed.append({ field, QString(ex.what()) });
+    }
+
+    return false;
+}
+
+void SysFsDataProvider::WriteBatch::finish()
+{
+    if(m_failed.isEmpty())
+    {
+        return;
+    }
+
+    QStringList unreported;
+
+    for(const auto& [field,error] : std::as_const(m_failed))
+    {
+        LOG_W(QString(field).append(" not set: ").append(error));
+
+        if(!m_provider.reportSkipped(field,QString("write failed: ").append(error)))
+        {
+            unreported.append(QString(field).append(": ").append(error));
+        }
+    }
+
+    m_failed.clear();
+
+    if(!unreported.isEmpty())
+    {
+        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,QString("Not set: ").append(unreported.join("; ")).toStdString().c_str());
+    }
 }
 
 }

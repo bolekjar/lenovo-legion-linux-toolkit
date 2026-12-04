@@ -188,15 +188,20 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
     m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionEvents::DRIVER_NAME,true);
     auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionEvents::DRIVER_NAME,false); });
 
+    /*
+     * A feature refused by the firmware does not stop the others
+     */
+    WriteBatch batch(*this);
+
     // Set DisableTouchPad if provided
     if(otherSettingsMsg.has_touch_pad() && otherSettingsMsg.touch_pad().has_current()) {
-        setData(gameZone.m_disableTP.m_current_value, otherSettingsMsg.touch_pad().current());
+        batch.set(gameZone.m_disableTP.m_current_value, otherSettingsMsg.touch_pad().current(), "touch_pad");
         LOG_D(QString("Setting disable touchpad to: ").append(QString::number(otherSettingsMsg.touch_pad().current())));
     }
 
     // Set DisableWinKey if provided
     if(otherSettingsMsg.has_win_key() && otherSettingsMsg.win_key().has_current()) {
-        setData(gameZone.m_disableWinKey.m_current_value, otherSettingsMsg.win_key().current());
+        batch.set(gameZone.m_disableWinKey.m_current_value, otherSettingsMsg.win_key().current(), "win_key");
         LOG_D(QString("Setting disable win key to: ").append(QString::number(otherSettingsMsg.win_key().current())));
     }
 
@@ -214,7 +219,7 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
             {
                 const auto& feature = (*features).*member;
 
-                setData(feature.m_current_value, value->current());
+                batch.set(feature.m_current_value, value->current(), QString::fromStdString(feature.m_current_value.parent_path().filename().string()));
                 LOG_D(QString("Setting other mode feature ").append(feature.m_current_value.parent_path().filename().c_str())
                       .append(" to: ").append(QString::number(value->current())));
             }
@@ -251,7 +256,11 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
                 const auto&   feature = (*features).*member;
                 const QString name    = feature.m_current_value.parent_path().filename().c_str();
 
-                setData(feature.m_current_value, value->current());
+                if(!batch.set(feature.m_current_value, value->current(), name))
+                {
+                    continue;
+                }
+
                 LOG_D(QString("Setting VPC feature ").append(name).append(" to: ").append(QString::number(value->current())));
 
                 /*
@@ -267,6 +276,8 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
 
         m_sysFsDriverManager->processAllUdevEvents(100);
 
+        batch.finish();
+
         /*
          * The client gets the error (notification in the GUI), it reads the data again and does not show the option
          */
@@ -280,6 +291,7 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
 
     m_sysFsDriverManager->processAllUdevEvents(100);
 
+    batch.finish();
     return {};
 }
 

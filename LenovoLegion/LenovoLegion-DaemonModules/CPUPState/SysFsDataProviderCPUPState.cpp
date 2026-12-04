@@ -50,6 +50,11 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
 
     settable(cpuPState,Origin::REQUEST);
 
+    /*
+     * A value refused by the kernel does not stop the others
+     */
+    WriteBatch batch(*this);
+
     {
         SysFsDriverCPUIntelPState::IntelPState intePState(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelPState::DRIVER_NAME));
 
@@ -58,8 +63,10 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
             m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUIntelPState::DRIVER_NAME,true);
             auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUIntelPState::DRIVER_NAME,false); });
 
-            setData(intePState.m_status.value(),cpuPState.status());
-            m_lastCpuPState.set_status(cpuPState.status());
+            if(batch.set(intePState.m_status.value(),std::string_view(cpuPState.status()),"intel_pstate status"))
+            {
+                m_lastCpuPState.set_status(cpuPState.status());
+            }
 
             m_sysFsDriverManager->processAllUdevEvents(100);
             m_sysFsDriverManager->refreshDriver(SysFsDriverCPUIntelPState::DRIVER_NAME);
@@ -92,7 +99,8 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
                     continue;
                 }
 
-                setData(intePState.m_epp[i],std::string_view(cpuPState.energy_performance_preference()));
+                batch.set(intePState.m_epp[i],std::string_view(cpuPState.energy_performance_preference()),
+                          QString("intel_pstate energy_performance_preference (") + QString::fromStdString(intePState.m_epp[i].parent_path().filename().string()) + ")");
             }
 
             if(performance > 0)
@@ -109,36 +117,51 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
     }
 
     if(cpuPState.has_hwp_dynamic_boost() && intePState.m_hwp_dynamic_boost.has_value()) {
-        setData(intePState.m_hwp_dynamic_boost.value(),cpuPState.hwp_dynamic_boost());
-        m_lastCpuPState.set_hwp_dynamic_boost(cpuPState.hwp_dynamic_boost());
+        if(batch.set(intePState.m_hwp_dynamic_boost.value(),cpuPState.hwp_dynamic_boost(),"intel_pstate hwp_dynamic_boost"))
+        {
+            m_lastCpuPState.set_hwp_dynamic_boost(cpuPState.hwp_dynamic_boost());
+        }
     }
     if(cpuPState.has_no_turbo() && intePState.m_no_turbo.has_value()) {
-        setData(intePState.m_no_turbo.value(),cpuPState.no_turbo());
-        m_lastCpuPState.set_no_turbo(cpuPState.no_turbo());
+        if(batch.set(intePState.m_no_turbo.value(),cpuPState.no_turbo(),"intel_pstate no_turbo"))
+        {
+            m_lastCpuPState.set_no_turbo(cpuPState.no_turbo());
+        }
     }
 
 
     //
     // You have to set twice becase only one can be set due to min < max. You do not know what is set.
-    // So you have to set twice to make sure both are set.
+    // So you have to set twice to make sure both are set: the first pass may be refused, only the second one counts.
     //
-    if(cpuPState.has_max_perf_pct() && intePState.m_max_perf_pct.has_value()) {
-        setData(intePState.m_max_perf_pct.value(),cpuPState.max_perf_pct());
-        m_lastCpuPState.set_max_perf_pct(cpuPState.max_perf_pct());
+    try
+    {
+        if(cpuPState.has_max_perf_pct() && intePState.m_max_perf_pct.has_value()) {
+            setData(intePState.m_max_perf_pct.value(),cpuPState.max_perf_pct());
+        }
+        if(cpuPState.has_min_perf_pct() && intePState.m_min_perf_pct.has_value()) {
+            setData(intePState.m_min_perf_pct.value(),cpuPState.min_perf_pct());
+        }
     }
-    if(cpuPState.has_min_perf_pct() && intePState.m_min_perf_pct.has_value()) {
-        setData(intePState.m_min_perf_pct.value(),cpuPState.min_perf_pct());
-        m_lastCpuPState.set_min_perf_pct(cpuPState.min_perf_pct());
-    }
-    if(cpuPState.has_max_perf_pct() && intePState.m_max_perf_pct.has_value()) {
-        setData(intePState.m_max_perf_pct.value(),cpuPState.max_perf_pct());
-        m_lastCpuPState.set_max_perf_pct(cpuPState.max_perf_pct());
-    }
-    if(cpuPState.has_min_perf_pct() && intePState.m_min_perf_pct.has_value()) {
-        setData(intePState.m_min_perf_pct.value(),cpuPState.min_perf_pct());
-        m_lastCpuPState.set_min_perf_pct(cpuPState.min_perf_pct());
+    catch(const exception_T& ex)
+    {
+        LOG_D(QString("intel_pstate perf_pct, the first pass: ").append(ex.what()));
     }
 
+    if(cpuPState.has_max_perf_pct() && intePState.m_max_perf_pct.has_value()) {
+        if(batch.set(intePState.m_max_perf_pct.value(),cpuPState.max_perf_pct(),"intel_pstate max_perf_pct"))
+        {
+            m_lastCpuPState.set_max_perf_pct(cpuPState.max_perf_pct());
+        }
+    }
+    if(cpuPState.has_min_perf_pct() && intePState.m_min_perf_pct.has_value()) {
+        if(batch.set(intePState.m_min_perf_pct.value(),cpuPState.min_perf_pct(),"intel_pstate min_perf_pct"))
+        {
+            m_lastCpuPState.set_min_perf_pct(cpuPState.min_perf_pct());
+        }
+    }
+
+    batch.finish();
     return {};
 }
 
