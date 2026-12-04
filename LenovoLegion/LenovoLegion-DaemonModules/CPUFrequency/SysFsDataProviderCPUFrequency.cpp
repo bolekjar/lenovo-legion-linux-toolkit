@@ -188,16 +188,19 @@ void SysFsDataProviderCPUFrequency::settable(legion::messages::CPUFrequency &fre
         const auto minFreq = getOptionalData(cpu.m_freq.m_cpuInfoMinFreq);
         const auto maxFreq = getOptionalData(cpu.m_freq.m_cpuInfoMaxFreq);
 
-        if(!minFreq.has_value() || !maxFreq.has_value())
+        /*
+         * The policy of an offline CPU is inactive: its files exist, but reading them fails (-EBUSY, an empty value)
+         */
+        const uint min = minFreq.has_value() ? minFreq->trimmed().toUInt() : 0;
+        const uint max = maxFreq.has_value() ? maxFreq->trimmed().toUInt() : 0;
+
+        if(min == 0 || max == 0)
         {
             skipField(origin,QString(name).append(" scaling limits"),"CPU is offline");
             cpux->clear_scaling_min_freq();
             cpux->clear_scaling_max_freq();
             continue;
         }
-
-        const uint min = minFreq->toUInt();
-        const uint max = maxFreq->toUInt();
 
         /*
          * The range of the hardware changes with turbo / boost (cpuinfo_max_freq is the base frequency without it): a

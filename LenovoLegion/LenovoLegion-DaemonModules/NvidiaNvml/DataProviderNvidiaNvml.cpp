@@ -405,7 +405,7 @@ QByteArray DataProviderNvidiaNvml::deserializeAndSetData(const QByteArray &data)
       */
     if(!open())
     {
-        LOG_W("No NVIDIA GPU device available to set data.");
+        skipField(Origin::REQUEST,"NVIDIA clock offsets","no NVIDIA GPU with its driver");
         return {};
     }
 
@@ -573,6 +573,7 @@ bool DataProviderNvidiaNvml::open()
     }
 
     bool initialized = false;
+    bool absent      = false;     // no NVIDIA GPU or its driver (BIOS Integrated, nouveau): not an error
 
     try {
         nvmlReturn_t result;
@@ -582,6 +583,7 @@ bool DataProviderNvidiaNvml::open()
         // Initialize NVML library
         result = nvmlInit();
         if (NVML_SUCCESS != result) {
+            absent = result == NVML_ERROR_DRIVER_NOT_LOADED || result == NVML_ERROR_LIBRARY_NOT_FOUND;
             THROW_EXCEPTION(exception_T,ERROR_NVML_INIT_FAILED, QString("NVML initialization failed: %1").arg(nvmlErrorString(result)).toStdString().c_str());
         }
 
@@ -595,6 +597,7 @@ bool DataProviderNvidiaNvml::open()
 
 
         if(device_count == 0){
+            absent = true;
             THROW_EXCEPTION(exception_T,ERROR_NVML_DEVICE_COUNT_FAILED, "Unusual NVML device count");
         }
 
@@ -720,7 +723,15 @@ bool DataProviderNvidiaNvml::open()
         if(!m_openFailureLogged)
         {
             m_openFailureLogged = true;
-            LOG_W(QString("DataProviderNvidiaNvml open failed: %1").arg(ex.what()));
+
+            if(absent)
+            {
+                LOG_I(QString("NVIDIA GPU not available: %1").arg(ex.what()));
+            }
+            else
+            {
+                LOG_W(QString("DataProviderNvidiaNvml open failed: %1").arg(ex.what()));
+            }
         }
         else
         {
