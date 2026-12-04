@@ -84,12 +84,13 @@ public:
     void saveProfile(DataProviderManager* dataProviderManager,const QString& name,const QString& description);
     /*
      * The settings of the profile not applied (not settable now: "CPUFrequency: CPU16 scaling_max_freq (CPU is
-     * offline)"), also kept for lastSkipped()
+     * offline)"), kept for lastSkipped() until another profile is loaded
      */
     QStringList loadProfile(DataProviderManager* dataProviderManager,const QString& name);
 
     /*
-     * The settings not applied at the last load of the profile since the start of the daemon
+     * The settings not applied at the load of the profile when it is the last loaded one (another load replaces them:
+     * they depend on the moment of the load, e.g. the charger), otherwise empty
      */
     QStringList lastSkipped(const QString& name) const;
 
@@ -138,7 +139,8 @@ private:
     legion::messages::DaemonSettings m_daemonSettings;
 
     std::optional<QStringList>       m_skipped;        // collected while settings are applied or checked
-    std::map<QString,QStringList>    m_lastSkipped;    // of the last load of every profile
+    QString                          m_lastProfile;    // the last loaded profile
+    QStringList                      m_lastSkipped;    // its settings not applied
 };
 
 }

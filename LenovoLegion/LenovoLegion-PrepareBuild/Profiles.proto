@@ -19,7 +19,7 @@ message Profiles
         uint32 power_profile = 5;          // saved power profile (PowerProfile.Profiles: 1 Quiet, 2 Balanced, 3 Performance,
                                            // 224 Extreme, 255 Custom), 0 = none; Performance, Extreme and Custom need the
                                            // charger, on the battery they are skipped with the custom settings
-        repeated string skipped = 6;       // settings not applied at the last load since the start of the daemon (not
+        repeated string skipped = 6;       // settings not applied when it is the last loaded profile (not
                                            // settable now: "CPUFrequency: CPU16 scaling_max_freq (CPU is offline)")
         repeated string incompatible = 7;  // settings which can not be set on this hardware now, checked without loading
                                            // ("NvidiaNvml: gpu_offset=100 (no NVIDIA GPU device)"); the charger is not

@@ -73,9 +73,7 @@ bool DaemonSettingsManager::reportSkipped(const QString &module, const QString &
 
 QStringList DaemonSettingsManager::lastSkipped(const QString &name) const
 {
-    const auto it = m_lastSkipped.find(name);
-
-    return it != m_lastSkipped.end() ? it->second : QStringList();
+    return name == m_lastProfile ? m_lastSkipped : QStringList();
 }
 
 QStringList DaemonSettingsManager::applyModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix,const QString& what)
@@ -243,6 +241,13 @@ void DaemonSettingsManager::saveProfile(DataProviderManager* dataProviderManager
     }
 
     storeModuleSettings(dataProviderManager,SettingsProfiles::prefix(name));
+
+    /*
+     * The profile has the current settings now, nothing of the last load is missing in it
+     */
+    if (name == m_lastProfile) {
+        m_lastSkipped.clear();
+    }
 }
 
 QStringList DaemonSettingsManager::loadProfile(DataProviderManager* dataProviderManager,const QString& name)
@@ -257,7 +262,8 @@ QStringList DaemonSettingsManager::loadProfile(DataProviderManager* dataProvider
 
     const QStringList skipped = applyModuleSettings(dataProviderManager,SettingsProfiles::prefix(name),QString("Profile \"").append(name).append('"'));
 
-    m_lastSkipped[name] = skipped;
+    m_lastProfile = name;
+    m_lastSkipped = skipped;
 
     return skipped;
 }
@@ -297,6 +303,11 @@ void DaemonSettingsManager::deleteProfile(const QString& name)
     LOG_D(QString("DaemonSettingsManager::deleteProfile - ").append(name));
 
     SettingsProfiles().remove(name);
+
+    if (name == m_lastProfile) {
+        m_lastProfile.clear();
+        m_lastSkipped.clear();
+    }
 }
 
 void DaemonSettingsManager::checkProfileName(const QString& name)
