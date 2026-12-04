@@ -202,15 +202,7 @@ public:
 
     void loadSettings(const ISettingsStorage& storage) override
     {
-        CpuIntelMSR message;
-
-        for(const auto& plane : PLANES)
-        {
-            if(storage.contains(offsetKey(plane)))
-            {
-                (message.*plane.m_mutable)()->set_offset(storage.value(offsetKey(plane)).toInt());
-            }
-        }
+        const CpuIntelMSR message = savedMessage(storage);
 
         if(message.ByteSizeLong() == 0)
         {
@@ -219,6 +211,37 @@ public:
         }
 
         apply(message);
+    }
+
+    void checkSettings(const ISettingsStorage& storage) override
+    {
+        CpuIntelMSR message = savedMessage(storage);
+
+        if(message.ByteSizeLong() == 0)
+        {
+            return;
+        }
+
+        if(!m_available)
+        {
+            skip(Origin::CHECK,"voltage offsets","the driver legion-intel-msr is not available");
+            return;
+        }
+
+        settable(message,Origin::CHECK);
+    }
+
+    QByteArray savedSettings(const ISettingsStorage& storage) override
+    {
+        const CpuIntelMSR message = savedMessage(storage);
+        std::string       data;
+
+        if(message.ByteSizeLong() == 0 || !message.SerializeToString(&data))
+        {
+            return {};
+        }
+
+        return QByteArray(data.data(),static_cast<qsizetype>(data.size()));
     }
 
     void saveSettings(ISettingsStorage& storage) override
@@ -236,7 +259,7 @@ public:
             }
         }
 
-        settable(message,false);
+        settable(message,Origin::STATE);
 
         for(const auto& plane : PLANES)
         {
@@ -248,6 +271,24 @@ public:
     }
 
 private:
+
+    /*
+     * The saved offsets of the planes (empty message without them)
+     */
+    static CpuIntelMSR savedMessage(const ISettingsStorage& storage)
+    {
+        CpuIntelMSR message;
+
+        for(const auto& plane : PLANES)
+        {
+            if(storage.contains(offsetKey(plane)))
+            {
+                (message.*plane.m_mutable)()->set_offset(storage.value(offsetKey(plane)).toInt());
+            }
+        }
+
+        return message;
+    }
 
     /*
      * Attribute of the plane: attributes/<plane>_offset/<file> (the same structure as the firmware attributes)
@@ -298,7 +339,17 @@ private:
      * Only offsets which can be set: plane supported, offset within <-max_undervolt,max_overvolt> (uV).
      * The same rules for set requests (skipped offset is a warning) and for saving of the settings (current state).
      */
-    void settable(CpuIntelMSR& message,bool request) const
+    /*
+     * Origin of the message checked by settable() (as DataProvider::Origin of the module kit)
+     */
+    enum class Origin
+    {
+        REQUEST,    // set request (client, saved settings, profile)
+        STATE,      // current state (saving of the settings)
+        CHECK       // saved settings checked without applying them (checkSettings)
+    };
+
+    void settable(CpuIntelMSR& message,Origin origin) const
     {
         const CpuIntelMSR current = readState();
 
@@ -324,32 +375,40 @@ private:
             const auto&   state = (current.*plane.m_settings)();
             const qint32  min   = -static_cast<qint32>(state.max_undervolt());
             const qint32  max   = static_cast<qint32>(state.max_overvolt());
-            const QString field = QString("IntelMSR ").append(plane.m_name).append(" offset=").append(QString::number(settings->offset()));
+            const QString field = QString(plane.m_name).append(" offset ").append(QString::number(settings->offset() / 1000)).append(" mV");
 
             if(!(current.*plane.m_has)() || !state.supported())
             {
-                skip(request,field,"not supported");
+                skip(origin,field,"not supported");
                 (message.*plane.m_clear)();
             }
             else if(settings->offset() < min || settings->offset() > max)
             {
-                skip(request,field,QString("range <").append(QString::number(min)).append(',').append(QString::number(max)).append('>'));
+                skip(origin,field,QString("range <%1,%2> mV").arg(min / 1000).arg(max / 1000));
                 (message.*plane.m_clear)();
             }
         }
     }
 
-    void skip(bool request,const QString& field,const QString& reason) const
+    /*
+     * A skipped offset: reported to the framework (summary of a load, a check of a profile), otherwise a warning for a
+     * request and debug for the state
+     */
+    void skip(Origin origin,const QString& field,const QString& reason) const
     {
         const QString message = QString(field).append(" is not settable (").append(reason).append("), skipped");
 
-        if(request)
+        if(origin == Origin::STATE)
         {
-            m_host.logger().warning(message);
+            m_host.logger().debug(message);
+        }
+        else if(m_host.reportSkipped(field,reason) || origin == Origin::CHECK)
+        {
+            m_host.logger().debug(message);
         }
         else
         {
-            m_host.logger().debug(message);
+            m_host.logger().warning(message);
         }
     }
 
@@ -366,7 +425,7 @@ private:
 
         QStringList errors;
 
-        settable(message,true);
+        settable(message,Origin::REQUEST);
 
         /*
          * Own kernel events are not delivered to the client
