@@ -183,20 +183,30 @@ void SysFsDataProviderCPUFrequency::settable(legion::messages::CPUFrequency &fre
         }
 
         /*
-         * Limits of the hardware, not readable when the CPU is offline
+         * The policy of an offline CPU (cpuN/online = 0) is inactive and cannot be set. Not a skipped setting: the
+         * threads are switched off on purpose by the same settings (CPUOptions is applied before), a CPU switched on
+         * later keeps the limits it had before it went offline
+         */
+        if(cpu.isOnlineAvailable() && getOptionalData(cpu.m_cpuOnline.value()).value_or("0").trimmed() != "1")
+        {
+            LOG_D(QString(name).append(" scaling limits not set: CPU is offline"));
+            cpux->clear_scaling_min_freq();
+            cpux->clear_scaling_max_freq();
+            continue;
+        }
+
+        /*
+         * Limits of the hardware
          */
         const auto minFreq = getOptionalData(cpu.m_freq.m_cpuInfoMinFreq);
         const auto maxFreq = getOptionalData(cpu.m_freq.m_cpuInfoMaxFreq);
 
-        /*
-         * The policy of an offline CPU is inactive: its files exist, but reading them fails (-EBUSY, an empty value)
-         */
         const uint min = minFreq.has_value() ? minFreq->trimmed().toUInt() : 0;
         const uint max = maxFreq.has_value() ? maxFreq->trimmed().toUInt() : 0;
 
         if(min == 0 || max == 0)
         {
-            skipField(origin,QString(name).append(" scaling limits"),"CPU is offline");
+            skipField(origin,QString(name).append(" scaling limits"),"limits of the hardware not readable");
             cpux->clear_scaling_min_freq();
             cpux->clear_scaling_max_freq();
             continue;
