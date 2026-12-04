@@ -17,7 +17,13 @@
 #include "../LenovoLegion-PrepareBuild/PowerProfile.pb.h"
 #include "../LenovoLegion-PrepareBuild/Profiles.pb.h"
 
+#include "../LenovoLegion-PrepareBuild/UiOptions.pb.h"
+
 #include <Core/LoggerHolder.h>
+
+#include <google/protobuf/descriptor.h>
+#include <google/protobuf/dynamic_message.h>
+#include <google/protobuf/util/json_util.h>
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -95,8 +101,24 @@ DBusService::DBusService(DataProviderManager *dataProviderManager, QObject *pare
     new DBusProfilesAdaptor(this);
     new DBusPowerAdaptor(this);
     new DBusNotificationsAdaptor(this);
+    new DBusDataAdaptor(this);
 
     connect(m_dataProviderManager,&DataProviderManager::providerNotification,this,&DBusService::providerNotification);
+
+    // A change by the GUI: the other D-Bus clients see it
+    connect(m_dataProviderManager,&DataProviderManager::dataSet,this,[this](quint8 dataType) {
+        if(!m_registered)
+        {
+            return;
+        }
+
+        const auto* value = legion::messages::DataType_descriptor()->FindValueByNumber(dataType);
+
+        if(value != nullptr && dataTypes().contains(QString::fromStdString(std::string(value->name()))))
+        {
+            emit dataChanged(QString::fromStdString(std::string(value->name())));
+        }
+    });
 }
 
 DBusService::~DBusService()
@@ -158,11 +180,16 @@ bool DBusService::authorize(const QDBusContext &context)
     return false;
 }
 
-void DBusService::broadcast(legion::messages::Notification_Action action)
+void DBusService::broadcast(legion::messages::Notification_Action action,int dataType)
 {
     legion::messages::Notification notification;
 
     notification.set_action(action);
+
+    if(dataType >= 0)
+    {
+        notification.set_data_type(static_cast<uint32_t>(dataType));
+    }
 
     QByteArray payload;
 
@@ -246,6 +273,8 @@ void DBusService::providerNotification(const QByteArray &payload)
         return;
     }
 
+    announceChanged(notification);
+
     const QString profile = QString::fromStdString(std::string(notification.profile()));
 
     switch(notification.action())
@@ -307,6 +336,144 @@ void DBusService::providerNotification(const QByteArray &payload)
     }
     default:
         break;
+    }
+}
+
+QStringList DBusService::dataTypes() const
+{
+    static const QStringList EXCLUDED = { "DIAGNOSTICS", "PROFILES", "AUTOMATION" };
+
+    QStringList types;
+
+    m_dataProviderManager->forEachDataProviderDo([&types](DataProvider& provider) {
+        const auto* value = legion::messages::DataType_descriptor()->FindValueByNumber(provider.m_dataType);
+
+        if(value == nullptr || value->options().GetExtension(legion::ui::message).empty())
+        {
+            return;
+        }
+
+        const QString name = QString::fromStdString(std::string(value->name()));
+
+        if(!EXCLUDED.contains(name))
+        {
+            types.append(name);
+        }
+    });
+
+    types.sort();
+
+    return types;
+}
+
+namespace {
+
+/*
+ * The data provider and the message type of a data type offered by ...Data
+ */
+std::pair<DataProvider*,const google::protobuf::Descriptor*> dataOf(DataProviderManager* manager,const QStringList& offered,const QString& type)
+{
+    const auto* value = legion::messages::DataType_descriptor()->FindValueByName(type.toStdString());
+
+    if(value == nullptr || !offered.contains(type))
+    {
+        throw std::runtime_error(QString("Unknown data type ").append(type).append(", see the property DataTypes").toStdString());
+    }
+
+    const auto* descriptor = google::protobuf::DescriptorPool::generated_pool()->FindMessageTypeByName(value->options().GetExtension(legion::ui::message));
+
+    if(descriptor == nullptr)
+    {
+        throw std::runtime_error(QString("Data type ").append(type).append(" has no message").toStdString());
+    }
+
+    return { &manager->getDataProvider(static_cast<quint8>(value->number())), descriptor };
+}
+
+}
+
+QString DBusService::getJson(const QString &type) const
+{
+    const auto [provider,descriptor] = dataOf(m_dataProviderManager,dataTypes(),type);
+
+    const QByteArray                           data = provider->serializeAndGetData();
+    std::unique_ptr<google::protobuf::Message> message(google::protobuf::MessageFactory::generated_factory()->GetPrototype(descriptor)->New());
+
+    if(!message->ParseFromArray(data.data(),static_cast<int>(data.size())))
+    {
+        throw std::runtime_error("The data can not be read");
+    }
+
+    google::protobuf::util::JsonPrintOptions options;
+
+    options.preserve_proto_field_names = true;
+
+    std::string json;
+
+    if(const auto status = google::protobuf::util::MessageToJsonString(*message,&json,options); !status.ok())
+    {
+        throw std::runtime_error(std::string(status.message()));
+    }
+
+    return QString::fromStdString(json);
+}
+
+void DBusService::setJson(const QString &type, const QString &json)
+{
+    const auto [provider,descriptor] = dataOf(m_dataProviderManager,dataTypes(),type);
+
+    std::unique_ptr<google::protobuf::Message> message(google::protobuf::MessageFactory::generated_factory()->GetPrototype(descriptor)->New());
+
+    if(const auto status = google::protobuf::util::JsonStringToMessage(json.toStdString(),message.get()); !status.ok())
+    {
+        throw std::runtime_error(std::string("Invalid JSON for ").append(type.toStdString()).append(": ").append(status.message()));
+    }
+
+    LOG_I(QString("D-Bus: set ").append(type).append(' ').append(json.left(200)));
+
+    /*
+     * The same as a request of the GUI: the module checks the values; the active profile is checked, the clients read
+     * the type again
+     */
+    provider->deserializeAndSetData(QByteArray::fromStdString(message->SerializeAsString()));
+
+    if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(provider))
+    {
+        DaemonSettingsManager::getInstance().moduleChanged(m_dataProviderManager,*module);
+    }
+
+    broadcast(legion::messages::Notification::DATA_CHANGED,provider->m_dataType);
+}
+
+void DBusService::announceChanged(const legion::messages::Notification &notification)
+{
+    const QStringList offered = dataTypes();
+    QStringList       types;
+
+    if(notification.action() == legion::messages::Notification::DATA_CHANGED)
+    {
+        const auto* value = legion::messages::DataType_descriptor()->FindValueByNumber(static_cast<int>(notification.data_type()));
+
+        if(value != nullptr)
+        {
+            types.append(QString::fromStdString(std::string(value->name())));
+        }
+    }
+    else
+    {
+        const auto* action = legion::messages::Notification::Action_descriptor()->FindValueByNumber(notification.action());
+        const QString reload = action != nullptr ? QString::fromStdString(action->options().GetExtension(legion::ui::reload)) : QString();
+
+        // Without the annotation the clients read everything (e.g. a profile loaded)
+        types = reload.isEmpty() ? offered : reload.split(',',Qt::SkipEmptyParts);
+    }
+
+    for(const QString& type : std::as_const(types))
+    {
+        if(offered.contains(type.trimmed()))
+        {
+            emit dataChanged(type.trimmed());
+        }
     }
 }
 
@@ -484,6 +651,54 @@ void DBusPowerAdaptor::SetPowerProfile(const QString &name)
         }
 
         m_service->broadcast(legion::messages::Notification::THERMAL_MODE_CHANGE);
+    }
+    catch(...)
+    {
+        sendErrorReply(QDBusError::Failed,errorText(std::current_exception()));
+    }
+}
+
+
+/*
+ * Data
+ */
+DBusDataAdaptor::DBusDataAdaptor(DBusService *service) :
+    QDBusAbstractAdaptor(service),
+    m_service(service)
+{
+    setAutoRelaySignals(false);
+
+    connect(service,&DBusService::dataChanged,this,&DBusDataAdaptor::Changed);
+}
+
+QStringList DBusDataAdaptor::dataTypes() const
+{
+    return m_service->dataTypes();
+}
+
+QString DBusDataAdaptor::Get(const QString &type)
+{
+    try
+    {
+        return m_service->getJson(type);
+    }
+    catch(...)
+    {
+        sendErrorReply(QDBusError::InvalidArgs,errorText(std::current_exception()));
+        return {};
+    }
+}
+
+void DBusDataAdaptor::Set(const QString &type, const QString &json)
+{
+    if(!DBusService::authorize(*this))
+    {
+        return;
+    }
+
+    try
+    {
+        m_service->setJson(type,json);
     }
     catch(...)
     {

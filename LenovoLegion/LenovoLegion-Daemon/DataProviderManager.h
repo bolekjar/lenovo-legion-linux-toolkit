@@ -54,6 +54,11 @@ signals:
      */
     void providerNotification(const QByteArray& payload);
 
+    /*
+     * A client of the socket set data of the type (D-Bus announces it by Changed)
+     */
+    void dataSet(quint8 dataType);
+
 public slots:
 
     void dataProviderEventHandler(const LenovoLegionDaemon::DataProvider::SubsystemEvent& event);

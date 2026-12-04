@@ -140,6 +140,11 @@ public:
     static void reloadForNotification(int action);
 
     /*
+     * The data sources of the data type and of its (legion.ui.reload_after_set), e.g. set by another client (D-Bus)
+     */
+    static void reloadDataType(int dataType);
+
+    /*
      * Reload the data sources of the data types (DataType names, comma separated), origin for the log.
      * False for an unknown data type, nothing is reloaded then.
      */

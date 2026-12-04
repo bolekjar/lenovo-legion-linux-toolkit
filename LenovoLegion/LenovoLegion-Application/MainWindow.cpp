@@ -172,7 +172,14 @@ void MainWindow::daemonNotification(const legion::messages::Notification &msg)
     /*
      * Only the data types of the notification ((legion.ui.reload) in Notification.proto)
      */
-    DataSource::reloadForNotification(msg.action());
+    if(msg.action() == legion::messages::Notification::DATA_CHANGED)
+    {
+        DataSource::reloadDataType(static_cast<int>(msg.data_type()));
+    }
+    else
+    {
+        DataSource::reloadForNotification(msg.action());
+    }
 
     /*
      * Everything else (e.g. information about the camera shutter) is up to QML

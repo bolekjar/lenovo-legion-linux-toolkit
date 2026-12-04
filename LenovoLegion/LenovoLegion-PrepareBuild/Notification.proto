@@ -70,6 +70,7 @@ message Notification
         PROFILE_ACTIVE_CHANGED                  = 18 [(legion.ui.reload) = "PROFILES"];   // the active profile changed (loaded, saved, a manual change)
         PROFILE_LOADED                          = 19;   // a client (the GUI, D-Bus) loaded a profile (profile), all data read again
         PROFILES_CHANGED                        = 20 [(legion.ui.reload) = "PROFILES"];   // a profile saved or deleted by a client
+        DATA_CHANGED                            = 21;   // data of data_type set by D-Bus: the type read again (and its legion.ui.reload_after_set)
     }
 
 
@@ -84,4 +85,5 @@ message Notification
     KeylockDisabledBit                   key_lock_key                            = 3;
     string                               profile                                 = 4;   // PROFILE_LOADED_AUTOMATICALLY, PROFILE_LOADED
     string                               reason                                  = 5;   // PROFILE_LOADED_AUTOMATICALLY: "charger connected", ...
+    uint32                               data_type                               = 6;   // DATA_CHANGED: DataType
 }

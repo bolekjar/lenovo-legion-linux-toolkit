@@ -364,11 +364,17 @@ the group `legion`. A change made over D-Bus is shown by the GUI at once.
 | `….Profiles` | properties `ActiveProfile`, `Profiles`; methods `Load(name)`, `Save(name, description)`; signals `ProfileLoaded(name, reason, skipped)`, `ActiveProfileChanged(name)` |
 | `….Power` | properties `PowerProfile`, `SupportedPowerProfiles`, `OnBattery`, `LowWattageAdapter`; method `SetPowerProfile(name)` (`quiet`, `balanced`, `performance`, `extreme`, `custom`); signal `PowerProfileChanged(name)` |
 | `….Notifications` | signal `Notify(kind, title, text)`: what the user should see, shown by the notification agent |
+| `….Data` | every setting and value of the GUI by its data type: property `DataTypes`; methods `Get(type)` (JSON), `Set(type, json)` (only the fields to change, checked as a change in the GUI); signal `Changed(type)` |
 
 ```bash
 busctl get-property io.github.bolekjar.LenovoLegion /io/github/bolekjar/LenovoLegion io.github.bolekjar.LenovoLegion.Power PowerProfile
 busctl call io.github.bolekjar.LenovoLegion /io/github/bolekjar/LenovoLegion io.github.bolekjar.LenovoLegion.Profiles Load s Gaming
 busctl monitor io.github.bolekjar.LenovoLegion
+
+# any data type as JSON (the field names of the .proto files), Set takes only the fields to change
+busctl call io.github.bolekjar.LenovoLegion /io/github/bolekjar/LenovoLegion io.github.bolekjar.LenovoLegion.Data Get s CPU_POWER
+busctl call io.github.bolekjar.LenovoLegion /io/github/bolekjar/LenovoLegion io.github.bolekjar.LenovoLegion.Data Set ss \
+    CPU_POWER '{"cpu_ltp_limit":{"current_value":80}}'
 ```
 
 The properties announce their changes by `org.freedesktop.DBus.Properties.PropertiesChanged`.

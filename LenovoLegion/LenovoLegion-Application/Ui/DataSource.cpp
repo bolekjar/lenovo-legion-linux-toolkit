@@ -143,6 +143,31 @@ void DataSource::reloadForNotification(int action)
     }
 }
 
+void DataSource::reloadDataType(int dataType)
+{
+    const EnumValueDescriptor* value = legion::messages::DataType_descriptor()->FindValueByNumber(dataType);
+
+    if(value == nullptr)
+    {
+        reloadAll();
+        return;
+    }
+
+    QString types = QString::fromStdString(std::string(value->name()));
+
+    const std::string after = value->options().GetExtension(legion::ui::reload_after_set);
+
+    if(!after.empty())
+    {
+        types.append(',').append(QString::fromStdString(after));
+    }
+
+    if(!reloadDataTypes(types,QString("Data changed ").append(QString::fromStdString(std::string(value->name())))))
+    {
+        reloadAll();
+    }
+}
+
 bool DataSource::reloadDataTypes(const QString &types, const QString &origin)
 {
     QSet<int> dataTypes;

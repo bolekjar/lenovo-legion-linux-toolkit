@@ -137,11 +137,13 @@ void ProtocolProcessor::processRequest(const MessageHeader &header, const QByteA
              * A change of a setting by a client: the active profile is cleared when it does not match any more (also
              * after an error, a part may be set)
              */
-            auto changed = qScopeGuard([this,&dataProvider] {
+            auto changed = qScopeGuard([this,&dataProvider,&header] {
                 if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&dataProvider))
                 {
                     DaemonSettingsManager::getInstance().moduleChanged(m_dataProviderManager,*module);
                 }
+
+                emit m_dataProviderManager->dataSet(header.m_dataType);
             });
 
             sendMessage(MessageHeader::SET_DATA_RESPONSE,header.m_dataType,dataProvider.deserializeAndSetData(data));
