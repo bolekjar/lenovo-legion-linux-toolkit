@@ -52,7 +52,7 @@ message Notification
         LENOVO_DRIVER_ADDED                     = 0;
         LENOVO_DRIVER_REMOVED                   = 1;
         THERMAL_MODE_CHANGE                     = 2 [(legion.ui.reload) = "POWER_PROFILE,CPU_POWER,GPU_POWER,FAN_CURVE,FAN_OPTION"];
-        POWER_SUPPLY_BATTERY0_CHANGE            = 3 [(legion.ui.reload) = "BATTERY,POWER_PROFILE,CPU_POWER,GPU_POWER"];
+        POWER_SUPPLY_BATTERY0_CHANGE            = 3 [(legion.ui.reload) = "BATTERY,POWER_PROFILE,CPU_POWER,GPU_POWER,PROFILES"];
         CPU_X_LIST_RELOADED                     = 4 [(legion.ui.reload) = "CPU_OPTIONS,CPU_FREQUENCY,CPU_TOPOLOGY,CPU_SMT,CPU_PSTATE,CPU_AMD_PSTATE"];
         KEYLOCK_STATUS_CHANGE                   = 5 [(legion.ui.reload) = "OTHER"];
         SPECIAL_KEY_PRESSED                     = 6 [(legion.ui.reload) = "RGB_CONTROLLER,OTHER"];

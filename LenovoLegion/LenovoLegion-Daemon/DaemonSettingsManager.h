@@ -78,6 +78,11 @@ public:
     static int activePowerProfile(DataProviderManager* dataProviderManager);
 
     /*
+     * The power profile (PowerProfile.Profiles) needs the charger now (on the battery: PowerProfile.ac_required_profiles)
+     */
+    static bool acRequired(DataProviderManager* dataProviderManager,int powerProfile);
+
+    /*
      * Saved power profile of a profile (PowerProfile.Profiles), UNKNOWN without it
      */
     static int savedPowerProfile(const QString& name);
@@ -95,9 +100,9 @@ public:
     QStringList lastSkipped(const QString& name) const;
 
     /*
-     * The settings of the profile which can not be set on this hardware now, checked without applying them (the custom
-     * only modules only in a profile with the Custom mode, like the load); the charger and the conditions which the
-     * profile changes itself are not checked
+     * The settings of the profile which can not be set now, checked without applying them, the same as its load would
+     * report them: the custom only modules only in a profile with the Custom mode, all their settings when the Custom
+     * mode needs the charger (on the battery); the conditions which the profile changes itself are not checked
      */
     QStringList checkProfile(DataProviderManager* dataProviderManager,const QString& name);
 

@@ -69,7 +69,7 @@ public:
         REQUEST,    // set request (client, saved settings, profile), skipped field is a warning
         STATE,      // current state read from the hardware (saving of the settings)
         CHECK       // saved settings checked without applying them (IModule::checkSettings), skipped field is reported;
-                    // conditions changed by the settings themselves or by the moment (charger) are not checked
+                    // conditions changed by the settings themselves (a CPU switched on by them) are not checked
     };
 
 public:

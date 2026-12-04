@@ -206,9 +206,9 @@ void SysFsDataProviderPowerProfile::settable(legion::messages::PowerProfile &pro
     }
 
     /*
-     * The charger is the condition of the moment, not checked (the rules of the automatic switching know it)
+     * Also checked for a profile (CHECK): on the battery it tells the same as its load
      */
-    if(profile.has_current_value() && origin != Origin::CHECK && onBattery())
+    if(profile.has_current_value() && onBattery())
     {
         const auto profiles = acRequiredProfiles();
 

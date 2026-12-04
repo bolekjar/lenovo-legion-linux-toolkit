@@ -31,9 +31,9 @@ message Profiles
             bytes  message   = 3;
         }
 
-        repeated string incompatible = 7;  // settings which can not be set on this hardware now, checked without loading
-                                           // ("NvidiaNvml: gpu_offset=100 (no NVIDIA GPU device)"); the charger is not
-                                           // checked (power_profile tells it)
+        repeated string incompatible = 7;  // settings which can not be set now, checked without loading, the same as a
+                                           // load would report ("NvidiaNvml: gpu_offset=100 (no NVIDIA GPU device)",
+                                           // the Custom mode and its settings on the battery)
         repeated SavedGroup saved = 8;
     }
 

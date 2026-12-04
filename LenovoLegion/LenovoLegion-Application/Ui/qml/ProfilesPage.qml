@@ -191,10 +191,18 @@ SettingsPage {
         return profile !== undefined ? profile.incompatible : []
     }
 
+    // The same check as a load of the profile now: the hardware, the BIOS or the power source (on the battery)
     function incompatibleTip(items) {
-        return settingsTip(items, "⚠ Not settable on this hardware now",
-                           "The hardware or the BIOS changed since the profile was saved. The rest of the profile is applied.",
-                           "Save the profile again (✎, then Save) to keep only what this hardware supports now.")
+        const charger = items.some(item => item.includes("charger") || item.includes("power adapter"))
+        const other   = items.some(item => !item.includes("charger") && !item.includes("power adapter"))
+
+        return settingsTip(items, "⚠ Not settable now",
+                           (charger && !other ? "These settings need the charger."
+                            : charger ? "Some settings need the charger, the others are not supported by the hardware or the BIOS now."
+                            : "The hardware or the BIOS changed since the profile was saved.") + " The rest of the profile is applied.",
+                           charger && !other ? "Connect the charger to apply the whole profile."
+                           : charger ? "Connect the charger; for the rest save the profile again (✎, then Save) to keep only what this hardware supports now."
+                           : "Save the profile again (✎, then Save) to keep only what this hardware supports now.")
     }
 
     function automationBadges(name) {

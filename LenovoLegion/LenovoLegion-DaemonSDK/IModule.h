@@ -98,8 +98,8 @@ public:
 
     /*
      * Read saved settings (a profile) and check them against the hardware without applying them: values which can not
-     * be set on this hardware are reported by IModuleHost::reportSkipped (conditions which the settings change
-     * themselves, e.g. a CPU switched on by the same settings, or the charger, are not checked)
+     * be set now are reported by IModuleHost::reportSkipped, the same as a load would (conditions which the settings
+     * change themselves, e.g. a CPU switched on by the same settings, are not checked)
      */
     virtual void checkSettings(const ISettingsStorage&)  {}
 

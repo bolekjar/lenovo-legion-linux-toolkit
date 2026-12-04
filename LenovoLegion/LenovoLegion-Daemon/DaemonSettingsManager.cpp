@@ -159,6 +159,23 @@ QStringList DaemonSettingsManager::applyModuleSettings(DataProviderManager* data
     return *m_skipped;
 }
 
+bool DaemonSettingsManager::acRequired(DataProviderManager* dataProviderManager,int powerProfile)
+{
+    try {
+        const QByteArray data = dataProviderManager->getDataProvider(legion::messages::DataType::POWER_PROFILE).serializeAndGetData();
+
+        legion::messages::PowerProfile profile;
+
+        if (profile.ParseFromArray(data.data(),data.size())) {
+            return std::find(profile.ac_required_profiles().begin(),profile.ac_required_profiles().end(),powerProfile) != profile.ac_required_profiles().end();
+        }
+    } catch (...) {
+        LOG_D("DaemonSettingsManager - the power profile can not be read");
+    }
+
+    return false;
+}
+
 int DaemonSettingsManager::activePowerProfile(DataProviderManager* dataProviderManager)
 {
     try {
@@ -281,6 +298,7 @@ QStringList DaemonSettingsManager::checkProfile(DataProviderManager* dataProvide
     }
 
     const bool isCustomProfile = savedPowerProfile(name) == legion::messages::PowerProfile_Profiles_POWER_PROFILE_CUSTOM;
+    const bool customBlocked   = isCustomProfile && acRequired(dataProviderManager,legion::messages::PowerProfile_Profiles_POWER_PROFILE_CUSTOM);
 
     m_skipped = QStringList();
 
@@ -289,6 +307,16 @@ QStringList DaemonSettingsManager::checkProfile(DataProviderManager* dataProvide
     for (auto* module : persistentModules(dataProviderManager)) {
 
         if (module->settingsPolicy().customOnly && !isCustomProfile) {
+            continue;
+        }
+
+        /*
+         * The load skips the custom only settings when the Custom mode is not set (on the battery)
+         */
+        if (module->settingsPolicy().customOnly && customBlocked) {
+            if (!module->savedSettings(SettingsProfiles::prefix(name)).isEmpty()) {
+                m_skipped->append(QString(module->info().name).append(": all settings (the Custom mode is not active, it needs the charger)"));
+            }
             continue;
         }
 
