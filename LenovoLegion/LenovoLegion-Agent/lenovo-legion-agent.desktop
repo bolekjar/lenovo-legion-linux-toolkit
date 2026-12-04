@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Lenovo Legion Notifications
+Comment=Notifications of Lenovo Legion (a profile loaded automatically, a low wattage power adapter)
+Exec=/opt/LenovoLegion/LenovoLegion-Agent
+Icon=/opt/LenovoLegion/LenovoLegionIco.png
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

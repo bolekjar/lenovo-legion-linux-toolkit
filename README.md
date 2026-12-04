@@ -286,6 +286,10 @@ Run the commands from the root of the repository.
    # application menu entry
    sudo cp LenovoLegion/LenovoLegion-Application/LenovoLegion.desktop /usr/share/applications/
 
+   # D-Bus interface of the daemon and the notification agent of the sessions (desktop notifications)
+   sudo cp LenovoLegion/LenovoLegion-Daemon/io.github.bolekjar.LenovoLegion.conf /usr/share/dbus-1/system.d/
+   sudo cp LenovoLegion/LenovoLegion-Agent/lenovo-legion-agent.desktop /etc/xdg/autostart/
+
    # optional: command line tool
    cargo build --release --manifest-path lenovo-legion-cli/Cargo.toml
    sudo cp lenovo-legion-cli/target/release/lenovo-legion-cli /opt/LenovoLegion/
@@ -313,6 +317,10 @@ Run the commands from the root of the repository.
 - `/etc/modules-load.d/lenovo-legion.conf` loads `legion_intel_msr` and the Intel power and thermal drivers at boot.
 - `/etc/udev/rules.d/99-rapl-readonly.rules` makes the RAPL powercap files readable only by root and the group
   `legion` (`energy_uj`, CVE-2020-8694) and the power limits read-only for other tools; the daemon writes them.
+- `/usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf` lets the daemon own its name on the system bus
+  (D-Bus interface, see below).
+- `/etc/xdg/autostart/lenovo-legion-agent.desktop` starts the notification agent in the session of every user at the
+  login (switched off per user in Settings → Application → Desktop notifications).
 
 ## Usage
 
@@ -344,6 +352,30 @@ sudo /opt/LenovoLegion/lenovo-legion-cli --smart-fan-set Quiet
 /opt/LenovoLegion/lenovo-legion-cli cpu-get --topology --smt
 sudo /opt/LenovoLegion/lenovo-legion-cli off-set-set --cpu -50000   # CPU voltage offset in uV
 ```
+
+### D-Bus
+
+The daemon offers `io.github.bolekjar.LenovoLegion` on the system bus (object `/io/github/bolekjar/LenovoLegion`) for
+widgets and scripts. Everybody may read it; the methods which change something are allowed to root and the members of
+the group `legion`. A change made over D-Bus is shown by the GUI at once.
+
+| Interface | Members |
+|---|---|
+| `….Profiles` | properties `ActiveProfile`, `Profiles`; methods `Load(name)`, `Save(name, description)`; signals `ProfileLoaded(name, reason, skipped)`, `ActiveProfileChanged(name)` |
+| `….Power` | properties `PowerProfile`, `SupportedPowerProfiles`, `OnBattery`, `LowWattageAdapter`; method `SetPowerProfile(name)` (`quiet`, `balanced`, `performance`, `extreme`, `custom`); signal `PowerProfileChanged(name)` |
+| `….Notifications` | signal `Notify(kind, title, text)`: what the user should see, shown by the notification agent |
+
+```bash
+busctl get-property io.github.bolekjar.LenovoLegion /io/github/bolekjar/LenovoLegion io.github.bolekjar.LenovoLegion.Power PowerProfile
+busctl call io.github.bolekjar.LenovoLegion /io/github/bolekjar/LenovoLegion io.github.bolekjar.LenovoLegion.Profiles Load s Gaming
+busctl monitor io.github.bolekjar.LenovoLegion
+```
+
+The properties announce their changes by `org.freedesktop.DBus.Properties.PropertiesChanged`.
+
+The **notification agent** (`/opt/LenovoLegion/LenovoLegion-Agent`, started in every session at the login) shows a
+profile loaded by the automatic switching and a low wattage power adapter as notifications of the desktop, also when
+the application is not running.
 
 ## Troubleshooting
 
@@ -419,7 +451,8 @@ sudo make -C LenovoLegion-dkms uninstall-dkms      # or: sudo make -C LenovoLegi
 sudo rm -r /opt/LenovoLegion /usr/lib/systemd/system/lenovo-legion-daemon.service \
     /usr/lib/sysusers.d/lenovo-legion.conf /usr/lib/tmpfiles.d/lenovo-legion.conf \
     /etc/modprobe.d/blacklist-lenovo-legion.conf /etc/modules-load.d/lenovo-legion.conf \
-    /etc/udev/rules.d/99-rapl-readonly.rules /usr/share/applications/LenovoLegion.desktop
+    /etc/udev/rules.d/99-rapl-readonly.rules /usr/share/applications/LenovoLegion.desktop \
+    /usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf /etc/xdg/autostart/lenovo-legion-agent.desktop
 ```
 
 Every package version has its own directory `/opt/lenovo-legion-linux-toolkit-*-<version>`. After an upgrade or

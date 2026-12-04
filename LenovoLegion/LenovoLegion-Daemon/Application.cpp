@@ -6,6 +6,8 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include <Application.h>
+#include "Authorization.h"
+#include "DBus/DBusService.h"
 
 #include "ProtocolProcessor.h"
 #include "ProtocolProcessorNotifier.h"
@@ -176,6 +178,12 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
      * Automatic switching of the profiles: the rule of the current power source after the saved settings
      */
     m_dataProviderAutomation->start();
+
+    /*
+     * D-Bus facade on the system bus (optional: without the bus or its policy the daemon runs without it)
+     */
+    m_dbusService = new DBusService(m_dataProviderManager,this);
+    m_dbusService->start();
 }
 
 void Application::appStopImpl() noexcept
@@ -431,40 +439,7 @@ bool Application::isClientAuthorized(QLocalSocket *socket) const
         return false;
     }
 
-    if(cred.uid == 0)
-    {
-        return true;
-    }
-
-    const struct group*  grp = getgrnam(SOCKET_GROUP);
-    const struct passwd* pwd = getpwuid(cred.uid);
-
-    if(grp == nullptr || pwd == nullptr)
-    {
-        LOG_W(QString("Client uid=").append(QString::number(cred.uid)).append(" is not authorized !"));
-        return false;
-    }
-
-    if(cred.gid == grp->gr_gid)
-    {
-        return true;
-    }
-
-    const gid_t groupId  = grp->gr_gid;
-    int         ngroups  = 0;
-
-    getgrouplist(pwd->pw_name,pwd->pw_gid,nullptr,&ngroups);
-
-    std::vector<gid_t> groups(static_cast<size_t>(ngroups));
-
-    if(getgrouplist(pwd->pw_name,pwd->pw_gid,groups.data(),&ngroups) >= 0 &&
-       std::find(groups.begin(),groups.begin() + ngroups,groupId) != groups.begin() + ngroups)
-    {
-        return true;
-    }
-
-    LOG_W(QString("Client uid=").append(QString::number(cred.uid)).append(" is not member of group ").append(SOCKET_GROUP).append(", not authorized !"));
-    return false;
+    return Authorization::isAuthorized(cred.uid,cred.gid);
 }
 
 void Application::signalEventHandler(int signal) noexcept

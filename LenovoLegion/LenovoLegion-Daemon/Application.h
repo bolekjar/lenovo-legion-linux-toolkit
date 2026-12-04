@@ -23,6 +23,7 @@ class ProtocolProcessorBase;
 class DataProviderManager;
 class DataProviderModules;
 class DataProviderAutomation;
+class DBusService;
 class SysFsDriverManager;
 
 class Application : public QCoreApplication,
@@ -148,6 +149,7 @@ private:
     DataProviderManager*            m_dataProviderManager;
     DataProviderModules*            m_dataProviderModules;     // owned by m_dataProviderManager
     DataProviderAutomation*         m_dataProviderAutomation = nullptr;   // owned by m_dataProviderManager
+    DBusService*                    m_dbusService = nullptr;              // child
 
 
     /*

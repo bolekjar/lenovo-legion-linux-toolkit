@@ -452,6 +452,13 @@ SettingsPage {
         }
 
         SwitchRow {
+            title: "Desktop notifications"
+            description: "A profile loaded by the automatic switching or a low wattage power adapter is told by a notification of the desktop, also when the application is not running (the agent of your session)."
+            checked: appSettings.desktopNotifications
+            onToggled: value => appSettings.desktopNotifications = value
+        }
+
+        SwitchRow {
             title: "Debug logging"
             description: "More messages in the log of the application."
             checked: appSettings.debugLogging

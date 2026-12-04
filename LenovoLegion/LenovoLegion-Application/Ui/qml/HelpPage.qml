@@ -311,6 +311,8 @@ theme is applied at once to all pages.
 **Application**
 
 - Start minimized to the system tray, minimize to the tray on close
+- Desktop notifications: the notification agent of your session (started at the login) shows a profile loaded by \
+the automatic switching and a low wattage power adapter, also when the application is not running
 - Debug and trace logging of the GUI
 
 **Power Assistant**

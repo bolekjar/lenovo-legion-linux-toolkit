@@ -1,7 +1,7 @@
 TEMPLATE = app
 TARGET = $${APPLICATION_NAME2}
 
-QT       += core network
+QT       += core network dbus
 # No Qt Gui: it links libGL and libGLX loads the GPU vendor library (NVIDIA GLX) at the start of the daemon
 QT       -= gui
 
@@ -14,6 +14,8 @@ DESTDIR = $${DESTINATION_BIN_PATH}
 # Main Framework sources
 SOURCES +=  \
         Application.cpp \
+        Authorization.cpp \
+        DBus/DBusService.cpp \
         DaemonSettingsManager.cpp \
         DataProvider.cpp \
         DataProviderManager.cpp \
@@ -44,6 +46,8 @@ SOURCES +=  \
 #Main Framework headers
 HEADERS += \
         Application.h \
+        Authorization.h \
+        DBus/DBusService.h \
         DaemonSettingsManager.h \
         DataProvider.h \
         DataProviderManager.h \
@@ -82,6 +86,7 @@ LIBS += -l$${PROJECT_LIBS_NAME} -ludev
 
 DISTFILES +=  \
     lenovo-legion-daemon.service \
+    io.github.bolekjar.LenovoLegion.conf \
     lenovo-legion.sysusers \
     lenovo-legion-setup.sh \
     ModulesDesign.md

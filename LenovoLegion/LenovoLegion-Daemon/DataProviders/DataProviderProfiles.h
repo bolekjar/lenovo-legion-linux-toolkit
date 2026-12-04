@@ -9,6 +9,8 @@
 
 #include "../DataProvider.h"
 
+#include "../LenovoLegion-PrepareBuild/Notification.pb.h"
+
 #include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
 
 namespace LenovoLegionDaemon {
@@ -44,6 +46,12 @@ public:
     static constexpr quint8 dataType = legion::messages::DataType::PROFILES;
 
 private:
+
+    /*
+     * Notification to the clients (the socket, D-Bus): a profile loaded or saved / deleted, the active one changed
+     */
+    void notify(legion::messages::Notification::Action action,const QString& profile = {});
+
     DataProviderManager* m_dataProviderManager;
 };
 

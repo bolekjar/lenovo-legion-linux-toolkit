@@ -11,6 +11,14 @@
 
 #include <Core/LoggerHolder.h>
 
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QSettings>
+#include <QStandardPaths>
+
 namespace LenovoLegionGui {
 
 std::function<void ()> AppSettings::s_reconnect;
@@ -58,6 +66,67 @@ int AppSettings::theme() const
     ApplicationSettings::ThemeType value = ApplicationSettings::ThemeType::NoTheme;
     ApplicationSettings::instance()->loadStylesheetTheme(value);
     return static_cast<int>(value);
+}
+
+namespace {
+
+const char* const AGENT_AUTOSTART = "lenovo-legion-agent.desktop";
+
+QString agentOverride()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)).filePath(QString("autostart/").append(AGENT_AUTOSTART));
+}
+
+}
+
+bool AppSettings::desktopNotifications() const
+{
+    if(!QFileInfo::exists(agentOverride()))
+    {
+        return true;
+    }
+
+    QSettings entry(agentOverride(),QSettings::IniFormat);
+
+    return !entry.value("Desktop Entry/Hidden",false).toBool() && entry.value("Desktop Entry/X-GNOME-Autostart-enabled",true).toBool();
+}
+
+void AppSettings::setDesktopNotifications(bool value)
+{
+    if(value == desktopNotifications())
+    {
+        return;
+    }
+
+    if(value)
+    {
+        /*
+         * The system entry applies again; the agent is started now (otherwise at the next login)
+         */
+        QFile::remove(agentOverride());
+        QProcess::startDetached(QDir(QCoreApplication::applicationDirPath()).filePath("LenovoLegion-Agent"),{});
+    }
+    else
+    {
+        /*
+         * The standard override of an XDG autostart entry: the running agent shows nothing more, it is not started
+         * at the next login
+         */
+        QDir().mkpath(QFileInfo(agentOverride()).absolutePath());
+
+        QFile file(agentOverride());
+
+        if(file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        {
+            file.write("[Desktop Entry]\nType=Application\nName=Lenovo Legion Notifications\nHidden=true\n");
+        }
+        else
+        {
+            LOG_W(QString("Unable to write ").append(agentOverride()));
+        }
+    }
+
+    emit changed();
 }
 
 void AppSettings::setStartMinimized(bool value)

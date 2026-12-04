@@ -92,9 +92,11 @@ QByteArray DataProviderProfiles::deserializeAndSetData(const QByteArray& data)
     {
     case legion::messages::ProfileCommand::SAVE:
         DaemonSettingsManager::getInstance().saveProfile(m_dataProviderManager,name,QString::fromStdString(std::string(command.description())));
+        notify(legion::messages::Notification::PROFILES_CHANGED);
         break;
     case legion::messages::ProfileCommand::LOAD:
         DaemonSettingsManager::getInstance().loadProfile(m_dataProviderManager,name);
+        notify(legion::messages::Notification::PROFILE_LOADED,name);
         break;
     case legion::messages::ProfileCommand::DELETE:
         DaemonSettingsManager::getInstance().deleteProfile(name);
@@ -106,6 +108,8 @@ QByteArray DataProviderProfiles::deserializeAndSetData(const QByteArray& data)
         {
             automation->profileDeleted(name);
         }
+
+        notify(legion::messages::Notification::PROFILES_CHANGED);
         break;
     default:
         THROW_EXCEPTION(exception_T, DataProvider::ERROR_CODES::INVALID_DATA, QString("Unknown profile command ").append(QString::number(command.action())).append(" !").toStdString().c_str());
@@ -120,19 +124,29 @@ void DataProviderProfiles::init()
      * The clients read the profiles again (the active one in the status bar)
      */
     DaemonSettingsManager::getInstance().setActiveChangedCallback([this] {
-        legion::messages::Notification notification;
-
-        notification.set_action(legion::messages::Notification::PROFILE_ACTIVE_CHANGED);
-
-        QByteArray payload;
-
-        payload.resize(notification.ByteSizeLong());
-
-        if(notification.SerializeToArray(payload.data(),payload.size()))
-        {
-            emit DataProvider::notification(payload);
-        }
+        notify(legion::messages::Notification::PROFILE_ACTIVE_CHANGED);
     });
+}
+
+void DataProviderProfiles::notify(legion::messages::Notification::Action action,const QString& profile)
+{
+    legion::messages::Notification notification;
+
+    notification.set_action(action);
+
+    if(!profile.isEmpty())
+    {
+        notification.set_profile(profile.toStdString());
+    }
+
+    QByteArray payload;
+
+    payload.resize(notification.ByteSizeLong());
+
+    if(notification.SerializeToArray(payload.data(),payload.size()))
+    {
+        emit DataProvider::notification(payload);
+    }
 }
 
 void DataProviderProfiles::clean()

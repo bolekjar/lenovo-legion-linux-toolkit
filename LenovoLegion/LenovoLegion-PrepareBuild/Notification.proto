@@ -68,6 +68,8 @@ message Notification
         KEYBOARD_FOUR_ZONE_CHANGED              = 16 [(legion.ui.reload) = "KEYBOARD_FOUR_ZONE"];   // preset of the 4-zone keyboard switched by Fn+Space
         PROFILE_LOADED_AUTOMATICALLY            = 17;   // the automation loaded a profile (profile, reason), all data read again
         PROFILE_ACTIVE_CHANGED                  = 18 [(legion.ui.reload) = "PROFILES"];   // the active profile changed (loaded, saved, a manual change)
+        PROFILE_LOADED                          = 19;   // a client (the GUI, D-Bus) loaded a profile (profile), all data read again
+        PROFILES_CHANGED                        = 20 [(legion.ui.reload) = "PROFILES"];   // a profile saved or deleted by a client
     }
 
 
@@ -80,6 +82,6 @@ message Notification
     Action                               action                                  = 1;
     SpecialKey                           special_key                             = 2;
     KeylockDisabledBit                   key_lock_key                            = 3;
-    string                               profile                                 = 4;   // PROFILE_LOADED_AUTOMATICALLY
+    string                               profile                                 = 4;   // PROFILE_LOADED_AUTOMATICALLY, PROFILE_LOADED
     string                               reason                                  = 5;   // PROFILE_LOADED_AUTOMATICALLY: "charger connected", ...
 }

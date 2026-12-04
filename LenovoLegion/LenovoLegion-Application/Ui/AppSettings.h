@@ -27,6 +27,10 @@ class AppSettings : public QObject
     Q_PROPERTY(bool debugLogging   READ debugLogging   WRITE setDebugLogging   NOTIFY changed)
     Q_PROPERTY(bool traceLogging   READ traceLogging   WRITE setTraceLogging   NOTIFY changed)
 
+    // Desktop notifications of the daemon by the notification agent (LenovoLegion-Agent, XDG autostart): switched off
+    // for the user by the standard override ~/.config/autostart/lenovo-legion-agent.desktop (Hidden=true)
+    Q_PROPERTY(bool desktopNotifications READ desktopNotifications WRITE setDesktopNotifications NOTIFY changed)
+
     // ApplicationSettings::ThemeType: 0 no theme, 1 white, 2 gray, 3 dark
     Q_PROPERTY(int  theme          READ theme          WRITE setTheme          NOTIFY changed)
 
@@ -39,12 +43,14 @@ public:
     bool debugLogging() const;
     bool traceLogging() const;
     int  theme() const;
+    bool desktopNotifications() const;
 
     void setStartMinimized(bool value);
     void setMinimizeToTray(bool value);
     void setDebugLogging(bool value);
     void setTraceLogging(bool value);
     void setTheme(int value);
+    void setDesktopNotifications(bool value);
 
     Q_INVOKABLE void resetToDefaults();
     Q_INVOKABLE void reconnectDaemon();
