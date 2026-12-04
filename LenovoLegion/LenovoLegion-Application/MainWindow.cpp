@@ -10,6 +10,7 @@
 #include "Settings.h"
 #include "DataProviderManager.h"
 
+#include "Ui/DiagnosticsExport.h"
 #include "Ui/Advisor/Advisor.h"
 #include "Ui/AppSettings.h"
 #include "Ui/AppState.h"
@@ -79,6 +80,7 @@ MainWindow::MainWindow(DataProviderManager &dataProviderManager, QWidget *parent
     m_view->rootContext()->setContextProperty("appSettings",new AppSettings(m_view));
     m_view->rootContext()->setContextProperty("appState",m_appState);
     m_view->rootContext()->setContextProperty("advisor",new Advisor::Advisor(m_view));
+    m_view->rootContext()->setContextProperty("diagnostics",new DiagnosticsExport(m_dataProviderManager.dataProvider(),m_view));
 
     connect(m_view,&QQuickWidget::statusChanged,this,[this](QQuickWidget::Status status) {
         if(status == QQuickWidget::Error)

@@ -74,6 +74,7 @@ SOURCES += \
         Ui/AppSettings.cpp \
         Ui/AppState.cpp \
         Ui/DataSource.cpp \
+        Ui/DiagnosticsExport.cpp \
         Ui/FieldModel.cpp \
         Ui/KeyboardLayout.cpp \
         Ui/PageSources.cpp \
@@ -97,6 +98,7 @@ HEADERS += \
         Ui/AppSettings.h \
         Ui/AppState.h \
         Ui/DataSource.h \
+        Ui/DiagnosticsExport.h \
         Ui/FieldModel.h \
         Ui/KeyboardLayout.h \
         Ui/PageSources.h \

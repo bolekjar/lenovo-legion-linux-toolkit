@@ -49,6 +49,7 @@ HEADERS += \
         $${MESSAGES_PATH}/ComputerInfo.pb.h \
         $${MESSAGES_PATH}/DaemonSettings.pb.h \
         $${MESSAGES_PATH}/Profiles.pb.h \
+        $${MESSAGES_PATH}/Diagnostics.pb.h \
         $${MESSAGES_PATH}/UiOptions.pb.h \
         $${MESSAGES_PATH}/Other.pb.h \
         $${MESSAGES_PATH}/RGBController.pb.h \
@@ -71,6 +72,7 @@ SOURCES += \
         $${MESSAGES_PATH}/ComputerInfo.pb.cc \
         $${MESSAGES_PATH}/DaemonSettings.pb.cc \
         $${MESSAGES_PATH}/Profiles.pb.cc \
+        $${MESSAGES_PATH}/Diagnostics.pb.cc \
         $${MESSAGES_PATH}/UiOptions.pb.cc \
         $${MESSAGES_PATH}/Other.pb.cc \
         $${MESSAGES_PATH}/RGBController.pb.cc \

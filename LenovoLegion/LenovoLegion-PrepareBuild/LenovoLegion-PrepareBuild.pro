@@ -31,6 +31,7 @@ DISTFILES += \
     PowerStatistics.proto \
     DaemonSettings.proto \
     Profiles.proto \
+    Diagnostics.proto \
     UiOptions.proto \
     RGBController.proto
 

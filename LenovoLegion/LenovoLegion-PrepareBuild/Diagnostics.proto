@@ -1,0 +1,26 @@
+edition = "2024";
+
+package legion.messages;
+
+/*
+ * Diagnostics of the daemon for a bug report (DataType DIAGNOSTICS): the files only root can read (the log of the
+ * daemon, dmesg, the journal, the state of all data providers, the firmware attributes, optionally the ACPI tables and
+ * the WMI descriptions). A message is at most 1 MB: one file per request.
+ *  - GET with DiagnosticsRequest: the file of the index (the list is built at the index 0 and kept for the next ones),
+ *    count is the number of the files
+ * The serial numbers, the UUID and the host name are masked in the text files. The ACPI tables with licenses (MSDM,
+ * SLIC) are never included.
+ */
+message DiagnosticsRequest
+{
+    bool   include_firmware = 1;    // the ACPI tables (DSDT, SSDT, ...) and the WMI descriptions (bmof)
+    uint32 index            = 2;
+}
+
+message Diagnostics
+{
+    uint32 count     = 1;    // number of the files
+    string name      = 2;    // path in the archive: "daemon/LenovoLegion-Daemon.log", "firmware/acpi/DSDT"
+    bytes  data      = 3;    // a long text file keeps its end (the newest lines)
+    bool   truncated = 4;
+}

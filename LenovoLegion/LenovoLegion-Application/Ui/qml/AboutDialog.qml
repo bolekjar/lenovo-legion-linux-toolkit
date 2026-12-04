@@ -178,10 +178,78 @@ Popup {
 
         Label {
             Layout.fillWidth: true
-            text: "Feedback from other notebooks is welcome – please attach the Information page (Copy All) to an issue."
+            text: "Feedback from other notebooks is welcome – please attach the diagnostics (below) to an issue."
             font.pixelSize: theme.fontPixelSize - 1
             wrapMode: Text.Wrap
             color: theme.disabledText
+        }
+
+        // Export of the diagnostics for a bug report
+        Separator {}
+
+        SectionTitle {
+            text: "Diagnostics"
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            ThemedButton {
+                text: diagnostics.running ? "Exporting…" : "Export Diagnostics…"
+                enabled: !diagnostics.running
+                onClicked: diagnostics.exportArchive(firmwareTables.checked)
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: "Export Diagnostics\nOne archive (.tar.gz) to attach to a bug report: the logs of the application and of the daemon, the settings and the profiles, the state of all settings, dmesg, the journal, the kernel modules, the PCI devices and the CPU frequencies.\n\nThe serial numbers, the UUID, the host name and the user name are replaced by ***."
+                }
+            }
+
+            ThemedCheckBox {
+                id: firmwareTables
+
+                text: "Include firmware tables (ACPI, WMI)"
+                enabled: !diagnostics.running
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: "Firmware tables\nThe ACPI tables (DSDT, SSDT, …) and the descriptions of the WMI interfaces of the BIOS: they show how the firmware of the notebook works, needed for a new model or an older firmware. The tables with the Windows license (MSDM, SLIC) are never included."
+                }
+            }
+
+            Item {
+                Layout.fillWidth: true
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: diagnostics.status.length > 0
+            text: diagnostics.status
+            font.pixelSize: theme.fontPixelSize - 1
+            wrapMode: Text.WrapAnywhere
+            color: theme.disabledText
+
+            HoverHandler {
+                id: statusHover
+
+                enabled: !diagnostics.running && diagnostics.status.startsWith("Saved")
+                cursorShape: Qt.PointingHandCursor
+            }
+
+            TapHandler {
+                enabled: statusHover.enabled
+                onTapped: diagnostics.openFolder()
+            }
+
+            ThemedToolTip {
+                visible: statusHover.hovered
+                delay: 300
+                text: "Open the folder"
+            }
         }
 
         // License and the disclaimer

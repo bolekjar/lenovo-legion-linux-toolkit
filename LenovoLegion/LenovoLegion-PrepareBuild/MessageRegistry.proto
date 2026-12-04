@@ -51,4 +51,5 @@ enum DataType {
   POWER_STATISTICS    = 29 [(legion.ui.module) = "PowerStatistics", (legion.ui.message) = "legion.messages.PowerStatistics",
                             (legion.ui.available_from) = "enabled"];
   AUTOMATION          = 30 [(legion.ui.message) = "legion.messages.Automation"];   // automatic switching of the profiles
+  DIAGNOSTICS         = 31 [(legion.ui.message) = "legion.messages.Diagnostics"];  // files for a bug report (export on About)
 }

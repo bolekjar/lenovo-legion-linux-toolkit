@@ -19,6 +19,7 @@
  */
 #include "DataProviders/DataProviderDaemonSettings.h"
 #include "DataProviders/DataProviderProfiles.h"
+#include "DataProviders/DataProviderDiagnostics.h"
 #include "DataProviders/DataProviderAutomation.h"
 #include "DataProviders/DataProviderModules.h"
 
@@ -75,6 +76,8 @@ Application::Application(int &argc, char *argv[]) :
     m_dataProviderManager->addDataProvider(m_dataProviderAutomation);
 
     connect(m_dataProviderManager,&DataProviderManager::providerNotification,m_dataProviderAutomation,&DataProviderAutomation::providerNotification);
+
+    m_dataProviderManager->addDataProvider(new DataProviderDiagnostics(m_dataProviderManager));
 
     m_dataProviderModules = new DataProviderModules(m_dataProviderManager);
     m_dataProviderManager->addDataProvider(m_dataProviderModules);

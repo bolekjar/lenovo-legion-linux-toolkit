@@ -390,7 +390,9 @@ The daemon refreshes the turbo range when threads come online.
 
 **Bug reports**
 
-Attach **Information → Copy All** and the output of `journalctl -u lenovo-legion-daemon.service`." },
+Attach the archive of **About → Export Diagnostics…** (logs, settings, the state of all settings, dmesg, the journal; \
+the serial numbers and the host name are masked). For a new model or an older firmware check **Include firmware \
+tables** (the ACPI tables and the WMI descriptions of the BIOS)." },
 
         { title: "Tips & Safety", icon: "limits", text:
 "## Tips & Safety
