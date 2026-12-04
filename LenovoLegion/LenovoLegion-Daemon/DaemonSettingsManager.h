@@ -14,6 +14,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <utility>
 #include <vector>
 #include <optional>
@@ -123,6 +124,20 @@ public:
      * are applied (true), otherwise false
      */
     bool reportSkipped(const QString& module,const QString& field,const QString& reason);
+
+    /*
+     * The active profile: the profile loaded (or saved) last while the settings still match it, empty = none. A change
+     * by a client or by the hardware (Fn+Q) which does not match it clears it (moduleChanged), the callback tells it
+     * (notification PROFILE_ACTIVE_CHANGED).
+     */
+    QString activeProfile() const;
+    void    setActiveChangedCallback(std::function<void()> callback);
+
+    /*
+     * The module was changed: the active profile is cleared when its saved settings of the module (only the fields of
+     * the profile) differ from the current state
+     */
+    void moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module);
     void deleteProfile(const QString& name);
 
     // Load individual setting types
@@ -155,7 +170,13 @@ private:
 
     legion::messages::DaemonSettings m_daemonSettings;
 
+    void setActiveProfile(const QString& name);
+
     std::optional<QStringList>       m_skipped;        // collected while settings are applied or checked
+    std::optional<QString>           m_activeProfile;  // read from the settings at the first use
+    std::map<QString,QString>        m_activeBefore;   // internal profile (the state before an application) -> the active
+                                                       // profile when it was saved
+    std::function<void()>            m_activeChanged;
     QString                          m_lastProfile;    // the last loaded profile
     QStringList                      m_lastSkipped;    // its settings not applied
 };

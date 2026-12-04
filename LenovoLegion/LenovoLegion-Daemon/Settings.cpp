@@ -183,4 +183,21 @@ void SettingsProfiles::remove(const QString &name)
     m_settings.remove(name);
 }
 
+QString SettingsProfiles::active()
+{
+    return m_settings.value("active_profile").toString();
+}
+
+void SettingsProfiles::setActive(const QString &name)
+{
+    if(name.isEmpty())
+    {
+        m_settings.remove("active_profile");
+    }
+    else
+    {
+        m_settings.setValue("active_profile",name);
+    }
+}
+
 }

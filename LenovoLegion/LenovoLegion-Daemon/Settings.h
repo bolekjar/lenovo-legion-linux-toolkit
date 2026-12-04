@@ -102,6 +102,12 @@ public:
      */
     QStringList contents(const QString& name);
     void        remove(const QString& name);
+
+    /*
+     * The profile applied last whose settings are still set (empty = none), kept over a restart of the daemon
+     */
+    QString     active();
+    void        setActive(const QString& name);
 };
 
 }

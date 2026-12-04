@@ -11,6 +11,8 @@
 #include "DataProviderAutomation.h"
 
 #include "../LenovoLegion-PrepareBuild/Profiles.pb.h"
+#include "../LenovoLegion-PrepareBuild/Notification.pb.h"
+#include "../Modules/ModuleDataProviderAdapter.h"
 
 #include <Core/LoggerHolder.h>
 
@@ -27,6 +29,8 @@ QByteArray DataProviderProfiles::serializeAndGetData()
     QByteArray                 byteArray;
 
     LOG_T(__PRETTY_FUNCTION__);
+
+    profiles.set_active(DaemonSettingsManager::getInstance().activeProfile().toStdString());
 
     for(const auto& saved : DaemonSettingsManager::getInstance().profiles())
     {
@@ -111,9 +115,51 @@ QByteArray DataProviderProfiles::deserializeAndSetData(const QByteArray& data)
 }
 
 void DataProviderProfiles::init()
-{}
+{
+    /*
+     * The clients read the profiles again (the active one in the status bar)
+     */
+    DaemonSettingsManager::getInstance().setActiveChangedCallback([this] {
+        legion::messages::Notification notification;
+
+        notification.set_action(legion::messages::Notification::PROFILE_ACTIVE_CHANGED);
+
+        QByteArray payload;
+
+        payload.resize(notification.ByteSizeLong());
+
+        if(notification.SerializeToArray(payload.data(),payload.size()))
+        {
+            emit DataProvider::notification(payload);
+        }
+    });
+}
 
 void DataProviderProfiles::clean()
-{}
+{
+    DaemonSettingsManager::getInstance().setActiveChangedCallback({});
+}
+
+void DataProviderProfiles::providerNotification(const QByteArray &payload)
+{
+    legion::messages::Notification notification;
+
+    if(!notification.ParseFromArray(payload.data(),payload.size()) || notification.action() != legion::messages::Notification::THERMAL_MODE_CHANGE)
+    {
+        return;
+    }
+
+    try
+    {
+        if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&m_dataProviderManager->getDataProvider(legion::messages::DataType::POWER_PROFILE)))
+        {
+            DaemonSettingsManager::getInstance().moduleChanged(m_dataProviderManager,*module);
+        }
+    }
+    catch(...)
+    {
+        // No power profile module
+    }
+}
 
 }

@@ -33,6 +33,13 @@ public:
     void init() override;
     void clean() override;
 
+public slots:
+
+    /*
+     * Notification of a data provider: a power mode changed by the hardware (Fn+Q) may not match the active profile
+     */
+    void providerNotification(const QByteArray& payload);
+
 public:
     static constexpr quint8 dataType = legion::messages::DataType::PROFILES;
 

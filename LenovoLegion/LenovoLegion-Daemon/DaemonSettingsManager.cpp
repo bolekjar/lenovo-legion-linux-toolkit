@@ -16,6 +16,11 @@
 #include <QScopeGuard>
 
 #include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
+#include "../LenovoLegion-PrepareBuild/UiOptions.pb.h"
+
+#include <google/protobuf/descriptor.h>
+#include <google/protobuf/dynamic_message.h>
+#include <google/protobuf/util/message_differencer.h>
 
 #include <algorithm>
 #include <optional>
@@ -266,6 +271,15 @@ void DaemonSettingsManager::saveProfile(DataProviderManager* dataProviderManager
     storeModuleSettings(dataProviderManager,SettingsProfiles::prefix(name));
 
     /*
+     * The current settings are the profile now (the internal one remembers the active profile to come back to)
+     */
+    if (name.startsWith("__")) {
+        m_activeBefore[name] = activeProfile();
+    } else {
+        setActiveProfile(name);
+    }
+
+    /*
      * The profile has the current settings now, nothing of the last load is missing in it
      */
     if (name == m_lastProfile) {
@@ -287,6 +301,11 @@ QStringList DaemonSettingsManager::loadProfile(DataProviderManager* dataProvider
 
     m_lastProfile = name;
     m_lastSkipped = skipped;
+
+    /*
+     * The internal profile of the state before an application: the profile active then is active again
+     */
+    setActiveProfile(name.startsWith("__") ? m_activeBefore[name] : name);
 
     return skipped;
 }
@@ -350,6 +369,99 @@ std::vector<DaemonSettingsManager::SavedGroup> DaemonSettingsManager::savedGroup
     return groups;
 }
 
+QString DaemonSettingsManager::activeProfile() const
+{
+    if (!m_activeProfile.has_value()) {
+        const QString saved = SettingsProfiles().active();
+
+        // const: the cache of the saved value
+        const_cast<DaemonSettingsManager*>(this)->m_activeProfile = SettingsProfiles().exists(saved) ? saved : QString();
+    }
+
+    return *m_activeProfile;
+}
+
+void DaemonSettingsManager::setActiveChangedCallback(std::function<void ()> callback)
+{
+    m_activeChanged = std::move(callback);
+}
+
+void DaemonSettingsManager::setActiveProfile(const QString &name)
+{
+    if (activeProfile() == name) {
+        return;
+    }
+
+    LOG_D(QString("DaemonSettingsManager - active profile: ").append(name.isEmpty() ? QString("none") : name));
+
+    m_activeProfile = name;
+    SettingsProfiles().setActive(name);
+
+    if (m_activeChanged) {
+        m_activeChanged();
+    }
+}
+
+void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module)
+{
+    Q_UNUSED(dataProviderManager)
+
+    const QString active = activeProfile();
+
+    if (active.isEmpty() || !module.settingsPolicy().persistent || module.m_dataType == legion::messages::DataType::POWER_STATISTICS) {
+        return;
+    }
+
+    const QByteArray saved = module.savedSettings(SettingsProfiles::prefix(active));
+
+    if (saved.isEmpty()) {
+        return;
+    }
+
+    /*
+     * The message of the data type (legion.ui.message), only the fields of the profile are compared (PARTIAL), the
+     * collection of the statistics is a preference, not a setting of the hardware
+     */
+    const google::protobuf::EnumValueDescriptor* type = legion::messages::DataType_descriptor()->FindValueByNumber(module.m_dataType);
+    const google::protobuf::Descriptor*          descriptor = type != nullptr ? google::protobuf::DescriptorPool::generated_pool()->FindMessageTypeByName(type->options().GetExtension(legion::ui::message)) : nullptr;
+
+    if (descriptor == nullptr) {
+        return;
+    }
+
+    const google::protobuf::Message*         prototype = google::protobuf::MessageFactory::generated_factory()->GetPrototype(descriptor);
+    std::unique_ptr<google::protobuf::Message> profile(prototype->New());
+    std::unique_ptr<google::protobuf::Message> current(prototype->New());
+
+    try {
+        const QByteArray state = module.serializeAndGetData();
+
+        if (!profile->ParseFromArray(saved.data(),saved.size()) || !current->ParseFromArray(state.data(),state.size())) {
+            return;
+        }
+    } catch (...) {
+        return;
+    }
+
+    google::protobuf::util::MessageDifferencer differencer;
+
+    differencer.set_scope(google::protobuf::util::MessageDifferencer::PARTIAL);
+
+    if (const auto* statistics = descriptor->FindFieldByName("statistics_enabled")) {
+        differencer.IgnoreField(statistics);
+    }
+
+    std::string differences;
+
+    differencer.ReportDifferencesToString(&differences);
+
+    if (!differencer.Compare(*profile,*current)) {
+        LOG_D(QString("DaemonSettingsManager - ").append(module.info().name).append(" does not match the active profile ").append(active)
+              .append(": ").append(QString::fromStdString(differences).simplified().left(300)));
+        setActiveProfile({});
+    }
+}
+
 void DaemonSettingsManager::deleteProfile(const QString& name)
 {
     checkProfileName(name);
@@ -361,6 +473,10 @@ void DaemonSettingsManager::deleteProfile(const QString& name)
     if (name == m_lastProfile) {
         m_lastProfile.clear();
         m_lastSkipped.clear();
+    }
+
+    if (name == activeProfile()) {
+        setActiveProfile({});
     }
 }
 

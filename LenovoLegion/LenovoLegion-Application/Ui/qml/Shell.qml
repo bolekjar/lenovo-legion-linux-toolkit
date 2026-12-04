@@ -499,6 +499,47 @@ Control {
                     }
                 }
 
+                // The active saved profile (the daemon clears it after a manual change which does not match it)
+                Row {
+                    id: activeProfile
+
+                    readonly property string name: String(profiles.value("active", profiles.revision) ?? "")
+
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: appState.connected && name.length > 0
+                    spacing: 8
+
+                    DataSource {
+                        id: profiles
+
+                        dataType: "PROFILES"
+                    }
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1
+                        height: 16
+                        color: theme.groupBorder
+                    }
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Profile: <b>" + activeProfile.name.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</b>"
+                        textFormat: Text.StyledText
+                        color: theme.text
+
+                        HoverHandler {
+                            id: activeProfileHover
+                        }
+
+                        ThemedToolTip {
+                            visible: activeProfileHover.hovered
+                            delay: 500
+                            text: "Active profile\nThe saved profile loaded last; all its settings are still set. A manual change which does not match it (or Fn+Q to another power mode) clears it."
+                        }
+                    }
+                }
+
                 Item {
                     Layout.fillWidth: true
                 }

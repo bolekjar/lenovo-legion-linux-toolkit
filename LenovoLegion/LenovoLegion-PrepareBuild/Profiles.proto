@@ -38,6 +38,8 @@ message Profiles
     }
 
     repeated Profile profiles = 1;
+    string           active   = 2;     // the profile applied last while the settings still match it, empty = none (a
+                                       // manual change, Fn+Q to another power mode)
 }
 
 message ProfileCommand

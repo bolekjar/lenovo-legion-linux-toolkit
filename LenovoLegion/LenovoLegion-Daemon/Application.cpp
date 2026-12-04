@@ -65,7 +65,11 @@ Application::Application(int &argc, char *argv[]) :
      * Data providers of the framework, hardware data providers are daemon modules loaded in appInitImpl
      */
     m_dataProviderManager->addDataProvider(new DataProviderDaemonSettings(m_dataProviderManager));
-    m_dataProviderManager->addDataProvider(new DataProviderProfiles(m_dataProviderManager));
+    auto* profiles = new DataProviderProfiles(m_dataProviderManager);
+
+    m_dataProviderManager->addDataProvider(profiles);
+
+    connect(m_dataProviderManager,&DataProviderManager::providerNotification,profiles,&DataProviderProfiles::providerNotification);
 
     m_dataProviderAutomation = new DataProviderAutomation(m_dataProviderManager);
     m_dataProviderManager->addDataProvider(m_dataProviderAutomation);

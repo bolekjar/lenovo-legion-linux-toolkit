@@ -67,6 +67,7 @@ message Notification
         CPU_AMD_PSTATE_CHANGED                  = 15 [(legion.ui.reload) = "CPU_AMD_PSTATE,CPU_OPTIONS,CPU_FREQUENCY"];
         KEYBOARD_FOUR_ZONE_CHANGED              = 16 [(legion.ui.reload) = "KEYBOARD_FOUR_ZONE"];   // preset of the 4-zone keyboard switched by Fn+Space
         PROFILE_LOADED_AUTOMATICALLY            = 17;   // the automation loaded a profile (profile, reason), all data read again
+        PROFILE_ACTIVE_CHANGED                  = 18 [(legion.ui.reload) = "PROFILES"];   // the active profile changed (loaded, saved, a manual change)
     }
 
 
