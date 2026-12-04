@@ -156,8 +156,9 @@ The toolbar at the top opens the pages:
 - **Information** – the machine, processor, graphics and BIOS
 - **Help** – this page
 
-The status bar at the bottom shows the connection to the daemon (with **Reconnect**), the power profile and the \
-battery: the charge, charging or the time left; hover it for the details (energy, health, power, cycles). Most pages \
+The status bar at the bottom shows the connection to the daemon (with **Reconnect**), the power profile, the active \
+saved profile and the battery: the charge, charging or the time left; hover it for the details (energy, health, \
+power, cycles). Most pages \
 need the daemon, without it they show what to check; Settings and Help work also without it. The logo at the top left \
 opens **About**.
 
@@ -281,12 +282,21 @@ profile you load yourself stays until the next change. The cards show which rule
 any Steam game, any Wine / Proton application or any game with GameMode, the first matching rule of the list. When \
 it exits (after 5 s) the power rule applies again, without it the state before the application. A profile which \
 needs the charger is used only on the charger. A rule can be added from the running applications.
-- The cards of the saved profiles show the time of the save and what the profile contains, the newest first
+- The cards of the saved profiles show the time of the save and what the profile contains, the newest first; hover \
+a part (Power profile, CPU frequency, …) to see its saved values
+- **⚠ Not fully compatible** on a card: some settings of the profile can not be set now, the same as its load \
+would report – the hardware or the BIOS changed since the save (e.g. no NVIDIA GPU with the GPU Working Mode \
+Integrated) or the charger is needed (a Custom profile on the battery). The tool tip lists them with what to do; \
+the rest of the profile is applied. The rules of Automatic Switching show ⚠ by such a profile.
+- **⚠ Partly applied** on the card of the profile loaded last: what could not be set at that moment
 - **Load** applies the profile after confirmation, all pages read the data again
 - **✎** (on hover) puts the name and the description into the form (to save the current settings under this name)
 - **✕** (on hover) deletes the profile after confirmation
 
 **Saved Profiles** on the Home page applies a profile with one click.
+
+The **active profile** in the status bar is the profile loaded or saved last while its settings are still set. A \
+manual change which does not match it (or Fn+Q to another power mode) clears it.
 
 In **Settings** you can let the daemon apply the saved settings when it starts and save them when it exits." },
 
@@ -365,6 +375,18 @@ The GUI never touches the hardware directly: every value is read from and writte
 **NVIDIA values are missing**
 
 - NVML needs the proprietary NVIDIA driver. A sleeping GPU (runtime suspend) is not woken up, the last values are shown.
+
+**The GPU stays at a low power after the battery**
+
+- On the battery the firmware disables NVIDIA Dynamic Boost and `nvidia-powerd` does not enable it again when the \
+charger is connected. The daemon restarts `nvidia-powerd` 3 s after the charger is connected and after threads are \
+switched on / off; `nvidia-powerd` itself resets the maximal CPU frequency when it starts, the daemon sets its own \
+maximum again.
+
+**E-cores limited to their base frequency after threads were switched on**
+
+- A kernel bug (fixed in newer kernels): a thread switched off while turbo was enabled keeps the range without turbo. \
+The daemon refreshes the turbo range when threads come online.
 
 **Bug reports**
 

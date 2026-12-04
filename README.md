@@ -70,6 +70,9 @@
 - GPU and memory clock offsets.
 - Runtime power management of the discrete GPU: its state (active / suspended) and a warning when it is never
   powered down.
+- NVIDIA Dynamic Boost after the battery: the firmware disables it on the battery and `nvidia-powerd` does not
+  enable it again, the daemon restarts `nvidia-powerd` when the charger is connected (the GPU gets its full power
+  again) and keeps the CPU frequency limits `nvidia-powerd` resets at its start.
 - Frequency of the integrated GPU: minimum, maximum and boost on Intel (i915, xe), minimum and maximum on AMD (amdgpu).
 - GPU Working Mode as in the BIOS: Dynamic with its modes Default, Auto and iGPU (set at once) and Dedicated (G-Sync,
   after a restart, the application offers to restart); Integrated set in the BIOS is recognized.
@@ -111,7 +114,9 @@
 - Profiles: save the whole configuration under a name and load it later, presets Battery Saver, Quiet, Balanced,
   Performance, Gaming and Defaults; automatic switching of the profiles on the charger, on the battery, on a low
   battery and while an application runs (by its name, any Steam game, any Wine / Proton application, any game with
-  GameMode) by the daemon.
+  GameMode) by the daemon. Every profile is checked against the hardware and the power source now (what its load
+  would not set, e.g. NVIDIA settings with the GPU Working Mode Integrated, the Custom mode on the battery), the
+  saved values are shown in the tool tips of its parts and the active profile in the status bar.
 - Every group of settings can be set back to its defaults (↺ in its title).
 - The settings are restored by the daemon after a reboot (can be switched off in Settings).
 - Themes, tray icon, system check on the Help page.
@@ -318,7 +323,8 @@ Start **Lenovo Legion** from the application menu or run `/opt/LenovoLegion/Leno
   of the profile are shown.
 - **Keyboard** – click a key or a light bar to select its LED (Ctrl+click adds, dragging selects a rectangle),
   choose an effect and colors and press Add Effect.
-- **Profiles** – presets, save the current configuration and load it later.
+- **Profiles** – presets, save the current configuration and load it later, automatic switching by the power source
+  and by the running applications. ⚠ on a card lists the settings which can not be set now.
 - **Settings** – theme, application settings, daemon settings (apply the settings on start, save them on exit,
   logging) and Save Current Configuration.
 - **Help** – system check of the daemon, the kernel modules, NVML and the RGB keyboard with hints how to fix them.
@@ -385,6 +391,18 @@ averages the sustained limit over minutes, so the power may stay at the short te
 **NVIDIA GPU values are missing**
 The NVIDIA proprietary driver with NVML (`nvidia-utils`) is needed. A suspended GPU (hybrid mode, idle) is not
 queried, its values appear when it wakes up.
+
+**The GPU stays at a low power after the battery**
+On the battery the firmware disables NVIDIA Dynamic Boost (`nvidia-powerd`: "Client (presumably SBIOS) has requested
+to disable Dynamic Boost DC controller") and `nvidia-powerd` does not enable it again on the charger. The daemon
+restarts `nvidia-powerd` 3 s after the charger is connected (and after threads are switched on / off). The unit of
+NVIDIA allows only 5 starts per boot, the daemon resets the counter (`systemctl reset-failed`); a disabled
+`nvidia-powerd` is not started.
+
+**E-cores limited to their base frequency after threads were switched on**
+A kernel bug before commit `a636989f93b4` ("cpufreq: intel_pstate: Refresh cpuinfo.max_freq when a CPU goes
+online"): a thread offline while turbo was enabled keeps the range without turbo. The daemon switches turbo off and
+on when such a thread comes online, the range is right again.
 
 ## Uninstallation
 
