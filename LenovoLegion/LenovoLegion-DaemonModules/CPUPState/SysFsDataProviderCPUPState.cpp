@@ -7,6 +7,7 @@
  */
 #include "SysFsDataProviderCPUPState.h"
 #include <Drivers/SysFsDriverCPUIntelPState.h>
+#include <Drivers/SysFsDriverCPUXList.h>
 
 #include <KitLog.h>
 
@@ -159,6 +160,88 @@ void SysFsDataProviderCPUPState::clean()
         killTimer(m_timerId);
         m_timerId = -1;
     }
+}
+
+void SysFsDataProviderCPUPState::refreshTurboRange()
+{
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUIntelPState::DRIVER_NAME) || !m_sysFsDriverManager->isLoaded(SysFsDriverCPUXList::DRIVER_NAME))
+    {
+        return;
+    }
+
+    const SysFsDriverCPUIntelPState::IntelPState pstate(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelPState::DRIVER_NAME));
+
+    if(!pstate.m_no_turbo.has_value() || getOptionalData(pstate.m_no_turbo.value()).value_or("1").trimmed() != "0")
+    {
+        return;
+    }
+
+    const SysFsDriverCPUXList::CPUXList cpuXlist(m_sysFsDriverManager->getDriverDescriptorsInVector(SysFsDriverCPUXList::DRIVER_NAME));
+
+    /*
+     * Online CPUs with the maximum of the range at the base frequency
+     */
+    auto stale = [&]() {
+        std::vector<int> result;
+
+        for(size_t i = 0; i < cpuXlist.cpuList().size(); ++i)
+        {
+            const auto& cpu = cpuXlist.cpuList().at(i);
+
+            if(m_withoutTurbo.contains(static_cast<int>(i)) || !cpu.m_freq.m_cpuBaseFreq.has_value() ||
+               (cpu.isOnlineAvailable() && getOptionalData(cpu.m_cpuOnline.value()).value_or("0").trimmed() != "1"))
+            {
+                continue;
+            }
+
+            const auto max  = getOptionalData(cpu.m_freq.m_cpuInfoMaxFreq);
+            const auto base = getOptionalData(cpu.m_freq.m_cpuBaseFreq.value());
+
+            if(max.has_value() && base.has_value() && max->trimmed().toUInt() > 0 && max->trimmed() == base->trimmed())
+            {
+                result.push_back(static_cast<int>(i));
+            }
+        }
+
+        return result;
+    };
+
+    const std::vector<int> before = stale();
+
+    if(before.empty())
+    {
+        return;
+    }
+
+    /*
+     * no_turbo = 1 squashes min_perf_pct into the range without turbo: restored after
+     */
+    const std::optional<QString> minPerfPct = pstate.m_min_perf_pct.has_value() ? getOptionalData(pstate.m_min_perf_pct.value()) : std::nullopt;
+
+    try
+    {
+        setData(pstate.m_no_turbo.value(),true);
+        setData(pstate.m_no_turbo.value(),false);
+
+        if(minPerfPct.has_value() && !minPerfPct->trimmed().isEmpty())
+        {
+            setData(pstate.m_min_perf_pct.value(),static_cast<quint8>(minPerfPct->trimmed().toUInt()));
+        }
+    }
+    catch(const exception_T& ex)
+    {
+        LOG_W(QString("Turbo range of the CPUs not refreshed: ").append(ex.what()));
+        return;
+    }
+
+    /*
+     * A CPU still at the base frequency has no turbo: not checked again
+     */
+    const std::vector<int> after = stale();
+
+    m_withoutTurbo.insert(after.begin(),after.end());
+
+    LOG_I(QString("Turbo range of %1 CPUs switched on refreshed (stale after turbo was enabled while they were offline)").arg(before.size() - after.size()));
 }
 
 QByteArray SysFsDataProviderCPUPState::settableData(const QByteArray &data, Origin origin)

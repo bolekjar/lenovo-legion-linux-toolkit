@@ -11,6 +11,7 @@
 #include <ProviderModule.h>
 
 #include <Drivers/SysFsDriverCPUIntelPState.h>
+#include <Drivers/SysFsDriverCPUXList.h>
 
 #include <CPUOptions.pb.h>
 
@@ -27,6 +28,7 @@ public:
         ProviderModule(host)
     {
         drivers().addDriver(std::make_unique<SysFsDriverCPUIntelPState>());
+        drivers().addDriver(std::make_unique<SysFsDriverCPUXList>());   // the turbo range of the CPUs switched on
 
         setProvider(std::make_unique<SysFsDataProviderCPUPState>(&drivers()));
     }
@@ -41,6 +43,17 @@ public:
     }
 
 protected:
+
+    /*
+     * CPUs switched on / off (intel_pstate finds its policies again): the turbo range of the CPUs switched on
+     */
+    void onDriverEvent(const SysFsDriver::SubsystemEvent& event) override
+    {
+        if(event.m_driverName == SysFsDriverCPUIntelPState::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::RELOADED)
+        {
+            static_cast<SysFsDataProviderCPUPState&>(provider()).refreshTurboRange();
+        }
+    }
 
     std::optional<legion::messages::Notification> notificationFor(const DataProvider::SubsystemEvent& event) override
     {

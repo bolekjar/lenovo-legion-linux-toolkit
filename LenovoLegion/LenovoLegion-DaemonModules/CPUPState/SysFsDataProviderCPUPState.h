@@ -14,6 +14,8 @@
 
 #include <google/protobuf/util/message_differencer.h>
 
+#include <set>
+
 namespace LenovoLegionDaemon::Kit {
 
 class SysFsDataProviderCPUPState : public SysFsDataProvider
@@ -31,6 +33,14 @@ public:
 
     virtual void init()      override;
     virtual void clean()     override;
+
+    /*
+     * A CPU switched on after turbo was enabled while it was offline keeps the range without turbo
+     * (cpuinfo_max_freq = base_frequency, kernels without commit a636989f93b4 "cpufreq: intel_pstate: Refresh
+     * cpuinfo.max_freq when a CPU goes online"): no_turbo is switched off and on to refresh the range of all CPUs.
+     * Called after CPUs were switched on / off.
+     */
+    void refreshTurboRange();
 
 private:
 
@@ -53,6 +63,8 @@ public:
     google::protobuf::util::MessageDifferencer m_differencer;
 
     int m_timerId = -1;
+
+    std::set<int> m_withoutTurbo;    // CPUs with cpuinfo_max_freq = base_frequency also after a refresh (no turbo)
 };
 
 }

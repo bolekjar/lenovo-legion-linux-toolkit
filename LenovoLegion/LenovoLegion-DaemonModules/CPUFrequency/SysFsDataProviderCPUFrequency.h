@@ -7,6 +7,10 @@
  */
 #pragma once
 
+#include <chrono>
+#include <map>
+#include <optional>
+
 #include <SysFsDataProvider.h>
 
 #include <MessageRegistry.pb.h>
@@ -50,7 +54,18 @@ private:
 
     void timerEvent(QTimerEvent *event) override;
 
+    /*
+     * A maximum raised above the one set by the daemon is set again: nvidia-powerd (Dynamic Boost, NVIDIA 615) writes
+     * cpuinfo_max_freq to scaling_max_freq when it starts ("uncap"), also when the daemon restarts it. A lower maximum
+     * stays (someone limits the CPU on purpose).
+     */
+    void restoreRequestedMax(const legion::messages::CPUFrequency& current);
+
 private:
+
+    std::map<int,uint>             m_requestedMax;    // scaling_max_freq set by the daemon (requests, saved settings, profiles)
+    std::optional<std::chrono::steady_clock::time_point> m_restoreLogged;   // info at most once a minute (a program which
+                                                                            // raises it all the time), debug otherwise
 
     legion::messages::CPUFrequency m_lastCpuFrequency;
 

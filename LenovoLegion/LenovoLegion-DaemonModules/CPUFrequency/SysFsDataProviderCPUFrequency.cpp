@@ -130,6 +130,7 @@ QByteArray SysFsDataProviderCPUFrequency::deserializeAndSetData(const QByteArray
         if(cpuFrequency.cpus().at(i).has_scaling_max_freq())
         {
             setData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingMaxFreq,cpuFrequency.cpus().at(i).scaling_max_freq());
+            m_requestedMax[i] = cpuFrequency.cpus().at(i).scaling_max_freq();
             if(i < m_lastCpuFrequency.cpus_size())
             {
                 m_lastCpuFrequency.mutable_cpus(i)->set_scaling_max_freq(cpuFrequency.cpus().at(i).scaling_max_freq());
@@ -325,6 +326,8 @@ void SysFsDataProviderCPUFrequency::timerEvent(QTimerEvent *event)
         // Differencer tracks only scaling limits, other fields are not read
         legion::messages::CPUFrequency cpuFrequency = readCPPFrequency(true);
 
+        restoreRequestedMax(cpuFrequency);
+
         if (!m_differencer.Compare(cpuFrequency, m_lastCpuFrequency))
         {
             m_lastCpuFrequency = cpuFrequency;
@@ -338,6 +341,63 @@ void SysFsDataProviderCPUFrequency::timerEvent(QTimerEvent *event)
                 .m_DataProviderSpecificEventValue   = {}
             });
         }
+    }
+}
+
+void SysFsDataProviderCPUFrequency::restoreRequestedMax(const legion::messages::CPUFrequency &current)
+{
+    if(m_requestedMax.empty())
+    {
+        return;
+    }
+
+    SysFsDriverCPUXList::CPUXList cpuXlist(m_sysFsDriverManager->getDriverDescriptorsInVector(SysFsDriverCPUXList::DRIVER_NAME));
+    QStringList                   restored;
+
+    for(const auto& [index,requested] : m_requestedMax)
+    {
+        if(index >= current.cpus_size() || index >= static_cast<int>(cpuXlist.cpuList().size()))
+        {
+            continue;
+        }
+
+        const auto& cpu = current.cpus(index);
+
+        /*
+         * The policy is limited to min(request, the range of the hardware): higher means another request
+         */
+        if(!cpu.online() || !cpu.has_scaling_max_freq() || cpu.scaling_max_freq() <= requested)
+        {
+            continue;
+        }
+
+        try
+        {
+            setData(cpuXlist.cpuList().at(index).m_freq.m_cpuScalingMaxFreq,requested);
+            restored.append(QString("CPU%1 %2 -> %3").arg(index).arg(cpu.scaling_max_freq()).arg(requested));
+        }
+        catch(const exception_T& ex)
+        {
+            LOG_D(QString("CPU%1 scaling_max_freq not restored: %2").arg(index).arg(ex.what()));
+        }
+    }
+
+    if(!restored.isEmpty())
+    {
+        const QString message = QString("CPU frequency maximum raised by another program (e.g. nvidia-powerd at its start) set again for %1 CPUs").arg(restored.size());
+        const auto    now     = std::chrono::steady_clock::now();
+
+        if(!m_restoreLogged.has_value() || now - *m_restoreLogged >= std::chrono::minutes(1))
+        {
+            m_restoreLogged = now;
+            LOG_I(message);
+        }
+        else
+        {
+            LOG_D(message);
+        }
+
+        LOG_D(restored.join(", "));
     }
 }
 
