@@ -383,7 +383,14 @@ void DataProviderAutomation::apply()
     m_pendingRule.clear();
 
     QString       profile = profileOf(rule);
-    const QString reason  = application ? QString(m_app.application).append(" started")
+    /*
+     * An application rule also changes with the power source: the application runs on, its profile needs the charger
+     */
+    const bool    stillRuns   = leaving && m_app.rule >= 0;
+    const bool    backOnAc    = application && (previous == "battery" || previous == "low_battery") && powerRule() == "ac";
+    const QString reason  = backOnAc    ? QString("charger connected, ").append(m_app.application).append(" runs")
+                          : application ? QString(m_app.application).append(" started")
+                          : stillRuns   ? QString("on the battery, the profile of ").append(previousApp).append(" needs the charger")
                           : leaving     ? QString(previousApp).append(" exited")
                           : rule == "ac" ? QString("charger connected") : rule == "battery" ? QString("on the battery") : QString("low battery");
 

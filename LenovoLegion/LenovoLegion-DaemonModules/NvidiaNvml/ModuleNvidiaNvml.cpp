@@ -9,6 +9,13 @@
 
 #include <ModuleEntry.h>
 #include <ProviderModule.h>
+#include <KitLog.h>
+#include <SysFsDataProvider.h>
+
+#include <Drivers/SysFsDriverCPUXList.h>
+#include <Drivers/SysFsDriverPowerSuplyBattery0.h>
+
+#include <QProcess>
 
 #include <NvidiaNvml.pb.h>
 
@@ -16,15 +23,42 @@ namespace LenovoLegionDaemon::Kit {
 
 /*
  * NVIDIA GPU (NVML, the only part of the daemon which uses libnvidia-ml)
+ *
+ * NVIDIA Dynamic Boost (the service nvidia-powerd) is restarted:
+ *  - after the power adapter was connected: on the battery the firmware disables Dynamic Boost (powerd: "Client
+ *    (presumably SBIOS) has requested to disable Dynamic Boost DC controller") and powerd does not enable it again on
+ *    the adapter, the GPU stays at the power of the battery until powerd starts again (16IAX10H, NVIDIA 615, also
+ *    without any change of the daemon),
+ *  - after CPUs were switched on / off: powerd reads the MSRs of the CPUs it found at its start ("Error opening msr").
+ * Once POWERD_RESTART_DELAY after the last such event; try-restart does nothing when the service does not run.
  */
 class ModuleNvidiaNvml : public ProviderModule
 {
 public:
 
+    static constexpr std::chrono::milliseconds POWERD_RESTART_DELAY{3000};
+
     explicit ModuleNvidiaNvml(Module::IModuleHost& host) :
         ProviderModule(host)
     {
+        drivers().addDriver(std::make_unique<SysFsDriverCPUXList>());
+        drivers().addDriver(std::make_unique<SysFsDriverPowerSuplyBattery0>());
+
         setProvider(std::make_unique<DataProviderNvidiaNvml>());
+    }
+
+    void init() override
+    {
+        ProviderModule::init();
+
+        m_acOnline = acOnline();
+    }
+
+    void clean() override
+    {
+        cancelPowerdRestart();
+
+        ProviderModule::clean();
     }
 
     SettingsPolicy settingsPolicy() const override
@@ -33,6 +67,28 @@ public:
     }
 
 protected:
+
+    void onDriverEvent(const SysFsDriver::SubsystemEvent& event) override
+    {
+        if(event.m_driverName == SysFsDriverCPUXList::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::RELOADED)
+        {
+            schedulePowerdRestart("CPUs switched on / off");
+        }
+        else if(event.m_driverName == SysFsDriverPowerSuplyBattery0::DRIVER_NAME)
+        {
+            /*
+             * The battery reports its changes too: only the adapter connected (offline -> online)
+             */
+            const std::optional<bool> online = acOnline();
+
+            if(online.has_value() && *online && m_acOnline.has_value() && !*m_acOnline)
+            {
+                schedulePowerdRestart("power adapter connected");
+            }
+
+            m_acOnline = online;
+        }
+    }
 
     QByteArray readSettings(const Module::ISettingsStorage& storage) override
     {
@@ -53,6 +109,60 @@ protected:
         if (nvml.has_memory_offset()) storage.setValue("memory_offset", nvml.memory_offset().value());
         if (nvml.has_statistics_enabled()) storage.setValue("statistics", nvml.statistics_enabled());
     }
+
+private:
+
+    /*
+     * The power adapter is connected, empty when it is not known (no adapter of type Mains)
+     */
+    std::optional<bool> acOnline()
+    {
+        if(!drivers().isLoaded(SysFsDriverPowerSuplyBattery0::DRIVER_NAME))
+        {
+            return {};
+        }
+
+        const SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0 battery(drivers().getDriverDesriptor(SysFsDriverPowerSuplyBattery0::DRIVER_NAME));
+
+        if(battery.m_acOnline.empty())
+        {
+            return {};
+        }
+
+        const std::optional<QString> online = SysFsDataProvider::getOptionalData(battery.m_acOnline);
+
+        return online.has_value() ? std::optional<bool>(online->trimmed() == "1") : std::nullopt;
+    }
+
+    void schedulePowerdRestart(const QString& reason)
+    {
+        cancelPowerdRestart();
+
+        m_powerdRestart = host().addTimer(POWERD_RESTART_DELAY,[this,reason] {
+            cancelPowerdRestart();
+
+            LOG_I(QString("Restarting NVIDIA Dynamic Boost (nvidia-powerd): ").append(reason));
+
+            if(!QProcess::startDetached("systemctl",{ "try-restart", "--no-block", "nvidia-powerd.service" }))
+            {
+                LOG_W("systemctl can not be started, nvidia-powerd not restarted");
+            }
+        });
+    }
+
+    void cancelPowerdRestart()
+    {
+        if(m_powerdRestart.has_value())
+        {
+            host().removeTimer(*m_powerdRestart);
+            m_powerdRestart.reset();
+        }
+    }
+
+private:
+
+    std::optional<bool>             m_acOnline;
+    std::optional<Module::TimerId>  m_powerdRestart;
 };
 
 }
