@@ -99,11 +99,75 @@ SettingsPage {
     }
 
     // Rules of a saved profile, shown on its card
+    // Modules of the daemon -> labels of the settings (the groups of the contents and the modules without a group)
+    readonly property var moduleLabels: {
+        const labels = { "IntelMSR": "CPU voltage", "OtherGpuSwitch": "GPU switch", "GPURuntimePM": "dGPU power management" }
+
+        for (const [group, label] of contentLabels)
+            labels[group.replace(/Data$/, "")] = label
+
+        return labels
+    }
+
+    /*
+     * Tool tip of the settings not settable ("Module: field (reason)" of the daemon): a title, the settings grouped by
+     * the module, the same reason once ("CPU frequency: 21 settings – CPU is offline"), a note at the end
+     */
+    function settingsTip(items, title, note) {
+        const modules = new Map()
+
+        for (const item of items) {
+            const colon  = item.indexOf(": ")
+            const module = colon > 0 ? item.slice(0, colon) : ""
+            let   rest   = colon > 0 ? item.slice(colon + 2) : item
+            let   reason = ""
+
+            // The reason is the last parenthesis, it may have its own ("… (GPU Working Mode: Integrated))")
+            if (rest.endsWith(")")) {
+                let depth = 0
+
+                for (let i = rest.length - 1; i >= 0; --i) {
+                    depth += rest[i] === ")" ? 1 : rest[i] === "(" ? -1 : 0
+
+                    if (depth === 0) {
+                        reason = rest.slice(i + 1, -1)
+                        rest   = rest.slice(0, i).trim()
+                        break
+                    }
+                }
+            }
+
+            const field   = rest.replace(/_/g, " ").replace(/=/g, " ")
+            const reasons = modules.get(module) ?? new Map()
+
+            reasons.set(reason, (reasons.get(reason) ?? []).concat([field]))
+            modules.set(module, reasons)
+        }
+
+        const lines = []
+
+        for (const [module, reasons] of modules) {
+            const parts = []
+
+            for (const [reason, fields] of reasons)
+                parts.push((fields.length <= 3 ? fields.join(", ") : fields.length + " settings") + (reason.length > 0 ? " – " + reason : ""))
+
+            lines.push((moduleLabels[module] ?? module) + ": " + parts.join("; "))
+        }
+
+        return title + "\n\n" + lines.join("\n") + "\n\n" + note
+    }
+
     // Settings of a saved profile which can not be set on this hardware now (checked by the daemon without loading)
     function incompatibleOf(name) {
         const profile = list.find(saved => saved.name === name)
 
         return profile !== undefined ? profile.incompatible : []
+    }
+
+    function incompatibleTip(items) {
+        return settingsTip(items, "Not settable on this hardware now",
+                           "The hardware or the BIOS changed since the profile was saved. The rest of the profile is applied; save it again (✎, then Save) to keep the current settings only.")
     }
 
     function automationBadges(name) {
@@ -559,11 +623,11 @@ SettingsPage {
 
             Label { text: "⚡ On the charger" }
             RuleCombo { rule: "on_ac"; emptyText: "— nothing —"; source: automation; names: page.list.map(profile => profile.name) }
-            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_ac", automation.revision) ?? "")) }
+            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_ac", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
 
             Label { text: "🔋 On the battery" }
             RuleCombo { rule: "on_battery"; emptyText: "— nothing —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
-            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_battery", automation.revision) ?? "")) }
+            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_battery", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
 
             RowLayout {
                 Label { text: "🪫 Battery at or below" }
@@ -586,7 +650,7 @@ SettingsPage {
                 Label { text: "%" }
             }
             RuleCombo { rule: "on_low_battery"; emptyText: "— nothing —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
-            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_low_battery", automation.revision) ?? "")) }
+            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_low_battery", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
         }
 
         // Rules of the applications: they take precedence over the power source
@@ -680,6 +744,7 @@ SettingsPage {
 
                 IncompatibleMark {
                     items: page.incompatibleOf(appRow.modelData.profile)
+                    tip: page.incompatibleTip(items)
                 }
 
                 ToolButton {
@@ -791,7 +856,8 @@ SettingsPage {
     component IncompatibleMark: Label {
         id: mark
 
-        property var items: []
+        property var    items: []
+        property string tip: ""
 
         // Always visible: a hidden item would move the next cells of the grid of the rules
         text: items.length > 0 ? "⚠" : ""
@@ -806,10 +872,7 @@ SettingsPage {
         ThemedToolTip {
             visible: markHover.hovered
             delay: 300
-            text: "The profile has " + mark.items.length + " settings which can not be set on this hardware now:\n\n"
-                  + mark.items.slice(0, 20).join("\n")
-                  + (mark.items.length > 20 ? "\n… and " + (mark.items.length - 20) + " more" : "")
-                  + "\n\nThe rest of the profile is applied. Save the profile again (✎, then Save) to use the current settings."
+            text: mark.tip
         }
     }
 
@@ -893,6 +956,9 @@ SettingsPage {
                     badges: page.automationBadges(modelData.name)
                     skipped: modelData.skipped
                     incompatible: modelData.incompatible
+                    incompatibleTip: page.incompatibleTip(modelData.incompatible)
+                    skippedTip: page.settingsTip(modelData.skipped, "Not applied at the last load",
+                                                 "The hardware changed since the profile was saved. Save it again (✎, then Save) to keep the current settings only.")
                     chips: page.contentsText(modelData.contents)
                     accent: theme.accent
                     onLoadClicked: page.load(modelData.name)
@@ -936,6 +1002,8 @@ SettingsPage {
         property var    badges: []        // rules of the automatic switching which load the profile
         property var    skipped: []       // settings not applied at the last load (not settable now)
         property var    incompatible: []  // settings which can not be set on this hardware now (checked without loading)
+        property string incompatibleTip: ""
+        property string skippedTip: ""
 
         readonly property bool isProfileCard: true
 
@@ -1075,10 +1143,7 @@ SettingsPage {
                 ThemedToolTip {
                     visible: incompatibleHover.hovered
                     delay: 300
-                    text: "Can not be set on this hardware now (the hardware or the BIOS changed since the profile was saved):\n\n"
-                          + card.incompatible.slice(0, 20).join("\n")
-                          + (card.incompatible.length > 20 ? "\n… and " + (card.incompatible.length - 20) + " more" : "")
-                          + "\n\nThe rest of the profile is applied. Save the profile again (✎, then Save) to use the current settings."
+                    text: card.incompatibleTip
                 }
             }
 
@@ -1100,10 +1165,7 @@ SettingsPage {
                 ThemedToolTip {
                     visible: skippedHover.hovered
                     delay: 300
-                    text: "Not applied at the last load (the hardware changed since the profile was saved):\n\n"
-                          + card.skipped.slice(0, 20).join("\n")
-                          + (card.skipped.length > 20 ? "\n… and " + (card.skipped.length - 20) + " more" : "")
-                          + "\n\nSave the profile again (✎, then Save) to use the current settings."
+                    text: card.skippedTip
                 }
             }
 
