@@ -327,6 +327,9 @@ private:
             settings->set_max_undervolt(static_cast<quint32>(std::max(0,-SysFs::read(attribute(plane,"min_value")).toInt())));
             settings->set_offset(SysFs::read(attribute(plane,"current_value")).toInt());
             settings->set_supported(SysFs::read(attribute(plane,"supported")).toUShort() == 1);
+
+            // OC lock of the CPU or a write the CPU ignored (an older driver without the attribute: not known)
+            settings->set_locked(SysFs::read(attribute(plane,"locked")).toUShort() == 1);
         }
 
         return message;
@@ -365,6 +368,7 @@ private:
             settings->clear_max_overvolt();
             settings->clear_max_undervolt();
             settings->clear_supported();
+            settings->clear_locked();
 
             if(!settings->has_offset())
             {
@@ -380,6 +384,11 @@ private:
             if(!(current.*plane.m_has)() || !state.supported())
             {
                 skip(origin,field,"not supported");
+                (message.*plane.m_clear)();
+            }
+            else if(state.locked() && settings->offset() != state.offset())
+            {
+                skip(origin,field,"locked in the BIOS");
                 (message.*plane.m_clear)();
             }
             else if(settings->offset() < min || settings->offset() > max)

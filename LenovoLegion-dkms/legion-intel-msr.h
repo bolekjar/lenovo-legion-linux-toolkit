@@ -56,12 +56,16 @@ struct legion_intel_msr_plane_limits {
  * @plane_limits: Limits of the planes.
  * @written: The offset of the plane was written by the driver (restored after a resume).
  * @written_units: The written offset (1/1024 V units, 11 bits as in the mailbox).
+ * @locked: A write of the plane was ignored by the CPU (BIOS undervolt protection), kept until the reboot.
+ * @oc_lock: The OC lock of the CPU (MSR_FLEX_RATIO bit 20) is set: no offset can be changed.
  * @lock: Serializes the commands of the mailbox (one command at a time).
  */
 struct legion_intel_msr_private {
 	struct legion_intel_msr_plane_limits plane_limits[LEGION_INTEL_MSR_PLANES];
 	bool written[LEGION_INTEL_MSR_PLANES];
 	u32 written_units[LEGION_INTEL_MSR_PLANES];
+	bool locked[LEGION_INTEL_MSR_PLANES];
+	bool oc_lock;
 	struct mutex lock;
 };
 
@@ -90,6 +94,9 @@ int legion_intel_msr_read_offset(struct legion_intel_msr_private *priv,
 int legion_intel_msr_restore_offset(struct legion_intel_msr_private *priv,
 				    enum legion_intel_msr_plane plane,
 				    int *offset_uv);
+
+bool legion_intel_msr_locked(struct legion_intel_msr_private *priv,
+			     enum legion_intel_msr_plane plane);
 
 int legion_intel_msr_init(struct legion_intel_msr_private *priv);
 void legion_intel_msr_exit(struct legion_intel_msr_private *priv);

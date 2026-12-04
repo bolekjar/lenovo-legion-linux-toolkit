@@ -42,6 +42,10 @@
 
 #define MSR_OC_MAILBOX_CPU 0
 
+/* MSR_FLEX_RATIO: the BIOS locks the overclocking (also the voltage offsets) by the OC lock bit */
+#define MSR_FLEX_RATIO_REG 0x194
+#define MSR_FLEX_RATIO_OC_LOCK BIT_ULL(20)
+
 /*
  * Status of a finished command: bits [39:32] (evaluated, logged only for now)
  */
@@ -298,6 +302,7 @@ int legion_intel_msr_write_offset(struct legion_intel_msr_private *priv,
 		pr_warn_ratelimited(
 			"legion-intel-msr: offset %d uV of plane %d was not applied (read back %d uV), undervolting is probably locked in the BIOS\n",
 			offset_uv, plane, msr_to_uv(read_back << 21));
+		priv->locked[plane] = true;
 		return -EIO;
 	}
 
@@ -356,12 +361,54 @@ int legion_intel_msr_restore_offset(struct legion_intel_msr_private *priv,
 	if (err)
 		return err;
 
-	if (((u32)(value >> 21) & 0x7FF) != units)
+	if (((u32)(value >> 21) & 0x7FF) != units) {
+		priv->locked[plane] = true;
 		return -EIO;
+	}
 
 	*offset_uv = msr_to_uv(units << 21);
 
 	return 1;
+}
+
+/**
+ * legion_intel_msr_locked() - The offset of a plane can not be changed
+ * @priv: State of the mailbox.
+ * @plane: The plane.
+ *
+ * Known by the OC lock of the CPU (set by the BIOS, read at the init) or learned from a write which the CPU ignored
+ * (BIOS undervolt protection does not set the OC lock, the mailbox accepts the command and keeps the old offset):
+ * true until the reboot. Without either the plane is not known to be locked.
+ *
+ * Context: Takes priv->lock.
+ * Return: true when locked.
+ */
+bool legion_intel_msr_locked(struct legion_intel_msr_private *priv,
+			     enum legion_intel_msr_plane plane)
+{
+	if (plane < 0 || plane >= LEGION_INTEL_MSR_PLANES)
+		return false;
+
+	guard(mutex)(&priv->lock);
+
+	return priv->oc_lock || priv->locked[plane];
+}
+
+/*
+ * OC lock of the CPU (MSR_FLEX_RATIO bit 20): only read, a CPU without the register is not locked
+ */
+static bool read_oc_lock(void)
+{
+	u64 value = 0;
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 16, 0)
+	if (rdmsrq_safe_on_cpu(MSR_OC_MAILBOX_CPU, MSR_FLEX_RATIO_REG, &value))
+#else
+	if (rdmsrl_safe_on_cpu(MSR_OC_MAILBOX_CPU, MSR_FLEX_RATIO_REG, &value))
+#endif
+		return false;
+
+	return value & MSR_FLEX_RATIO_OC_LOCK;
 }
 
 /**
@@ -379,10 +426,16 @@ int legion_intel_msr_init(struct legion_intel_msr_private *priv)
 	read_voltage_limits(priv);
 
 	err = check_msr_availability();
-	if (err)
+	if (err) {
 		mutex_destroy(&priv->lock);
+		return err;
+	}
 
-	return err;
+	priv->oc_lock = read_oc_lock();
+	if (priv->oc_lock)
+		pr_info("legion-intel-msr: the OC lock of the CPU is set by the BIOS, the voltage offsets can not be changed\n");
+
+	return 0;
 }
 
 void legion_intel_msr_exit(struct legion_intel_msr_private *priv)

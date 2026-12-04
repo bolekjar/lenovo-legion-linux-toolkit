@@ -12,8 +12,10 @@ message CpuIntelMSR
         uint32  max_overvolt    = 1 [(legion.ui.field) = { widget: HIDDEN }];
         uint32  max_undervolt   = 2 [(legion.ui.field) = { widget: HIDDEN }];
         int32   offset          = 3 [(legion.ui.field) = { unit: "mV", widget: SLIDER, scale: 0.001, min: "-max_undervolt", max: "max_overvolt", supported_from: "supported", default_value: "0",
-                                                     tooltip: "Voltage offset of the plane, a negative value undervolts (lower power and temperature, too much makes the system unstable). The default is 0 mV." }];   // uV
+                                                     enabled_when: "locked != true",
+                                                     tooltip: "Voltage offset of the plane, a negative value undervolts (lower power and temperature, too much makes the system unstable). The default is 0 mV.\n\nGrayed out: the BIOS locks undervolting (the OC lock of the CPU, or the CPU ignored a write – undervolt protection)." }];   // uV
         bool    supported       = 4 [(legion.ui.field) = { widget: HIDDEN }];
+        bool    locked          = 5 [(legion.ui.field) = { widget: HIDDEN }];   // the BIOS does not allow to change it (driver attribute locked)
     }
 
     VoltageSettings   analogio                       = 1 [(legion.ui.field) = { label: "AnalogIo" }];

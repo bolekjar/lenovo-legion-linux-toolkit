@@ -372,7 +372,9 @@ The GUI never touches the hardware directly: every value is read from and writte
 
 **CPU voltage offsets are not applied**
 
-- Many BIOS versions lock undervolting (the offsets read back as 0 mV). The page reports when a value was not applied.
+- Many BIOS versions lock undervolting (the offsets read back as 0 mV). The page reports when a value was not applied; \
+the sliders are grayed out when the lock is known (the OC lock of the CPU, or a write the CPU ignored since the boot) \
+and a profile with offsets shows them as not settable.
 
 **NVIDIA values are missing**
 

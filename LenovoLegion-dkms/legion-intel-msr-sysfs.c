@@ -9,8 +9,9 @@
  * as the firmware attributes of lenovo_legion, in the own class (the module does
  * not depend on lenovo_legion):
  * /sys/class/legion-intel-msr/legion-intel-msr-0/attributes/<plane>_offset/{current_value,
- * default_value, min_value, max_value, scalar_increment, supported, type, display_name}, values in uV; a write sends
- * a uevent of the class device (EVENT_TYPE: legion_events_type of the plane, EVENT_VALUE: offset in uV).
+ * default_value, min_value, max_value, scalar_increment, supported, locked, type, display_name}, values in uV; a write
+ * sends a uevent of the class device (EVENT_TYPE: legion_events_type of the plane, EVENT_VALUE: offset in uV), also a
+ * write ignored by the CPU (the plane is locked then, EVENT_VALUE: the offset kept by the CPU).
  */
 
 #include "legion-kernel-version.h"
@@ -86,6 +87,13 @@ static ssize_t legion_intel_msr_current_store(struct kobject *kobj,
 		return err;
 
 	err = legion_intel_msr_write_offset(&data->msr, plane, offset_uv);
+	if (err == -EIO && legion_intel_msr_locked(&data->msr, plane)) {
+		/* The plane is locked now: user space reads locked again */
+		int kept_uv = 0;
+
+		if (!legion_intel_msr_read_offset(&data->msr, plane, &kept_uv))
+			legion_intel_msr_send_event(data, event, kept_uv);
+	}
 	if (err)
 		return err;
 
@@ -128,9 +136,22 @@ static ssize_t legion_intel_msr_supported_show(struct kobject *kobj, char *buf,
 	return sysfs_emit(buf, "%u\n", limits->supported ? 1 : 0);
 }
 
+static ssize_t legion_intel_msr_locked_show(struct kobject *kobj, char *buf,
+					    enum legion_intel_msr_plane plane)
+{
+	struct legion_intel_msr_data *data = legion_intel_msr_priv(kobj);
+
+	if (!data)
+		return -ENODEV;
+
+	return sysfs_emit(buf, "%u\n",
+			  legion_intel_msr_locked(&data->msr, plane) ? 1 : 0);
+}
+
 /*
  * Group of a plane: current_value (uV, read/write), default_value, min_value, max_value, scalar_increment (uV),
- * supported, type, display_name
+ * supported, locked (the BIOS does not allow to change the offset: OC lock, or a write ignored by the CPU), type,
+ * display_name
  */
 #define LEGION_INTEL_MSR_PLANE(_name, _plane, _event, _label)                       \
 	static ssize_t func_##_name##_current_get(struct kobject *kobj,            \
@@ -172,6 +193,14 @@ static ssize_t legion_intel_msr_supported_show(struct kobject *kobj, char *buf,
 	}                                                                          \
 	static struct kobj_attribute kobj_attr_##_name##_supported =               \
 		LEGION_WMI_ATTR_RO(supported, _name##_supported);                  \
+	static ssize_t func_##_name##_locked_show(struct kobject *kobj,            \
+						  struct kobj_attribute *kattr,    \
+						  char *buf)                       \
+	{                                                                          \
+		return legion_intel_msr_locked_show(kobj, buf, _plane);            \
+	}                                                                          \
+	static struct kobj_attribute kobj_attr_##_name##_locked =                  \
+		LEGION_WMI_ATTR_RO(locked, _name##_locked);                        \
 	LEGION_WMI_KOBJ_ATTR_RO_STATIC_STRING(default_value, "0",                  \
 					      _name##_default);                    \
 	LEGION_WMI_KOBJ_ATTR_RO_STATIC_STRING(                                     \
@@ -187,6 +216,7 @@ static ssize_t legion_intel_msr_supported_show(struct kobject *kobj, char *buf,
 		&kobj_attr_##_name##_max.attr,                                     \
 		&kobj_attr_##_name##_increment.attr,                               \
 		&kobj_attr_##_name##_supported.attr,                               \
+		&kobj_attr_##_name##_locked.attr,                                  \
 		&kobj_attr_##_name##_type.attr,                                    \
 		&kobj_attr_##_name##_display_name.attr,                            \
 		NULL                                                               \
