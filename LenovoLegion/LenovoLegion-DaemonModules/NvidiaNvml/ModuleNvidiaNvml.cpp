@@ -30,7 +30,7 @@ namespace LenovoLegionDaemon::Kit {
  *    the adapter, the GPU stays at the power of the battery until powerd starts again (16IAX10H, NVIDIA 615, also
  *    without any change of the daemon),
  *  - after CPUs were switched on / off: powerd reads the MSRs of the CPUs it found at its start ("Error opening msr").
- * Once POWERD_RESTART_DELAY after the last such event; try-restart does nothing when the service does not run.
+ * Once POWERD_RESTART_DELAY after the last such event, only when the service is enabled (installed).
  */
 class ModuleNvidiaNvml : public ProviderModule
 {
@@ -143,7 +143,14 @@ private:
 
             LOG_I(QString("Restarting NVIDIA Dynamic Boost (nvidia-powerd): ").append(reason));
 
-            if(!QProcess::startDetached("systemctl",{ "try-restart", "--no-block", "nvidia-powerd.service" }))
+            /*
+             * The unit of NVIDIA allows 5 starts per boot (StartLimitIntervalSec=infinity, StartLimitBurst=5):
+             * reset-failed clears the counter (and a unit failed by it); restarted only when it is enabled (installed
+             * and wanted by the user), without waiting for it
+             */
+            if(!QProcess::startDetached("/bin/sh",{ "-c", "systemctl reset-failed nvidia-powerd.service 2>/dev/null; "
+                                                          "systemctl is-enabled --quiet nvidia-powerd.service && "
+                                                          "systemctl restart --no-block nvidia-powerd.service" }))
             {
                 LOG_W("systemctl can not be started, nvidia-powerd not restarted");
             }
