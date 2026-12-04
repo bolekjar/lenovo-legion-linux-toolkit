@@ -213,22 +213,36 @@ void SysFsDataProviderCPUFrequency::settable(legion::messages::CPUFrequency &fre
         }
 
         /*
-         * The range of the hardware changes with turbo / boost (cpuinfo_max_freq is the base frequency without it): a
-         * value of a saved setting or a profile out of the current range is clamped to it (the kernel does the same
-         * with the limits), not skipped
+         * The value is written as it is, also out of the current range of the hardware: the kernel keeps it as the
+         * request (freq QoS) and limits the policy to min(request, cpuinfo_max_freq) again whenever the range changes
+         * (turbo / boost switched, the HWP capabilities changed by the firmware after a power mode change, which comes
+         * a while later). A value clamped here to the old range would stay as the request: the maximum stuck at the base
+         * frequency after turbo was enabled.
          */
-        auto clamp = [&](bool has,uint value,const char* field,auto setter) {
+        auto check = [&](bool has,uint value,const char* field) {
             if(has && (value < min || value > max))
             {
-                const uint clamped = std::clamp(value,min,max);
-
-                LOG_D(QString(name).append(' ').append(field).append(QString("=%1 out of the range <%2,%3>, set to %4").arg(value).arg(min).arg(max).arg(clamped)));
-                setter(clamped);
+                LOG_D(QString(name).append(' ').append(field).append(QString("=%1 out of the range <%2,%3> now, the kernel limits it").arg(value).arg(min).arg(max)));
             }
         };
 
-        clamp(cpux->has_scaling_min_freq(),cpux->scaling_min_freq(),"scaling_min_freq",[cpux](uint value) { cpux->set_scaling_min_freq(value); });
-        clamp(cpux->has_scaling_max_freq(),cpux->scaling_max_freq(),"scaling_max_freq",[cpux](uint value) { cpux->set_scaling_max_freq(value); });
+        check(cpux->has_scaling_min_freq(),cpux->scaling_min_freq(),"scaling_min_freq");
+        check(cpux->has_scaling_max_freq(),cpux->scaling_max_freq(),"scaling_max_freq");
+
+        /*
+         * Zero is not a frequency (an empty read of an inactive policy saved by an older version)
+         */
+        if(cpux->has_scaling_min_freq() && cpux->scaling_min_freq() == 0)
+        {
+            skipField(origin,QString(name).append(" scaling_min_freq=0"),"not a frequency");
+            cpux->clear_scaling_min_freq();
+        }
+
+        if(cpux->has_scaling_max_freq() && cpux->scaling_max_freq() == 0)
+        {
+            skipField(origin,QString(name).append(" scaling_max_freq=0"),"not a frequency");
+            cpux->clear_scaling_max_freq();
+        }
     }
 }
 
