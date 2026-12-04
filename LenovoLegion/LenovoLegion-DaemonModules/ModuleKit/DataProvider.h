@@ -67,7 +67,9 @@ public:
     enum class Origin
     {
         REQUEST,    // set request (client, saved settings, profile), skipped field is a warning
-        STATE       // current state read from the hardware (saving of the settings)
+        STATE,      // current state read from the hardware (saving of the settings)
+        CHECK       // saved settings checked without applying them (IModule::checkSettings), skipped field is reported;
+                    // conditions changed by the settings themselves or by the moment (charger) are not checked
     };
 
 public:
@@ -102,7 +104,8 @@ protected:
 
     /*
      * Field removed by settableData(): warning for a request, debug for the current state; a request of the saved
-     * settings or of a profile is reported to the framework (one summary, IModuleHost::reportSkipped) and logged as debug
+     * settings or of a profile and a check are reported to the framework (one summary, IModuleHost::reportSkipped) and
+     * logged as debug
      */
     void skipField(Origin origin,const QString& field,const QString& reason) const;
 

@@ -14,7 +14,16 @@ void DataProvider::skipField(Origin origin, const QString &field, const QString 
 {
     const QString message = QString(field).append(" is not settable (").append(reason).append("), skipped");
 
-    if(origin == Origin::REQUEST && (m_host == nullptr || !m_host->reportSkipped(field,reason)))
+    if(origin == Origin::CHECK)
+    {
+        if(m_host != nullptr)
+        {
+            m_host->reportSkipped(field,reason);
+        }
+
+        LOG_D(QString(field).append(" would not be set (").append(reason).append(')'));
+    }
+    else if(origin == Origin::REQUEST && (m_host == nullptr || !m_host->reportSkipped(field,reason)))
     {
         LOG_W(message);
     }

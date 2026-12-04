@@ -50,6 +50,7 @@ public:
     void onKernelEvent(const Module::KernelEvent& event) override;
 
     void loadSettings(const Module::ISettingsStorage& storage) override;
+    void checkSettings(const Module::ISettingsStorage& storage) override;
     void saveSettings(Module::ISettingsStorage& storage) override;
 
 protected:

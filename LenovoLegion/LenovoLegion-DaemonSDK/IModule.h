@@ -96,6 +96,13 @@ public:
     /* Read saved settings and apply them to the hardware */
     virtual void loadSettings(const ISettingsStorage&)   {}
 
+    /*
+     * Read saved settings (a profile) and check them against the hardware without applying them: values which can not
+     * be set on this hardware are reported by IModuleHost::reportSkipped (conditions which the settings change
+     * themselves, e.g. a CPU switched on by the same settings, or the charger, are not checked)
+     */
+    virtual void checkSettings(const ISettingsStorage&)  {}
+
     /* Read current state of the hardware and save it */
     virtual void saveSettings(ISettingsStorage&)         {}
 

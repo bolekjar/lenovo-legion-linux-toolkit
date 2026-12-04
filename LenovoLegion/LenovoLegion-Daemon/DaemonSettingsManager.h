@@ -94,6 +94,13 @@ public:
     QStringList lastSkipped(const QString& name) const;
 
     /*
+     * The settings of the profile which can not be set on this hardware now, checked without applying them (the custom
+     * only modules only in a profile with the Custom mode, like the load); the charger and the conditions which the
+     * profile changes itself are not checked
+     */
+    QStringList checkProfile(DataProviderManager* dataProviderManager,const QString& name);
+
+    /*
      * A module skipped a value of a request (IModuleHost::reportSkipped): collected while the saved settings or a profile
      * are applied (true), otherwise false
      */
@@ -130,7 +137,7 @@ private:
 
     legion::messages::DaemonSettings m_daemonSettings;
 
-    std::optional<QStringList>       m_skipped;        // collected while settings are applied
+    std::optional<QStringList>       m_skipped;        // collected while settings are applied or checked
     std::map<QString,QStringList>    m_lastSkipped;    // of the last load of every profile
 };
 

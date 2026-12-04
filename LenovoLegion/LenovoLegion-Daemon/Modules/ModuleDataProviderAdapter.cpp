@@ -193,6 +193,18 @@ void ModuleDataProviderAdapter::loadSettings(const QString &prefix)
     }
 }
 
+void ModuleDataProviderAdapter::checkSettings(const QString &prefix)
+{
+    if(!settingsPolicy().persistent)
+    {
+        return;
+    }
+
+    ModuleSettingsStorage storage(QString(prefix).append(settingsGroup()));
+
+    m_host->callModule("check settings",[this,&storage] { m_module->checkSettings(storage); });
+}
+
 void ModuleDataProviderAdapter::loadState()
 {
     if(!settingsPolicy().persistent || !settingsPolicy().deviceMemory)

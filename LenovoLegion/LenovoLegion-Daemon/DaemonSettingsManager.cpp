@@ -262,6 +262,34 @@ QStringList DaemonSettingsManager::loadProfile(DataProviderManager* dataProvider
     return skipped;
 }
 
+QStringList DaemonSettingsManager::checkProfile(DataProviderManager* dataProviderManager,const QString& name)
+{
+    if (!SettingsProfiles().exists(name) || m_skipped.has_value()) {
+        return {};
+    }
+
+    const bool isCustomProfile = savedPowerProfile(name) == legion::messages::PowerProfile_Profiles_POWER_PROFILE_CUSTOM;
+
+    m_skipped = QStringList();
+
+    auto reset = qScopeGuard([this] { m_skipped.reset(); });
+
+    for (auto* module : persistentModules(dataProviderManager)) {
+
+        if (module->settingsPolicy().customOnly && !isCustomProfile) {
+            continue;
+        }
+
+        module->checkSettings(SettingsProfiles::prefix(name));
+    }
+
+    if (!m_skipped->isEmpty()) {
+        LOG_D(QString("DaemonSettingsManager::checkProfile - ").append(name).append(": ").append(m_skipped->join("; ")));
+    }
+
+    return *m_skipped;
+}
+
 void DaemonSettingsManager::deleteProfile(const QString& name)
 {
     checkProfileName(name);

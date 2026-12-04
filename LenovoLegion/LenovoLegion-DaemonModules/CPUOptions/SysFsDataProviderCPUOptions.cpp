@@ -214,7 +214,14 @@ void SysFsDataProviderCPUOptions::settable(legion::messages::CPUOptions &options
         }
         else if(!cpux->has_cpu_online() && cpu.isOnlineAvailable() && getOptionalData(cpu.m_cpuOnline.value()).value_or("0") != "1")
         {
-            skipField(origin,QString(name).append(" governor=").append(governor),"CPU is offline");
+            /*
+             * Offline now, the CPU may be switched on before by the other settings (a check does not know it)
+             */
+            if(origin != Origin::CHECK)
+            {
+                skipField(origin,QString(name).append(" governor=").append(governor),"CPU is offline");
+            }
+
             cpux->clear_governor();
         }
         else if(!availableGovernors.has_value() || !availableGovernors->contains(governor))

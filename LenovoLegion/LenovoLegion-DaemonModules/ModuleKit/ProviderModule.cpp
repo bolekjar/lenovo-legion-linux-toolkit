@@ -97,6 +97,16 @@ void ProviderModule::loadSettings(const Module::ISettingsStorage &storage)
     provider().deserializeAndSetData(message);
 }
 
+void ProviderModule::checkSettings(const Module::ISettingsStorage &storage)
+{
+    const QByteArray message = readSettings(storage);
+
+    if(!message.isEmpty())
+    {
+        provider().settableData(message,DataProvider::Origin::CHECK);
+    }
+}
+
 void ProviderModule::saveSettings(Module::ISettingsStorage &storage)
 {
     /*

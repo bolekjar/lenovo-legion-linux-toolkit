@@ -81,6 +81,11 @@ public:
     void saveSettings(const QString& prefix);
 
     /*
+     * The settings with the prefix checked against the hardware without applying them (IModule::checkSettings)
+     */
+    void checkSettings(const QString& prefix);
+
+    /*
      * SettingsPolicy::deviceMemory: the saved settings without applying them (start without "apply settings on start")
      */
     void loadState();

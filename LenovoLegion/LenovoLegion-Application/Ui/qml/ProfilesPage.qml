@@ -30,6 +30,7 @@ SettingsPage {
                           savedAt: Number(profiles.value("profiles[" + i + "].saved_at", profiles.revision) ?? 0),
                           powerProfile: Number(profiles.value("profiles[" + i + "].power_profile", profiles.revision) ?? 0),
                           skipped: profiles.repeatedValues("profiles[" + i + "].skipped", profiles.revision),
+                          incompatible: profiles.repeatedValues("profiles[" + i + "].incompatible", profiles.revision),
                           contents: profiles.repeatedValues("profiles[" + i + "].contents", profiles.revision) })
 
         return result.sort((a, b) => b.savedAt - a.savedAt || a.name.localeCompare(b.name))
@@ -98,6 +99,13 @@ SettingsPage {
     }
 
     // Rules of a saved profile, shown on its card
+    // Settings of a saved profile which can not be set on this hardware now (checked by the daemon without loading)
+    function incompatibleOf(name) {
+        const profile = list.find(saved => saved.name === name)
+
+        return profile !== undefined ? profile.incompatible : []
+    }
+
     function automationBadges(name) {
         if (!automationOn)
             return []
@@ -551,11 +559,11 @@ SettingsPage {
 
             Label { text: "⚡ On the charger" }
             RuleCombo { rule: "on_ac"; emptyText: "— nothing —"; source: automation; names: page.list.map(profile => profile.name) }
-            Item { Layout.fillWidth: true }
+            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_ac", automation.revision) ?? "")) }
 
             Label { text: "🔋 On the battery" }
             RuleCombo { rule: "on_battery"; emptyText: "— nothing —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
-            Item { Layout.fillWidth: true }
+            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_battery", automation.revision) ?? "")) }
 
             RowLayout {
                 Label { text: "🪫 Battery at or below" }
@@ -578,7 +586,7 @@ SettingsPage {
                 Label { text: "%" }
             }
             RuleCombo { rule: "on_low_battery"; emptyText: "— nothing —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
-            Item { Layout.fillWidth: true }
+            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_low_battery", automation.revision) ?? "")) }
         }
 
         // Rules of the applications: they take precedence over the power source
@@ -668,6 +676,10 @@ SettingsPage {
                         delay: 500
                         text: "A profile with the Performance, Extreme or Custom mode is used only on the charger, on the battery the power rule applies."
                     }
+                }
+
+                IncompatibleMark {
+                    items: page.incompatibleOf(appRow.modelData.profile)
                 }
 
                 ToolButton {
@@ -775,6 +787,32 @@ SettingsPage {
         }
     }
 
+    // Warning by a rule: its profile has settings which can not be set on this hardware now, the list in the tooltip
+    component IncompatibleMark: Label {
+        id: mark
+
+        property var items: []
+
+        // Always visible: a hidden item would move the next cells of the grid of the rules
+        text: items.length > 0 ? "⚠" : ""
+        color: theme.modified
+
+        HoverHandler {
+            id: markHover
+
+            enabled: mark.items.length > 0
+        }
+
+        ThemedToolTip {
+            visible: markHover.hovered
+            delay: 300
+            text: "The profile has " + mark.items.length + " settings which can not be set on this hardware now:\n\n"
+                  + mark.items.slice(0, 20).join("\n")
+                  + (mark.items.length > 20 ? "\n… and " + (mark.items.length - 20) + " more" : "")
+                  + "\n\nThe rest of the profile is applied. Save the profile again (✎, then Save) to use the current settings."
+        }
+    }
+
     // Built-in presets as cards (applied at once, not editable)
     Section {
         Layout.alignment: Qt.AlignTop
@@ -854,6 +892,7 @@ SettingsPage {
                     saved: page.savedText(modelData.savedAt)
                     badges: page.automationBadges(modelData.name)
                     skipped: modelData.skipped
+                    incompatible: modelData.incompatible
                     chips: page.contentsText(modelData.contents)
                     accent: theme.accent
                     onLoadClicked: page.load(modelData.name)
@@ -896,6 +935,7 @@ SettingsPage {
         property bool   editable: true
         property var    badges: []        // rules of the automatic switching which load the profile
         property var    skipped: []       // settings not applied at the last load (not settable now)
+        property var    incompatible: []  // settings which can not be set on this hardware now (checked without loading)
 
         readonly property bool isProfileCard: true
 
@@ -1018,12 +1058,36 @@ SettingsPage {
                 }
             }
 
-            // Settings not applied at the last load: the hardware changed since the save (a CPU offline, no NVIDIA GPU, ...)
+            // Settings which can not be set on this hardware now (checked by the daemon without loading): the hardware
+            // changed since the save (no NVIDIA GPU, BIOS settings, ...)
+            Label {
+                Layout.fillWidth: true
+                visible: card.incompatible.length > 0
+                text: "⚠ Not fully compatible: " + card.incompatible.length + " settings can not be set now"
+                color: theme.modified
+                font.pixelSize: theme.fontPixelSize - 1
+                wrapMode: Text.Wrap
+
+                HoverHandler {
+                    id: incompatibleHover
+                }
+
+                ThemedToolTip {
+                    visible: incompatibleHover.hovered
+                    delay: 300
+                    text: "Can not be set on this hardware now (the hardware or the BIOS changed since the profile was saved):\n\n"
+                          + card.incompatible.slice(0, 20).join("\n")
+                          + (card.incompatible.length > 20 ? "\n… and " + (card.incompatible.length - 20) + " more" : "")
+                          + "\n\nThe rest of the profile is applied. Save the profile again (✎, then Save) to use the current settings."
+                }
+            }
+
+            // Settings not applied at the last load (a CPU offline, ...), not shown with the check above (it tells more)
             Label {
                 id: skippedLabel
 
                 Layout.fillWidth: true
-                visible: card.skipped.length > 0
+                visible: card.skipped.length > 0 && card.incompatible.length === 0
                 text: "⚠ Partly applied: " + card.skipped.length + " settings not settable now"
                 color: theme.modified
                 font.pixelSize: theme.fontPixelSize - 1

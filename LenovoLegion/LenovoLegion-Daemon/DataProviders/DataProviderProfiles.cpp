@@ -42,6 +42,11 @@ QByteArray DataProviderProfiles::serializeAndGetData()
             profile->add_skipped(skipped.toStdString());
         }
 
+        for(const auto& incompatible : DaemonSettingsManager::getInstance().checkProfile(m_dataProviderManager,saved.name))
+        {
+            profile->add_incompatible(incompatible.toStdString());
+        }
+
         for(const auto& group : saved.contents)
         {
             profile->add_contents(group.toStdString());
