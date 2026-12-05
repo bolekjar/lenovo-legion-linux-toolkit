@@ -6,12 +6,17 @@ import QtQuick.Controls
 ComboBox {
     id: combo
 
+    // Hover of the combo box and its items is not on by default on every platform: without it the item under the
+    // mouse is not highlighted (ComboBox moves highlightedIndex by the hovered item)
+    hoverEnabled: true
+
     // Item of the list (QComboBox QAbstractItemView::item, :selected, :hover of the stylesheet)
     delegate: ItemDelegate {
         id: item
 
         width: ListView.view ? ListView.view.width : combo.width
         implicitHeight: 32
+        hoverEnabled: true
         leftPadding: 12
         rightPadding: 12
 
