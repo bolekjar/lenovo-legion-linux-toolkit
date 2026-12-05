@@ -26,7 +26,7 @@ message GPUPower
         map<int32, Descriptor> mode_descriptor_map = 2 [(legion.ui.field) = { widget: HIDDEN }];
     }
 
-    Limit gpu_configurable_tgp                = 1 [(legion.ui.field) = { label: "Configurable TGP", unit: "W", tooltip: "The additional amount of power consumption that can be allocated on top of the graphics card base power consumption; the higher the consumption, the stronger the graphics card performance, and the greater heat dissipation capacity required." }];
+    Limit gpu_configurable_tgp                = 1 [(legion.ui.field) = { label: "Configurable TGP", unit: "W", tooltip: "The power of the graphics card (TGP) set by the firmware: the higher the power, the stronger the graphics card performance and the greater the heat dissipation required.\n\nNewer firmware (e.g. Legion Pro 7 Gen 10): the TGP itself.\nOlder firmware (e.g. Legion 5 Gen 7): the additional power on top of the base TGP of the card (up to 10, 20 or 35 W by the card, the default is 0 W)." }];
     Limit gpu_power_boost                     = 2 [(legion.ui.field) = { label: "CPU to GPU Dynamic Boost", unit: "W", tooltip: "This is the maximum additional power that can be allocated to the GPU from the CPU based on CPU usage. The higher the value, the better the performance of applications that use the GPU." }];
     Limit gpu_temperature_limit               = 3 [(legion.ui.field) = { label: "Temperature limit", unit: "°C", tooltip: "When the graphics card reaches the temperature set in the thermal wall, it will automatically limit the frequency to control the temperature; this option can be used to limit the power consumption of the GPU." }];
 }

@@ -220,9 +220,14 @@ static int legion_wmi_fm_sensors_call(struct notifier_block *nb,
 		u32 value;
 
 		capdata->id = id;
+		/*
+		 * Read only: the bits of the capability data 00 of the newer firmware
+		 * (legion_hwmon_supported() shows a sensor with the GET bit)
+		 */
 		capdata->supported =
 			index >= 0 &&
-			!legion_wmi_fm_sensor_read(priv->wdev, index, &value);
+			!legion_wmi_fm_sensor_read(priv->wdev, index, &value) ?
+				LEGION_WMI_SUPP_VALID | LEGION_WMI_SUPP_GET : 0;
 		capdata->default_value = 0;
 		return NOTIFY_OK;
 	}
