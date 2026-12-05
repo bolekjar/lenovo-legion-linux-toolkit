@@ -175,6 +175,15 @@ void AgentApplication::checkDaemon()
         return;
     }
 
+    /*
+     * A shutdown stops the daemon before the session of the user
+     */
+    if(systemStopping())
+    {
+        LOG_I("The daemon stopped, the system shuts down");
+        return;
+    }
+
     const QString state = daemonUnitState();
 
     /*
@@ -193,6 +202,17 @@ void AgentApplication::checkDaemon()
                      QString(state == "failed" ? "The daemon failed." : "The daemon is stopped.")
                      .append(" The settings are not applied and the profiles are not switched. Check: systemctl status lenovo-legion-daemon"),
                      DAEMON_KEY,0);
+}
+
+bool AgentApplication::systemStopping()
+{
+    QDBusMessage get = QDBusMessage::createMethodCall("org.freedesktop.systemd1","/org/freedesktop/systemd1","org.freedesktop.DBus.Properties","Get");
+
+    get << QString("org.freedesktop.systemd1.Manager") << QString("SystemState");
+
+    const QDBusReply<QDBusVariant> state = QDBusConnection::systemBus().call(get);
+
+    return state.isValid() && state.value().variant().toString() == "stopping";
 }
 
 QString AgentApplication::daemonUnitState()

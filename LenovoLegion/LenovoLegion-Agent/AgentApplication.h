@@ -32,7 +32,9 @@ namespace LenovoLegionAgent {
  *
  * It also tells when the daemon is not running: its name left the system bus and did not come back in DAEMON_RESTART_MS
  * (a restart), the service is not active by systemd (stopped, failed). The notification stays until the daemon runs
- * again, then "runs again" replaces it. Checked also after DAEMON_START_MS at the login.
+ * again, then "runs again" replaces it. Checked also after DAEMON_START_MS at the login. Not while the system shuts down
+ * (systemd stops the daemon before the session of the user: the notification would be kept by the notification server
+ * and shown after the next login).
  *
  * At the login the notification server of the desktop may come later than the agent (e.g. the omarchy shell, it is not
  * activatable by D-Bus): a notification without the server waits for it (the last one of a key, at most PENDING_MS).
@@ -113,6 +115,11 @@ private:
      * ActiveState of the service of the daemon (systemd), empty when it is not known
      */
     static QString daemonUnitState();
+
+    /*
+     * The system shuts down or reboots (SystemState of systemd "stopping")
+     */
+    static bool systemStopping();
 
     /*
      * A notification of the desktop, replaces the previous one of the key; timeout 0 = until it is replaced or closed
