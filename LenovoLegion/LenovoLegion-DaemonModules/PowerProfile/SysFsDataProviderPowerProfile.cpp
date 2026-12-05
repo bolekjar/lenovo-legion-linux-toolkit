@@ -40,6 +40,16 @@ QByteArray SysFsDataProviderPowerProfile::serializeAndGetData()
         powerProfile.set_thermal_mode(static_cast<legion::messages::PowerProfile::Profiles>(getData(other.get_thermal_mode).toUShort()));
 
         /*
+         * GetThermalMode of the older firmware (e.g. Legion 5 15IAH7H) reports the custom mode as performance (the
+         * same as its thermal mode event), the smart fan mode (the effective one by the kernel driver) tells it
+         */
+        if(powerProfile.current_value() == legion::messages::PowerProfile::POWER_PROFILE_CUSTOM &&
+           powerProfile.thermal_mode()  == legion::messages::PowerProfile::POWER_PROFILE_PERFORMANCE)
+        {
+            powerProfile.set_thermal_mode(legion::messages::PowerProfile::POWER_PROFILE_CUSTOM);
+        }
+
+        /*
          * Custom mode by Fn+Q: a feature of the other mode, which the older firmware does not have (e.g. Legion 5
          * 15IAH7H: no legion-wmi-other); not shown by the kernel driver when the firmware does not have it
          */
