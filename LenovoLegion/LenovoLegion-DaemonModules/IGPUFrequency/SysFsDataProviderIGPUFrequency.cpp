@@ -15,6 +15,8 @@
 
 #include <algorithm>
 
+#include <chrono>
+
 namespace LenovoLegionDaemon::Kit {
 
 SysFsDataProviderIGPUFrequency::SysFsDataProviderIGPUFrequency(SysFsDriverManager* sysFsDriverManager) : SysFsDataProvider(sysFsDriverManager,dataType) {}
@@ -148,6 +150,8 @@ legion::messages::IGpuFrequency SysFsDataProviderIGPUFrequency::read() const
     if(const auto idle = driver.m_idle.empty() ? std::nullopt : getOptionalData(driver.m_idle); idle.has_value())
     {
         frequency.set_idle_residency_ms(idle->trimmed().toULongLong());
+        frequency.set_idle_read_at_ms(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                          std::chrono::steady_clock::now().time_since_epoch()).count()));
     }
 
     return frequency;
@@ -256,6 +260,7 @@ void SysFsDataProviderIGPUFrequency::settable(legion::messages::IGpuFrequency &f
     frequency.clear_boost_supported();
     frequency.clear_idle_residency_ms();
     frequency.clear_busy_percent();
+    frequency.clear_idle_read_at_ms();
 
     const legion::messages::IGpuFrequency current = read();
 

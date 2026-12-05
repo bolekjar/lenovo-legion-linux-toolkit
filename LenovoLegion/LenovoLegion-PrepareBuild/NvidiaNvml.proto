@@ -162,4 +162,8 @@ message IGpuFrequency
     // reported by the driver (AMD gpu_busy_percent)
     uint64 idle_residency_ms = 10 [(legion.ui.field) = { widget: HIDDEN }];
     uint32 busy_percent      = 11 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // Read only: the time idle_residency_ms was read (monotonic clock of the daemon, ms): the load is the growth of the
+    // sleep time per the growth of this time (the time the data come to a client differs by its delays)
+    uint64 idle_read_at_ms   = 12 [(legion.ui.field) = { widget: HIDDEN }];
 }

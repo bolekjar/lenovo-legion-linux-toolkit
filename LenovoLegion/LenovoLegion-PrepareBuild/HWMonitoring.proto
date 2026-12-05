@@ -24,6 +24,8 @@ message HardwareMonitor
 
     message IntelPowerRapl {
         uint64 power_cap_cpu_energy = 1;
+        uint64 energy_read_at_ms    = 2;    // the time the energy was read (monotonic clock of the daemon, ms): the
+                                            // power is the growth of the energy per the growth of this time
     }
 
     message CPUXFreq {

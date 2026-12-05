@@ -66,10 +66,10 @@ SettingsPage {
         if (!igpu.present("idle_residency_ms", igpu.revision))
             return 0
 
-        // The time the data came, not the time of the sample of the page: the iGPU data come by their own timer, the
-        // difference of the two clocks would read as work (up to 10 % of a sleeping GPU)
+        // The time the daemon read the sleep time (not the time of the sample of the page or of the arrival of the data:
+        // their delays would read as work, up to 10 % of a sleeping GPU); an older daemon without it: the arrival
         const idle = Number(igpu.value("idle_residency_ms", igpu.revision))
-        const now  = igpu.receivedAt
+        const now  = igpu.present("idle_read_at_ms", igpu.revision) ? Number(igpu.value("idle_read_at_ms", igpu.revision)) : igpu.receivedAt
 
         // The iGPU data come by their own timer: the same data again would read as no sleep (100 %)
         if (igpu.revision === igpuRevision)
@@ -157,18 +157,19 @@ SettingsPage {
                                                                      scaleMin: Math.min(performanceRange.scaleMin, efficientRange.scaleMin), scaleMax: Math.max(performanceRange.scaleMax, efficientRange.scaleMax) }
                                                                  : performanceRange
 
-    // CPU power: energy difference (uJ) per time (us), only for regular samples (0.8..1.2 interval, the same as HWMonitoring)
+    // CPU power: energy difference (uJ) per the difference of the times the daemon read it (ms; not the time the data
+    // came: the delays of the delivery would read as power); an older daemon without it: the time the data came
     property real previousEnergy: -1
     property real previousTime: 0
     property real cpuPower: 0
 
     function sample() {
-        const now = Date.now()
-        const energy = hw.value("intel_power.power_cap_cpu_energy", hw.revision)
+        const energy = Number(hw.value("intel_power.power_cap_cpu_energy", hw.revision))
+        const now = hw.present("intel_power.energy_read_at_ms", hw.revision) ? Number(hw.value("intel_power.energy_read_at_ms", hw.revision)) : hw.receivedAt
         const elapsed = (now - previousTime) * 1000
 
         // The energy counter wraps around (or is reset): no difference of that sample
-        if (previousEnergy >= 0 && energy >= previousEnergy && elapsed > refreshInterval * 800 && elapsed < refreshInterval * 1200)
+        if (previousEnergy >= 0 && energy >= previousEnergy && elapsed > 0)
             cpuPower = Math.floor((energy - previousEnergy) / elapsed)
 
         previousEnergy = energy

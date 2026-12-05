@@ -20,6 +20,7 @@
 #include <KitLog.h>
 
 #include <algorithm>
+#include <chrono>
 
 
 namespace LenovoLegionDaemon::Kit {
@@ -73,6 +74,8 @@ legion::messages::HardwareMonitor SysFsDataProviderHWMon::read()
         SysFsDriverIntelPowercapRapl::IntelPowercapRapl intelPowerapRapl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIntelPowercapRapl::DRIVER_NAME));
 
         hardwareMonitoring.mutable_intel_power()->set_power_cap_cpu_energy(getData(intelPowerapRapl.m_powercapCPUEnergy).toULongLong());
+        hardwareMonitoring.mutable_intel_power()->set_energy_read_at_ms(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                                            std::chrono::steady_clock::now().time_since_epoch()).count()));
 
     } catch(SysFsDriver::exception_T& ex)
     {
@@ -324,7 +327,7 @@ void SysFsDataProviderHWMon::sample()
     if(data.has_intel_power() && data.intel_power().power_cap_cpu_energy() > 0)
     {
         const quint64 energy = data.intel_power().power_cap_cpu_energy();
-        const auto    now    = std::chrono::steady_clock::now();
+        const auto    now    = std::chrono::steady_clock::time_point(std::chrono::milliseconds(data.intel_power().energy_read_at_ms()));
 
         if(m_lastEnergy && energy >= *m_lastEnergy)
         {
