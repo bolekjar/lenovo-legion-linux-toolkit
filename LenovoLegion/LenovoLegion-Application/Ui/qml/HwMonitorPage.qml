@@ -308,8 +308,12 @@ SettingsPage {
         Qt.callLater(page.seedGpuHistory)
     }
 
-    // Time window of all charts (seconds, 0 = the last 100 live samples)
+    // Time window of all charts (seconds, 0 = the last 100 live samples); 30 min only when the daemon keeps 30 minutes
     property int historyWindow: 0
+
+    readonly property int historyMinutes: Number(hw.value("history_minutes", hw.revision) ?? 10)
+
+    onHistoryMinutesChanged: if (historyWindow > historyMinutes * 60) historyWindow = historyMinutes * 60
 
     RowLayout {
         Layout.fillWidth: true
@@ -326,17 +330,18 @@ SettingsPage {
         ThemedComboBox {
             id: windowCombo
 
-            readonly property var windows: [0, 600, 1800]
+            readonly property var windows: page.historyMinutes >= 30 ? [0, 600, 1800] : [0, 600]
 
             implicitWidth: 140
-            model: ["1 min (live)", "10 min", "30 min"]
+            model: page.historyMinutes >= 30 ? ["1 min (live)", "10 min", "30 min"] : ["1 min (live)", "10 min"]
             currentIndex: windows.indexOf(page.historyWindow)
+            onModelChanged: currentIndex = Qt.binding(() => windowCombo.windows.indexOf(page.historyWindow))
             onActivated: index => page.historyWindow = windows[index]
 
             ThemedToolTip {
                 visible: parent.hovered
                 delay: 500
-                text: "Time window of the charts: 1 min shows every live sample, 10 and 30 min the history of the daemon (a sample every second, collected while the power statistics are on, see Settings) – every bar is the maximum of its part, the peaks stay visible."
+                text: "Time window of the charts: 1 min shows every live sample, 10 min (and 30 min when the daemon keeps 30 minutes, Settings → History of the HW monitor) the history of the daemon (a sample every second while the power statistics are collected) – every bar is the maximum of its part, the peaks stay visible."
             }
         }
     }

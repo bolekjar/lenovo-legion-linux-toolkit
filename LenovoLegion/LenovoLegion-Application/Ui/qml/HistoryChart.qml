@@ -51,8 +51,13 @@ Rectangle {
     property real         pendingMax: NaN
     property int          pendingMs: 0
 
+    // Seconds since the oldest value (also the dropped ones): the parts of a long window are fixed in this time, a bar
+    // keeps its seconds and the chart moves by one bar per part (as the live chart by one sample)
+    property int          totalSeconds: 0
+
     function seed(values) {
         longHistory = values.slice(-longSamples)
+        totalSeconds = values.length
         canvas.requestPaint()
     }
 
@@ -72,6 +77,7 @@ Rectangle {
 
             seconds.push(pendingMax)
             longHistory = seconds
+            totalSeconds += 1
             pendingMax = NaN
             pendingMs = 0
         }
@@ -79,25 +85,26 @@ Rectangle {
         canvas.requestPaint()
     }
 
-    // Bars of the window: the live samples, or the long history in 100 parts (the maximum of a part, NaN without values),
-    // the newest on the right
+    // Bars of the window: the live samples, or the long history in 100 parts of a fixed time (the maximum of a part, NaN
+    // without values), the newest part (still filling) on the right
     function bars() {
         if (windowSeconds <= 0)
             return history
 
-        const values = longHistory.slice(-windowSeconds)
-        const part = windowSeconds / samples
-        const count = Math.ceil(values.length / part)
+        const part = Math.max(1, Math.round(windowSeconds / samples))
+        const first = totalSeconds - longHistory.length         // seconds of longHistory[0]
+        const lastPart = Math.floor((totalSeconds - 1) / part)
         const result = []
 
-        for (let bar = 0; bar < count; ++bar) {
-            const end = values.length - Math.round((count - 1 - bar) * part)
-            const begin = Math.max(0, values.length - Math.round((count - bar) * part))
+        for (let bar = lastPart - samples + 1; bar <= lastPart; ++bar) {
             let max = NaN
 
-            for (let i = begin; i < end; ++i)
-                if (!isNaN(values[i]))
-                    max = isNaN(max) ? values[i] : Math.max(max, values[i])
+            for (let second = bar * part; second < (bar + 1) * part; ++second) {
+                const index = second - first
+
+                if (index >= 0 && index < longHistory.length && !isNaN(longHistory[index]))
+                    max = isNaN(max) ? longHistory[index] : Math.max(max, longHistory[index])
+            }
 
             result.push(max)
         }
