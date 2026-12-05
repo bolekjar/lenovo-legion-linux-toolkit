@@ -16,6 +16,7 @@
 #include <QTimer>
 
 class QDBusServiceWatcher;
+class QDBusError;
 
 namespace LenovoLegionAgent {
 
@@ -32,6 +33,9 @@ namespace LenovoLegionAgent {
  * It also tells when the daemon is not running: its name left the system bus and did not come back in DAEMON_RESTART_MS
  * (a restart), the service is not active by systemd (stopped, failed). The notification stays until the daemon runs
  * again, then "runs again" replaces it. Checked also after DAEMON_START_MS at the login.
+ *
+ * At the login the notification server of the desktop may come later than the agent (e.g. the omarchy shell, it is not
+ * activatable by D-Bus): a notification without the server waits for it (the last one of a key, at most PENDING_MS).
  */
 class AgentApplication : public QCoreApplication,
                          public bj::framework::ApplicationInterface
@@ -57,6 +61,9 @@ public:
     static constexpr const char* const DAEMON_KEY      = "daemon";
     static constexpr int               DAEMON_RESTART_MS = 3000;
     static constexpr int               DAEMON_START_MS   = 15000;
+
+    static constexpr const char* const NOTIFICATIONS = "org.freedesktop.Notifications";
+    static constexpr qint64            PENDING_MS    = 60000;
 
 public:
 
@@ -95,6 +102,11 @@ private slots:
     void daemonRegistered();
     void checkDaemon();
 
+    /*
+     * The notification server of the desktop came: the waiting notifications
+     */
+    void notificationsRegistered();
+
 private:
 
     /*
@@ -107,8 +119,26 @@ private:
      */
     void showNotification(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout);
 
+    /*
+     * Notify of the notification server failed: no server now (ServiceUnknown), the notification waits for it
+     */
+    void notificationFailed(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout,const QDBusError& error);
+
 private:
-    QHash<QString,uint>   m_ids;     // the last notification of a key
+
+    struct Pending
+    {
+        QString kind;
+        QString title;
+        QString text;
+        int     timeout = 0;
+        qint64  since   = 0;   // QDateTime::currentMSecsSinceEpoch
+    };
+
+private:
+    QHash<QString,uint>    m_ids;     // the last notification of a key
+    QHash<QString,Pending> m_pending; // waiting for the notification server, the last one of a key
+    QDBusServiceWatcher*   m_notificationsWatcher = nullptr;
     QDBusServiceWatcher*  m_daemonWatcher = nullptr;
     QTimer                m_daemonCheck;
     bool                  m_daemonDown = false;

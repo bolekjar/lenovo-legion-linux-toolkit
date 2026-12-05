@@ -12,7 +12,9 @@
 
 #include <OS/Linux/Signal.h>
 
+#include <QDateTime>
 #include <QDBusConnection>
+#include <QDBusError>
 #include <QDBusConnectionInterface>
 #include <QDBusObjectPath>
 #include <QDBusReply>
@@ -31,6 +33,8 @@
 
 #include <signal.h>
 #include <string.h>
+
+#include <utility>
 
 namespace LenovoLegionAgent {
 
@@ -93,6 +97,13 @@ void AgentApplication::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T>)
 
     connect(m_daemonWatcher,&QDBusServiceWatcher::serviceUnregistered,this,&AgentApplication::daemonUnregistered);
     connect(m_daemonWatcher,&QDBusServiceWatcher::serviceRegistered,this,&AgentApplication::daemonRegistered);
+
+    /*
+     * The notification server may come after the agent at the login (waiting notifications)
+     */
+    m_notificationsWatcher = new QDBusServiceWatcher(NOTIFICATIONS,QDBusConnection::sessionBus(),QDBusServiceWatcher::WatchForRegistration,this);
+
+    connect(m_notificationsWatcher,&QDBusServiceWatcher::serviceRegistered,this,&AgentApplication::notificationsRegistered);
 
     m_daemonCheck.setSingleShot(true);
     connect(&m_daemonCheck,&QTimer::timeout,this,&AgentApplication::checkDaemon);
@@ -245,12 +256,12 @@ void AgentApplication::showNotification(const QString &kind, const QString &titl
 
     auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message),this);
 
-    connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,key,title](QDBusPendingCallWatcher* call) {
+    connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,kind,title,text,key,timeout](QDBusPendingCallWatcher* call) {
         const QDBusPendingReply<uint> reply = *call;
 
         if(reply.isError())
         {
-            LOG_W(QString("Notification \"").append(title).append("\" not shown: ").append(reply.error().message()));
+            notificationFailed(kind,title,text,key,timeout,reply.error());
         }
         else
         {
@@ -259,6 +270,45 @@ void AgentApplication::showNotification(const QString &kind, const QString &titl
 
         call->deleteLater();
     });
+}
+
+void AgentApplication::notificationFailed(const QString &kind, const QString &title, const QString &text, const QString &key, int timeout, const QDBusError &error)
+{
+    if(error.type() != QDBusError::ServiceUnknown)
+    {
+        LOG_W(QString("Notification \"").append(title).append("\" not shown: ").append(error.message()));
+        return;
+    }
+
+    /*
+     * The server came while the call failed: at once, otherwise when it comes
+     */
+    if(QDBusConnection::sessionBus().interface()->isServiceRegistered(NOTIFICATIONS))
+    {
+        showNotification(kind,title,text,key,timeout);
+        return;
+    }
+
+    LOG_I(QString("Notification \"").append(title).append("\" waits for the notification server of the desktop"));
+
+    m_pending.insert(key,{ kind, title, text, timeout, QDateTime::currentMSecsSinceEpoch() });
+}
+
+void AgentApplication::notificationsRegistered()
+{
+    const auto pending = std::exchange(m_pending,{});
+    const qint64 now   = QDateTime::currentMSecsSinceEpoch();
+
+    for(auto it = pending.cbegin(); it != pending.cend(); ++it)
+    {
+        if(now - it->since > PENDING_MS)
+        {
+            LOG_D(QString("Notification not shown (too old): ").append(it->title));
+            continue;
+        }
+
+        showNotification(it->kind,it->title,it->text,it.key(),it->timeout);
+    }
 }
 
 bool AgentApplication::notify(QObject *receiver, QEvent *event)
