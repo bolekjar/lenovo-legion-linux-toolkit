@@ -20,6 +20,30 @@ RowLayout {
     readonly property var applyPresets: presets.filter(preset => preset.apply !== false)
     readonly property var fillPresets:  presets.filter(preset => preset.apply === false)
 
+    // A preset can be used when at least one of its fields is shown and can be changed (e.g. not the voltage offsets
+    // locked by the BIOS: enabled_when of the field), a preset without values always
+    function editable(values) {
+        const revision = source !== null ? source.revision : 0
+        const paths = Object.keys(values)
+
+        if (source === null || !source.valid)
+            return false
+
+        if (paths.length === 0)
+            return true
+
+        for (const path of paths) {
+            const model = source.field(path, revision)
+
+            if (model !== null && model.visible && model.enabled)
+                return true
+        }
+
+        return false
+    }
+
+    readonly property bool fillEditable: fillPresets.some(preset => Object.keys(preset.values).length > 0 && editable(preset.values))
+
     // Preset of the shown values (after Cancel, a failed Apply or a change from elsewhere the combo box does not keep
     // a preset which is not shown), the preset without values (None) otherwise. Not supported fields are not compared
     // (they are not filled in either).
@@ -78,7 +102,7 @@ RowLayout {
         implicitWidth: 180
 
         model: bar.fillPresets.map(preset => preset.text)
-        enabled: bar.source !== null && bar.source.valid
+        enabled: bar.fillEditable
         currentIndex: bar.shownPreset
         onActivated: index => {
             bar.source.setValues(bar.fillPresets[index].values)
@@ -96,7 +120,7 @@ RowLayout {
 
         delegate: ThemedButton {
             text: modelData.text
-            enabled: bar.source !== null && bar.source.valid
+            enabled: bar.editable(modelData.values)
             onClicked: bar.source.applyValues(modelData.values)
         }
     }
