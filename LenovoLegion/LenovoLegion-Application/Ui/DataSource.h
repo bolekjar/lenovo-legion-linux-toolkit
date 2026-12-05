@@ -66,6 +66,12 @@ class DataSource : public QObject
     Q_PROPERTY(int     interval  READ interval  WRITE setInterval  NOTIFY intervalChanged)
 
     /*
+     * Time of the last data (ms since the epoch): a rate of a counter of the data (e.g. the RC6 time of the iGPU) per
+     * the time between two data, not per the time of the page which uses them
+     */
+    Q_PROPERTY(qint64  receivedAt READ receivedAt NOTIFY messageChanged)
+
+    /*
      * Values of the request message sent by GET ((legion.ui.request), e.g. RGB_CONTROLLER: {"request_flags": 4095}),
      * enum values by name or number
      */

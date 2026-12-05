@@ -66,8 +66,10 @@ SettingsPage {
         if (!igpu.present("idle_residency_ms", igpu.revision))
             return 0
 
+        // The time the data came, not the time of the sample of the page: the iGPU data come by their own timer, the
+        // difference of the two clocks would read as work (up to 10 % of a sleeping GPU)
         const idle = Number(igpu.value("idle_residency_ms", igpu.revision))
-        const now  = Date.now()
+        const now  = igpu.receivedAt
 
         // The iGPU data come by their own timer: the same data again would read as no sleep (100 %)
         if (igpu.revision === igpuRevision)
