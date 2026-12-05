@@ -78,7 +78,7 @@ void write(google::protobuf::Message& message,const FieldPath& path,const QVaria
 void clear(google::protobuf::Message& message,const FieldPath& path);
 
 /*
- * Values of a repeated string (QString), enum (number) or number leaf
+ * Values of a repeated string (QString), enum (number), integer, floating point (double) or bool leaf
  */
 QVariantList repeatedValues(const google::protobuf::Message& message,const FieldPath& path);
 

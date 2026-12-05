@@ -68,10 +68,10 @@ Rectangle {
         pendingMs += sampleInterval
 
         if (pendingMs >= 1000) {
-            const long = longHistory.length >= longSamples ? longHistory.slice(longHistory.length - longSamples + 1) : longHistory.slice()
+            const seconds = longHistory.length >= longSamples ? longHistory.slice(longHistory.length - longSamples + 1) : longHistory.slice()
 
-            long.push(pendingMax)
-            longHistory = long
+            seconds.push(pendingMax)
+            longHistory = seconds
             pendingMax = NaN
             pendingMs = 0
         }

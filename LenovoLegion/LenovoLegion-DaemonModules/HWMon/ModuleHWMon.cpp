@@ -15,6 +15,7 @@
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverCPUCore.h>
 #include <Drivers/SysFsDriverCPUAtom.h>
+#include <Drivers/SysFsDriverIGpuFrequency.h>
 
 #include <HWMonitoring.pb.h>
 
@@ -36,6 +37,7 @@ public:
         drivers().addDriver(std::make_unique<SysFsDriverLegionHWMon>());
         drivers().addDriver(std::make_unique<SysFsDriverCPUCore>());     // P-cores and E-cores of the history
         drivers().addDriver(std::make_unique<SysFsDriverCPUAtom>());
+        drivers().addDriver(std::make_unique<SysFsDriverIGpuFrequency>());   // load of the iGPU of the history
 
         setProvider(std::make_unique<SysFsDataProviderHWMon>(&drivers()));
     }

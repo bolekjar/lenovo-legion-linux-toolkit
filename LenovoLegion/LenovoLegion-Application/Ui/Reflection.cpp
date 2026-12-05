@@ -449,6 +449,9 @@ QVariantList repeatedValues(const Message &message, const FieldPath &path)
         case FieldDescriptor::CPPTYPE_INT64:  values.append(static_cast<qlonglong>(reflection->GetRepeatedInt64(*parent,leaf,i)));   break;
         case FieldDescriptor::CPPTYPE_UINT32: values.append(static_cast<qulonglong>(reflection->GetRepeatedUInt32(*parent,leaf,i))); break;
         case FieldDescriptor::CPPTYPE_UINT64: values.append(static_cast<qulonglong>(reflection->GetRepeatedUInt64(*parent,leaf,i))); break;
+        case FieldDescriptor::CPPTYPE_FLOAT:  values.append(static_cast<double>(reflection->GetRepeatedFloat(*parent,leaf,i)));      break;
+        case FieldDescriptor::CPPTYPE_DOUBLE: values.append(reflection->GetRepeatedDouble(*parent,leaf,i));                          break;
+        case FieldDescriptor::CPPTYPE_BOOL:   values.append(reflection->GetRepeatedBool(*parent,leaf,i));                            break;
         default:                                                                                                                 break;
         }
     }

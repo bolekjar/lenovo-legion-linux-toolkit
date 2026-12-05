@@ -12,6 +12,7 @@
 #include <Drivers/SysFsDriverCPUXList.h>
 #include <Drivers/SysFsDriverCPUCore.h>
 #include <Drivers/SysFsDriverCPUAtom.h>
+#include <Drivers/SysFsDriverIGpuFrequency.h>
 
 #include <HWMonitoring.pb.h>
 
@@ -222,6 +223,7 @@ void SysFsDataProviderHWMon::setHistory(bool enabled, uint32_t minutes)
         m_timerId = -1;
         m_samples.clear();
         m_lastEnergy.reset();
+        m_lastIdle.reset();
     }
 }
 
@@ -355,6 +357,8 @@ void SysFsDataProviderHWMon::sample()
         sample.freqE = average(data,efficient);
     }
 
+    sample.igpuLoad = igpuLoad();
+
     for(const auto& temp : data.legion().temps())
     {
         sample.temps.push_back(static_cast<float>(temp.temp_value() / 1000.0));
@@ -371,6 +375,55 @@ void SysFsDataProviderHWMon::sample()
     {
         m_samples.pop_front();
     }
+}
+
+float SysFsDataProviderHWMon::igpuLoad()
+{
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverIGpuFrequency::DRIVER_NAME))
+    {
+        return qQNaN();
+    }
+
+    const SysFsDriverIGpuFrequency::Frequency igpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIGpuFrequency::DRIVER_NAME));
+
+    if(!igpu.m_busy.empty())
+    {
+        bool       ok   = false;
+        const uint busy = getOptionalData(igpu.m_busy).value_or(QString()).trimmed().toUInt(&ok);
+
+        return ok ? static_cast<float>(busy) : qQNaN();
+    }
+
+    if(igpu.m_idle.empty())
+    {
+        return qQNaN();
+    }
+
+    bool          ok   = false;
+    const quint64 idle = getOptionalData(igpu.m_idle).value_or(QString()).trimmed().toULongLong(&ok);
+    const auto    now  = std::chrono::steady_clock::now();
+
+    if(!ok)
+    {
+        return qQNaN();
+    }
+
+    float load = qQNaN();
+
+    if(m_lastIdle && idle >= *m_lastIdle)
+    {
+        const double ms = std::chrono::duration<double,std::milli>(now - m_lastIdleTime).count();
+
+        if(ms > 100)
+        {
+            load = static_cast<float>(std::clamp(100.0 - 100.0 * static_cast<double>(idle - *m_lastIdle) / ms,0.0,100.0));
+        }
+    }
+
+    m_lastIdle     = idle;
+    m_lastIdleTime = now;
+
+    return load;
 }
 
 void SysFsDataProviderHWMon::history(legion::messages::HardwareMonitor &data) const
@@ -396,6 +449,11 @@ void SysFsDataProviderHWMon::history(legion::messages::HardwareMonitor &data) co
     }
 
     series("cpu_power",[](const Sample& sample) { return sample.cpuPower; });
+
+    if(std::any_of(m_samples.begin(),m_samples.end(),[](const Sample& sample) { return !qIsNaN(sample.igpuLoad); }))
+    {
+        series("igpu_load",[](const Sample& sample) { return sample.igpuLoad; });
+    }
     series("cpu_freq",[](const Sample& sample) { return sample.freq; });
 
     if(std::any_of(m_samples.begin(),m_samples.end(),[](const Sample& sample) { return !qIsNaN(sample.freqE); }))

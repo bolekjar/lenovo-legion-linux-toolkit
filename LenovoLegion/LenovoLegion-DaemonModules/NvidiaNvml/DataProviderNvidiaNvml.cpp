@@ -1,4 +1,6 @@
 #include "DataProviderNvidiaNvml.h"
+
+#include <QScopeGuard>
 #include <KitLog.h>
 
 #include <NvidiaNvml.pb.h>
@@ -259,11 +261,31 @@ void DataProviderNvidiaNvml::readDynamicData(legion::messages::NvidiaNvml &gpuDa
 
 void DataProviderNvidiaNvml::sampleStatistics()
 {
+    if(!m_statisticsEnabled)
+    {
+        return;
+    }
+
+    /*
+     * History of the power every second: 0 W while suspended, unknown while NVML is not open
+     */
+    const bool suspended = m_device != nullptr && isSuspended();
+    float      history   = suspended ? 0.0f : qQNaN();
+
+    auto record = qScopeGuard([this,&history] {
+        m_powerHistory.push_back(history);
+
+        while(m_powerHistory.size() > HISTORY_SAMPLES)
+        {
+            m_powerHistory.pop_front();
+        }
+    });
+
     /*
      * Never opens NVML and never queries a suspended GPU: a sample only when it is open anyway, the use time is not
      * changed (NVML is closed after the idle time as before)
      */
-    if(!m_statisticsEnabled || m_device == nullptr || isSuspended())
+    if(m_device == nullptr || suspended)
     {
         return;
     }
@@ -274,6 +296,7 @@ void DataProviderNvidiaNvml::sampleStatistics()
     if(nvmlDeviceGetPowerUsage(m_device,&power) == NVML_SUCCESS)
     {
         sample.power = power / 1000.0;
+        history      = static_cast<float>(sample.power);
     }
 
     if(nvmlDeviceGetCurrentClocksEventReasons(m_device,&sample.reasons) != NVML_SUCCESS)
@@ -359,6 +382,37 @@ bool DataProviderNvidiaNvml::isSuspended() const
     return status == "suspended" || status == "suspending";
 }
 
+QByteArray DataProviderNvidiaNvml::serializeAndGetData(const QByteArray &requestData)
+{
+    legion::messages::NvidiaNvmlRequest request;
+
+    if(!request.ParseFromArray(requestData.data(),static_cast<int>(requestData.size())))
+    {
+        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,"Parse of request message error !");
+    }
+
+    const QByteArray data = serializeAndGetData();
+
+    if(!request.power_history())
+    {
+        return data;
+    }
+
+    legion::messages::NvidiaNvml gpuData;
+
+    if(!gpuData.ParseFromArray(data.data(),static_cast<int>(data.size())))
+    {
+        return data;
+    }
+
+    for(const float value : m_powerHistory)
+    {
+        gpuData.add_power_history(value);
+    }
+
+    return serializeMessage(gpuData);
+}
+
 QByteArray DataProviderNvidiaNvml::deserializeAndSetData(const QByteArray &data)
 {
     legion::messages::NvidiaNvml       nvmlData;
@@ -390,6 +444,7 @@ QByteArray DataProviderNvidiaNvml::deserializeAndSetData(const QByteArray &data)
         if(!m_statisticsEnabled)
         {
             m_samples.clear();
+            m_powerHistory.clear();
         }
 
         LOG_D(QString("NVIDIA statistics: ").append(m_statisticsEnabled ? "collecting" : "stopped"));
@@ -786,6 +841,7 @@ void DataProviderNvidiaNvml::clean()
     }
 
     m_samples.clear();
+    m_powerHistory.clear();
 
     cleanUp();
 }

@@ -194,7 +194,12 @@ SettingsPage {
     Connections {
         target: hw
 
-        function onMessageChanged() { page.sample() }
+        function onMessageChanged() {
+            page.sample()
+
+            if (!page.historySeeded)
+                Qt.callLater(page.seedHistory)
+        }
     }
 
     Connections {
@@ -237,21 +242,31 @@ SettingsPage {
 
     property bool historySeeded: false
 
+    // Once, with the history (the first load of the source is without the request: the data type is set before the
+    // request) and with all charts created (the temperatures and fans are made by repeaters from the data)
     function seedHistory() {
-        if (historySeeded || !hwHistory.available)
+        const count = hwHistory.count("history.series", hwHistory.revision)
+
+        if (historySeeded || !hwHistory.available || count === 0)
             return
 
-        const charts = { "cpu_power": cpuPowerChart, "cpu_freq": cpuAverage, "cpu_freq_p": pAverage, "cpu_freq_e": eAverage }
+        const charts = { "cpu_power": cpuPowerChart, "cpu_freq": cpuAverage, "cpu_freq_p": pAverage, "cpu_freq_e": eAverage,
+                         "igpu_load": igpuChart }
+        const found  = []
 
-        for (let i = 0; i < hwHistory.count("history.series", hwHistory.revision); ++i) {
-            const name   = String(hwHistory.value("history.series[" + i + "].name", hwHistory.revision))
-            const values = hwHistory.repeatedValues("history.series[" + i + "].values", hwHistory.revision)
-            const chart  = charts[name] ?? (name.startsWith("temp") ? temps.itemAt(Number(name.slice(4)))
-                                         : name.startsWith("fan") ? fans.itemAt(Number(name.slice(3))) : null)
+        for (let i = 0; i < count; ++i) {
+            const name  = String(hwHistory.value("history.series[" + i + "].name", hwHistory.revision))
+            const chart = charts[name] ?? (name.startsWith("temp") ? temps.itemAt(Number(name.slice(4)))
+                                        : name.startsWith("fan") ? fans.itemAt(Number(name.slice(3))) : null)
 
-            if (chart)
-                chart.seed(values)
+            if (chart === null || chart === undefined)
+                return      // not created yet: again with the next data
+
+            found.push({ chart: chart, values: hwHistory.repeatedValues("history.series[" + i + "].values", hwHistory.revision) })
         }
+
+        for (const item of found)
+            item.chart.seed(item.values)
 
         historySeeded = true
     }
@@ -262,7 +277,36 @@ SettingsPage {
         function onMessageChanged() { Qt.callLater(page.seedHistory) }
     }
 
-    Component.onCompleted: Qt.callLater(page.seedHistory)
+    // History of the power of the NVIDIA GPU kept by the daemon (NvidiaNvml, while NVML is open): read once
+    DataSource {
+        id: nvmlHistory
+
+        dataType: "NVIDIA_NWML"
+        request: ({ "power_history": true })
+    }
+
+    property bool gpuHistorySeeded: false
+
+    function seedGpuHistory() {
+        const values = nvmlHistory.repeatedValues("power_history", nvmlHistory.revision)
+
+        if (gpuHistorySeeded || !nvmlHistory.available || values.length === 0)
+            return
+
+        gpuPowerChart.seed(values)
+        gpuHistorySeeded = true
+    }
+
+    Connections {
+        target: nvmlHistory
+
+        function onMessageChanged() { Qt.callLater(page.seedGpuHistory) }
+    }
+
+    Component.onCompleted: {
+        Qt.callLater(page.seedHistory)
+        Qt.callLater(page.seedGpuHistory)
+    }
 
     // Time window of all charts (seconds, 0 = the last 100 live samples)
     property int historyWindow: 0

@@ -39,6 +39,7 @@ public:
     virtual ~DataProviderNvidiaNvml() override;
 
     virtual QByteArray serializeAndGetData()                            override;
+    virtual QByteArray serializeAndGetData(const QByteArray& request)   override;
     virtual QByteArray deserializeAndSetData(const QByteArray&)         override;
 
     QByteArray settableData(const QByteArray& data,Origin origin)       override;
@@ -119,6 +120,9 @@ private:
     static constexpr size_t STATISTICS_SAMPLES = 600;   // 10 minutes of samples every second
 
     std::deque<Sample>          m_samples;
+
+    static constexpr size_t     HISTORY_SAMPLES = 1800;   // power history of the HW monitor: 30 minutes, every second
+    std::deque<float>           m_powerHistory;
     bool                        m_statisticsEnabled = true;
     int                         m_statisticsTimerId = -1;
 

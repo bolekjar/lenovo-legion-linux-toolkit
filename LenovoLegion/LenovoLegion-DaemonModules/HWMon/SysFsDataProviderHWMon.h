@@ -26,7 +26,8 @@ namespace LenovoLegionDaemon::Kit {
  *
  * History of the charts of the HW monitor: while history_enabled (the switch "Collect power statistics" of the GUI) a
  * sample every second in memory (history_minutes: 10 or 30): the CPU power from the RAPL energy, the average frequency
- * of the online threads (all, P-cores, E-cores on a hybrid CPU), the temperatures and the fan speeds. Sent only for a
+ * of the online threads (all, P-cores, E-cores on a hybrid CPU), the load of the integrated GPU, the temperatures and
+ * the fan speeds (the power of the NVIDIA GPU is kept by the module NvidiaNvml). Sent only for a
  * request with history (HardwareMonitorRequest), the GUI fills its charts with it when the page opens.
  */
 class SysFsDataProviderHWMon : public SysFsDataProvider
@@ -62,6 +63,7 @@ private:
         float              freq     = qQNaN();
         float              freqP    = qQNaN();
         float              freqE    = qQNaN();
+        float              igpuLoad = qQNaN();      // %
         std::vector<float> temps;
         std::vector<float> fans;
     };
@@ -91,6 +93,14 @@ private:
 
     std::optional<quint64> m_lastEnergy;
     std::chrono::steady_clock::time_point m_lastEnergyTime;
+
+    std::optional<quint64> m_lastIdle;          // Intel iGPU: RC6 time of the previous sample, ms
+    std::chrono::steady_clock::time_point m_lastIdleTime;
+
+    /*
+     * Load of the integrated GPU (%): amdgpu gpu_busy_percent, Intel the time out of RC6 per time; NaN without an iGPU
+     */
+    float igpuLoad();
 };
 
 }

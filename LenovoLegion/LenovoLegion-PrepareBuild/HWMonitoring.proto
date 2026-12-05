@@ -43,7 +43,8 @@ message HardwareMonitor
      */
     message Series {
         string         name   = 1;      // "cpu_power" (W), "cpu_freq", "cpu_freq_p", "cpu_freq_e" (MHz, average of the
-                                        // online threads, P / E only on a hybrid CPU), "temp<i>" (°C), "fan<i>" (RPM),
+                                        // online threads, P / E only on a hybrid CPU), "igpu_load" (%, with an iGPU),
+                                        // "temp<i>" (°C), "fan<i>" (RPM),
                                         // <i> = the index of legion.temps / legion.fans
         repeated float values = 2;      // NaN: no value in the sample
     }

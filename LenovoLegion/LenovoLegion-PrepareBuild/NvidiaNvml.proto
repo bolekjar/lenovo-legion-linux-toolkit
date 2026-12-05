@@ -105,6 +105,19 @@ message NvidiaNvml
     // The statistics are collected (default true, saved): the switch "Collect power statistics" of the GUI, together
     // with POWER_STATISTICS enabled; off drops them
     bool   statistics_enabled            = 8 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // History of the power of the GPU for the chart of the HW monitor, only for a request with it (NvidiaNvmlRequest):
+    // a value every second while the statistics are collected (the last 30 minutes), W; 0 while the GPU is suspended,
+    // NaN while NVML is not open (no client reads the GPU, it is not woken for it)
+    repeated float power_history         = 9 [(legion.ui.field) = { widget: HIDDEN }];
+}
+
+/*
+ * Request of GET (legion.ui.request of NVIDIA_NWML): power_history = also the history of the power
+ */
+message NvidiaNvmlRequest
+{
+    bool power_history = 1;
 }
 
 
