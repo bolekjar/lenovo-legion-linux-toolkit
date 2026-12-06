@@ -76,6 +76,22 @@ bool DaemonSettingsManager::reportSkipped(const QString &module, const QString &
     return true;
 }
 
+QStringList DaemonSettingsManager::collectSkipped(const std::function<void ()> &action)
+{
+    if (m_skipped.has_value()) {
+        action();
+        return {};
+    }
+
+    m_skipped = QStringList();
+
+    auto reset = qScopeGuard([this] { m_skipped.reset(); });
+
+    action();
+
+    return *m_skipped;
+}
+
 QStringList DaemonSettingsManager::lastSkipped(const QString &name) const
 {
     return name == m_lastProfile ? m_lastSkipped : QStringList();

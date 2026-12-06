@@ -126,6 +126,12 @@ public:
     bool reportSkipped(const QString& module,const QString& field,const QString& reason);
 
     /*
+     * The values a module skipped while the action ran (e.g. a set request of D-Bus: out of the range, not supported
+     * now), "Module: field (reason)"; inside a load of the settings or a profile they belong to it (empty here)
+     */
+    QStringList collectSkipped(const std::function<void ()>& action);
+
+    /*
      * The active profile: the profile loaded (or saved) last while the settings still match it, empty = none. A change
      * by a client or by the hardware (Fn+Q) which does not match it clears it (moduleChanged), the callback tells it
      * (notification PROFILE_ACTIVE_CHANGED).

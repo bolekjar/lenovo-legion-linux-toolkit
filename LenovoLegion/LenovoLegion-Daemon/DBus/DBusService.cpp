@@ -604,9 +604,11 @@ void DBusService::setJson(const QString &type, const QString &json)
 
     /*
      * The same as a request of the GUI: the module checks the values; the active profile is checked, the clients read
-     * the type again
+     * the type again. The values the module skipped are the error of the reply (the other ones are set).
      */
-    provider->deserializeAndSetData(QByteArray::fromStdString(message->SerializeAsString()));
+    const QStringList skipped = DaemonSettingsManager::getInstance().collectSkipped([&] {
+        provider->deserializeAndSetData(QByteArray::fromStdString(message->SerializeAsString()));
+    });
 
     if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(provider))
     {
@@ -614,6 +616,13 @@ void DBusService::setJson(const QString &type, const QString &json)
     }
 
     broadcast(legion::messages::Notification::DATA_CHANGED,provider->m_dataType);
+
+    if(!skipped.isEmpty())
+    {
+        LOG_W(QString("D-Bus: set ").append(type).append(": not applied ").append(skipped.join("; ")));
+
+        throw std::runtime_error(QString("Not applied (the other values are set): ").append(skipped.join("; ")).toStdString());
+    }
 }
 
 void DBusService::announceChanged(const legion::messages::Notification &notification)
