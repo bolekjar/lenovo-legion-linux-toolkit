@@ -39,8 +39,12 @@ class DataProviderManager;
  *
  * Without the system bus or the policy (/usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf) the daemon
  * runs without D-Bus (a warning).
+ *
+ * The context of a call (QDBusContext: the caller, the error reply) is the one of this object: Qt sets it on the parent
+ * of an adaptor (qdbuscontext.cpp), never on the adaptor itself. The adaptors authorize the caller and reply errors
+ * through it (authorize(), sendErrorReply() of this object).
  */
-class DBusService : public QObject
+class DBusService : public QObject, public QDBusContext
 {
     Q_OBJECT
 
@@ -64,9 +68,10 @@ public:
     DataProviderManager* dataProviderManager() const { return m_dataProviderManager; }
 
     /*
-     * The caller of the current method may change the settings, otherwise an error reply (AccessDenied)
+     * The caller of the current method may change the settings, otherwise an error reply (AccessDenied); false also
+     * without the context of a call (not called from D-Bus)
      */
-    static bool authorize(const QDBusContext& context);
+    bool authorize();
 
     /*
      * A client (the GUI, D-Bus, a profile) changed something: the events of the firmware which follow are its
@@ -153,7 +158,7 @@ private:
 /*
  * io.github.bolekjar.LenovoLegion.Profiles
  */
-class DBusProfilesAdaptor : public QDBusAbstractAdaptor, protected QDBusContext
+class DBusProfilesAdaptor : public QDBusAbstractAdaptor
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface","io.github.bolekjar.LenovoLegion.Profiles")
@@ -182,7 +187,7 @@ private:
 /*
  * io.github.bolekjar.LenovoLegion.Power
  */
-class DBusPowerAdaptor : public QDBusAbstractAdaptor, protected QDBusContext
+class DBusPowerAdaptor : public QDBusAbstractAdaptor
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface","io.github.bolekjar.LenovoLegion.Power")
@@ -242,7 +247,7 @@ signals:
 /*
  * io.github.bolekjar.LenovoLegion.Data
  */
-class DBusDataAdaptor : public QDBusAbstractAdaptor, protected QDBusContext
+class DBusDataAdaptor : public QDBusAbstractAdaptor
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface","io.github.bolekjar.LenovoLegion.Data")

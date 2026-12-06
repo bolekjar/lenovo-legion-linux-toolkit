@@ -191,21 +191,28 @@ bool DBusService::start()
     return true;
 }
 
-bool DBusService::authorize(const QDBusContext &context)
+bool DBusService::authorize()
 {
-    if(!context.calledFromDBus())
+    /*
+     * Only a call of D-Bus is authorized (its caller is known), anything else is refused
+     */
+    if(!calledFromDBus())
     {
-        return true;
+        LOG_E("D-Bus: a method was called without the context of a call, refused");
+        return false;
     }
 
-    const QDBusReply<uint> uid = context.connection().interface()->serviceUid(context.message().service());
+    const QDBusReply<uint> uid = connection().interface()->serviceUid(message().service());
 
     if(uid.isValid() && Authorization::isAuthorized(uid.value()))
     {
         return true;
     }
 
-    context.sendErrorReply(QDBusError::AccessDenied,QString("Only root and the members of the group ").append(Authorization::GROUP).append(" may change the settings"));
+    LOG_W(QString("D-Bus: ").append(message().member()).append(" of ").append(message().service())
+          .append(uid.isValid() ? QString(" (uid %1)").arg(uid.value()) : QString()).append(" refused, not authorized"));
+
+    sendErrorReply(QDBusError::AccessDenied,QString("Only root and the members of the group ").append(Authorization::GROUP).append(" may change the settings"));
     return false;
 }
 
@@ -676,7 +683,7 @@ QStringList DBusProfilesAdaptor::profiles() const
 
 void DBusProfilesAdaptor::Load(const QString &name)
 {
-    if(!DBusService::authorize(*this))
+    if(!m_service->authorize())
     {
         return;
     }
@@ -700,13 +707,13 @@ void DBusProfilesAdaptor::Load(const QString &name)
     }
     catch(...)
     {
-        sendErrorReply(QDBusError::Failed,errorText(std::current_exception()));
+        m_service->sendErrorReply(QDBusError::Failed,errorText(std::current_exception()));
     }
 }
 
 void DBusProfilesAdaptor::Save(const QString &name, const QString &description)
 {
-    if(!DBusService::authorize(*this))
+    if(!m_service->authorize())
     {
         return;
     }
@@ -727,7 +734,7 @@ void DBusProfilesAdaptor::Save(const QString &name, const QString &description)
     }
     catch(...)
     {
-        sendErrorReply(QDBusError::Failed,errorText(std::current_exception()));
+        m_service->sendErrorReply(QDBusError::Failed,errorText(std::current_exception()));
     }
 }
 
@@ -766,7 +773,7 @@ bool DBusPowerAdaptor::lowWattageAdapter() const
 
 void DBusPowerAdaptor::SetPowerProfile(const QString &name)
 {
-    if(!DBusService::authorize(*this))
+    if(!m_service->authorize())
     {
         return;
     }
@@ -777,19 +784,19 @@ void DBusPowerAdaptor::SetPowerProfile(const QString &name)
 
     if(!read(m_service->dataProviderManager(),legion::messages::DataType::POWER_PROFILE,current))
     {
-        sendErrorReply(QDBusError::NotSupported,"The power profile is not available (no Lenovo Legion driver)");
+        m_service->sendErrorReply(QDBusError::NotSupported,"The power profile is not available (no Lenovo Legion driver)");
         return;
     }
 
     if(value < 0 || std::find(current.supported_profiles().begin(),current.supported_profiles().end(),value) == current.supported_profiles().end())
     {
-        sendErrorReply(QDBusError::InvalidArgs,QString("Power profile ").append(name).append(" is not supported, supported: ").append(m_service->supportedPowerProfiles().join(", ")));
+        m_service->sendErrorReply(QDBusError::InvalidArgs,QString("Power profile ").append(name).append(" is not supported, supported: ").append(m_service->supportedPowerProfiles().join(", ")));
         return;
     }
 
     if(std::find(current.ac_required_profiles().begin(),current.ac_required_profiles().end(),value) != current.ac_required_profiles().end())
     {
-        sendErrorReply(QDBusError::Failed,QString("Power profile ").append(name).append(" needs the charger"));
+        m_service->sendErrorReply(QDBusError::Failed,QString("Power profile ").append(name).append(" needs the charger"));
         return;
     }
 
@@ -819,7 +826,7 @@ void DBusPowerAdaptor::SetPowerProfile(const QString &name)
     }
     catch(...)
     {
-        sendErrorReply(QDBusError::Failed,errorText(std::current_exception()));
+        m_service->sendErrorReply(QDBusError::Failed,errorText(std::current_exception()));
     }
 }
 
@@ -849,14 +856,14 @@ QString DBusDataAdaptor::Get(const QString &type)
     }
     catch(...)
     {
-        sendErrorReply(QDBusError::InvalidArgs,errorText(std::current_exception()));
+        m_service->sendErrorReply(QDBusError::InvalidArgs,errorText(std::current_exception()));
         return {};
     }
 }
 
 void DBusDataAdaptor::Set(const QString &type, const QString &json)
 {
-    if(!DBusService::authorize(*this))
+    if(!m_service->authorize())
     {
         return;
     }
@@ -867,7 +874,7 @@ void DBusDataAdaptor::Set(const QString &type, const QString &json)
     }
     catch(...)
     {
-        sendErrorReply(QDBusError::Failed,errorText(std::current_exception()));
+        m_service->sendErrorReply(QDBusError::Failed,errorText(std::current_exception()));
     }
 }
 
