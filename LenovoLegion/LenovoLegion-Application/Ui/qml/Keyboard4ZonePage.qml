@@ -210,16 +210,19 @@ SettingsPage {
                                         visible: presetButton.swatch.length > 0
                                         spacing: 2
 
+                                        // The number of the zones as the model, not the animated colors: a new
+                                        // model would create the keys again every frame of the animation (a lot of
+                                        // garbage for the JavaScript engine, a crash in its garbage collector)
                                         Repeater {
-                                            model: presetButton.swatch
+                                            model: presetButton.zoneColors.length
 
                                             delegate: Rectangle {
-                                                required property color modelData
+                                                required property int index
 
                                                 width: 6
                                                 height: 12
                                                 radius: 1.5
-                                                color: modelData
+                                                color: presetButton.swatch[index] ?? "transparent"
                                                 opacity: presetButton.current ? 1 : 0.7
                                             }
                                         }
