@@ -141,8 +141,9 @@ Popup {
                     { name: "Legion Pro 7 Gen 10 (16IAX10H, Intel)",   state: "Tested",       color: "#3fb950" },
                     { name: "Legion Pro 7 Gen 9 (Intel)",              state: "Tested",       color: "#3fb950" },
                     { name: "Legion Slim 5 Gen 8 (16APH8, AMD)",       state: "Tested",       color: "#3fb950" },
+                    { name: "Legion 5 Gen 7 (15IAH7H, Intel, older firmware)", state: "Tested", color: "#3fb950" },
                     { name: "Other Legion notebooks of Gen 8 and newer", state: "Should work", color: "#58a6ff" },
-                    { name: "Gen 7, older firmware (e.g. Legion 5 15IAH7H)", state: "Experimental", color: "#ffb347" }
+                    { name: "Other Gen 7 notebooks with the older firmware", state: "Experimental", color: "#ffb347" }
                 ]
 
                 delegate: RowLayout {
