@@ -109,6 +109,7 @@ private:
     std::filesystem::path   m_runtimeStatusPath;    // /sys/bus/pci/devices/<bdf>/power/runtime_status
     std::optional<int>      m_gpuOffset;            // last known clock offsets, reported while the GPU is suspended
     std::optional<int>      m_memOffset;
+    std::optional<unsigned int> m_defaultPowerLimit;  // mW, static (the base TGP), reported while the GPU is suspended
 
     using clock_T = std::chrono::steady_clock;
 

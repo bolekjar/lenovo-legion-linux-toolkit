@@ -5,6 +5,8 @@ import QtQuick
 import LenovoLegion.Ui 1.0
 
 SettingsPage {
+    id: page
+
     title: "Power"
 
     // Groups next to each other on a wide page
@@ -50,6 +52,41 @@ SettingsPage {
 
     readonly property bool customMode: power.revision >= 0 && power.value("thermal_mode", power.revision) === 255
 
+    // The base TGP of the card: the default power limit of NVML (W), 0 not known (no NVIDIA driver, the GPU was not awake
+    // since the start of the daemon)
+    DataSource {
+        id: nvml
+
+        dataType: "NVIDIA_NWML"
+    }
+
+    readonly property real baseTgp: nvml.available ? Number(nvml.value("hardware_monitor.power.default_value", nvml.revision) ?? 0) / 1000 : 0
+
+    // A limit as shown: edited in the custom mode, the default of the power profile otherwise (the same as LimitField)
+    function shownLimit(source,path) {
+        if (customMode) {
+            const field = source.field(path + ".current_value", source.revision)
+            return field !== null ? Number(field.value) : 0
+        }
+
+        return Number(source.value(path + ".mode_descriptor_map[" + power.value("current_value", power.revision) + "].default_value", source.revision) ?? 0)
+    }
+
+    // Older firmware: the configurable TGP is added to the base TGP of the card (the NVIDIA power limit = base + cTGP)
+    function tgpNote(offset) {
+        if (gpuPower.value("ctgp_offset", gpuPower.revision) !== true || offset === undefined)
+            return ""
+
+        const ctgp  = Number(offset)
+        const boost = shownLimit(gpuPower, "gpu_power_boost")
+
+        if (baseTgp <= 0)
+            return "+" + ctgp + " W on top of the base TGP of the card (the base is shown when the NVIDIA GPU was awake)"
+
+        return "Base TGP " + Math.round(baseTgp) + " W + " + ctgp + " W = " + Math.round(baseTgp + ctgp) + " W"
+             + (boost > 0 ? ", up to " + Math.round(baseTgp + ctgp + boost) + " W with Dynamic Boost (+" + boost + " W)" : "")
+    }
+
     // Limits can be changed only in the custom thermal mode, order the same as PowerControl
     Section {
         id: cpuSection
@@ -94,7 +131,14 @@ SettingsPage {
         Repeater {
             model: gpuSection.limits
 
-            delegate: LimitField { source: gpuPower; profileSource: power; limitPath: modelData }
+            delegate: LimitField {
+                id: gpuLimit
+
+                source: gpuPower
+                profileSource: power
+                limitPath: modelData
+                note: modelData === "gpu_configurable_tgp" ? page.tgpNote(gpuLimit.shownValue) : ""
+            }
         }
 
         presets: (profilePresets(gpuPower,gpuSection.limits))

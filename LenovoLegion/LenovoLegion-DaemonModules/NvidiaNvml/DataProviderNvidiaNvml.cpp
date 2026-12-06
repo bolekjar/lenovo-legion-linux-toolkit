@@ -107,6 +107,11 @@ QByteArray DataProviderNvidiaNvml::serializeAndGetData()
         {
             LOG_T("NVIDIA GPU is suspended, only static data and last known offsets");
             gpuData.set_gpu_suspended(true);
+
+            if(m_defaultPowerLimit.has_value())
+            {
+                gpuData.mutable_hardware_monitor()->mutable_power()->set_default_value(*m_defaultPowerLimit);
+            }
         }
         else if(m_device != nullptr)
         {
@@ -213,6 +218,7 @@ void DataProviderNvidiaNvml::readDynamicData(legion::messages::NvidiaNvml &gpuDa
     result = nvmlDeviceGetPowerManagementDefaultLimit(m_device, &default_power_limit);
     if (NVML_SUCCESS == result) {
         gpuData.mutable_hardware_monitor()->mutable_power()->set_default_value(default_power_limit);
+        m_defaultPowerLimit = default_power_limit;
     }
 
     // Get enforced power limit (actual limit being enforced)

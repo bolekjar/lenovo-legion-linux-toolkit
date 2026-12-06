@@ -45,6 +45,8 @@ QByteArray SysFsDataProviderGPUPower::serializeAndGetData()
         CpuGpuLimits::read(gpu.m_gpu_configurable_tgp,power.mutable_gpu_configurable_tgp());
         CpuGpuLimits::read(gpu.m_gpu_temperature_limit,power.mutable_gpu_temperature_limit());
 
+        power.set_ctgp_offset(true);
+
         return serializeMessage(power);
     }
 
@@ -260,6 +262,8 @@ QByteArray SysFsDataProviderGPUPower::settableData(const QByteArray &data, Origi
 
 void SysFsDataProviderGPUPower::settable(legion::messages::GPUPower &gpuPower, Origin origin)
 {
+    gpuPower.clear_ctgp_offset();
+
     /*
      * Limits are set in the custom power mode, values are checked against its descriptor (same as the GUI)
      */

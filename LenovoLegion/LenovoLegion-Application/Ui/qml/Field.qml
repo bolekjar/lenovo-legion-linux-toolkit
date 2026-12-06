@@ -18,6 +18,7 @@ Item {
 
     // Shown value instead of the value of the field (e.g. default of the power profile for a disabled limit), undefined = field value
     property var        overrideValue: undefined
+    property string     note: ""          // a line under the control from the page (e.g. the total of a power limit)
 
     readonly property FieldModel fieldModel: source !== null && path.length > 0 ? source.field(path, source.revision) : null
     readonly property var        shownValue: overrideValue !== undefined ? overrideValue : (fieldModel !== null ? fieldModel.value : undefined)
@@ -100,6 +101,15 @@ Item {
             text: field.fieldModel !== null ? field.fieldModel.hint : ""
             font.italic: true
             opacity: 0.7
+            wrapMode: Text.Wrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+
+            visible: field.visible && field.note.length > 0
+            text: field.note
+            opacity: 0.8
             wrapMode: Text.Wrap
         }
     }
