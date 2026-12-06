@@ -349,7 +349,7 @@ The machine at a glance: model, machine type, processor, graphics, BIOS, board a
         { title: "How It Works", icon: "frequency", text:
 "## How It Works
 
-The toolkit has four parts:
+The toolkit has five parts:
 
 1. **lenovo_legion** – kernel driver of the notebook (WMI, embedded controller). It provides the standard Linux \
 interfaces (sysfs, hwmon, firmware attributes) for the power profiles, power limits and fans.
@@ -360,6 +360,9 @@ hardware through its modules (drivers, NVIDIA NVML, the RGB keyboard over USB HI
 profiles.
 4. **LenovoLegion** – this application. It talks only to the daemon over the socket \
 `/run/lenovo-legion/lenovo_legion_daemon.socket`, members of the group `legion` may use it.
+5. **LenovoLegion-Agent** – the notification agent of your session (started at the login): it shows the events of \
+the daemon as desktop notifications. The daemon also offers its settings on D-Bus \
+(`io.github.bolekjar.LenovoLegion`, system bus) for widgets and scripts.
 
 The GUI never touches the hardware directly: every value is read from and written by the daemon." },
 

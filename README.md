@@ -98,8 +98,9 @@
   runs (NVML would keep the GPU awake). Sampling interval and refresh in Settings.
 
 **Monitoring**
-- Live charts of the CPU and GPU temperatures, fan speeds, CPU power and frequencies with warning and critical
-  thresholds.
+- Live charts of the CPU and GPU temperatures, fan speeds, CPU and GPU power, frequencies and the load of the
+  integrated GPU with warning and critical thresholds; the daemon keeps their history (10 or 30 minutes), so the
+  charts are full when the application opens (time window 1, 10 or 30 minutes).
 - CPU Details and GPU Details windows with live tiles and charts.
 - Battery state, health, power and cycles, a warning when a low wattage power adapter (e.g. USB-C) is connected.
 
@@ -121,6 +122,11 @@
   saved values are shown in the tool tips of its parts and the active profile in the status bar.
 - Every group of settings can be set back to its defaults (↺ in its title).
 - The settings are restored by the daemon after a reboot (can be switched off in Settings).
+- Desktop notifications by the notification agent of the session, also when the application is not running: what
+  the keys and the firmware change (power mode by Fn+Q, keyboard lighting, camera, Fn lock, touchpad / Windows key,
+  logo light, power adapter), a profile loaded automatically, a low wattage power adapter, the daemon not running;
+  every category can be switched off.
+- D-Bus interface of the daemon for widgets and scripts: profiles, power profile, every setting as JSON, events.
 - Themes, tray icon, system check on the Help page.
 - Command line tool `lenovo-legion-cli`.
 
@@ -365,7 +371,7 @@ the group `legion`. A change made over D-Bus is shown by the GUI at once.
 |---|---|
 | `….Profiles` | properties `ActiveProfile`, `Profiles`; methods `Load(name)`, `Save(name, description)`; signals `ProfileLoaded(name, reason, skipped)`, `ActiveProfileChanged(name)` |
 | `….Power` | properties `PowerProfile`, `SupportedPowerProfiles`, `OnBattery`, `LowWattageAdapter`; method `SetPowerProfile(name)` (`quiet`, `balanced`, `performance`, `extreme`, `custom`); signal `PowerProfileChanged(name)` |
-| `….Notifications` | signal `Notify(kind, title, text)`: what the user should see, shown by the notification agent |
+| `….Notifications` | signal `Event(category, kind, title, text)`: what the user should see, shown by the notification agent – the changes made by the keys or the firmware (`power-mode`, `keyboard`, `camera`, `fn-lock`, `key-lock`, `logo`, `charger`), `profile` (loaded automatically), `adapter` (low wattage); `Notify(kind, title, text)` only the profile and the adapter (older clients) |
 | `….Data` | every setting and value of the GUI by its data type: property `DataTypes`; methods `Get(type)` (JSON), `Set(type, json)` (only the fields to change, checked as a change in the GUI); signal `Changed(type)` |
 
 ```bash
@@ -381,9 +387,11 @@ busctl call io.github.bolekjar.LenovoLegion /io/github/bolekjar/LenovoLegion io.
 
 The properties announce their changes by `org.freedesktop.DBus.Properties.PropertiesChanged`.
 
-The **notification agent** (`/opt/LenovoLegion/LenovoLegion-Agent`, started in every session at the login) shows a
-profile loaded by the automatic switching and a low wattage power adapter as notifications of the desktop, also when
-the application is not running.
+The **notification agent** (`/opt/LenovoLegion/LenovoLegion-Agent`, started in every session at the login) shows the
+events as notifications of the desktop, also when the application is not running: the changes of the keys short and
+not kept in the history, the categories switched off in Settings → Notification Agent are skipped
+(`~/.config/LenovoLegion/notifications.conf`). Changes made in the application or by a profile are not told. It also
+tells when the daemon is not running.
 
 ## Troubleshooting
 
