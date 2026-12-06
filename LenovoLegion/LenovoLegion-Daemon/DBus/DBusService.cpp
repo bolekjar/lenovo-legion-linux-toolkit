@@ -14,8 +14,10 @@
 
 #include "../LenovoLegion-PrepareBuild/Battery.pb.h"
 #include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
+#include "../LenovoLegion-PrepareBuild/Other.pb.h"
 #include "../LenovoLegion-PrepareBuild/PowerProfile.pb.h"
 #include "../LenovoLegion-PrepareBuild/Profiles.pb.h"
+#include "../LenovoLegion-PrepareBuild/RGBController.pb.h"
 
 #include "../LenovoLegion-PrepareBuild/UiOptions.pb.h"
 
@@ -44,6 +46,21 @@ QString powerProfileName(int value)
     const auto* descriptor = legion::messages::PowerProfile::Profiles_descriptor()->FindValueByNumber(value);
 
     return descriptor != nullptr ? QString::fromStdString(std::string(descriptor->name())).remove("POWER_PROFILE_").toLower() : QString("unknown");
+}
+
+/*
+ * A name of an enum value for the user: without its prefix, the first letter upper case (EFFECT_WAVE -> "Wave")
+ */
+QString displayName(QString name,const QString& prefix = {})
+{
+    name = name.remove(prefix).toLower().replace('_',' ');
+
+    if(!name.isEmpty())
+    {
+        name[0] = name[0].toUpper();
+    }
+
+    return name;
 }
 
 int powerProfileValue(const QString& name)
@@ -112,6 +129,13 @@ DBusService::DBusService(DataProviderManager *dataProviderManager, QObject *pare
             return;
         }
 
+        clientChange();
+
+        if(dataType == legion::messages::DataType::OTHER)
+        {
+            m_keyLock = keyLockState();
+        }
+
         const auto* value = legion::messages::DataType_descriptor()->FindValueByNumber(dataType);
 
         if(value != nullptr && dataTypes().contains(QString::fromStdString(std::string(value->name()))))
@@ -154,9 +178,14 @@ bool DBusService::start()
         return false;
     }
 
-    m_registered = true;
-    m_onBattery  = onBattery();
-    m_lowWattage = lowWattageAdapter();
+    m_registered   = true;
+    m_onBattery    = onBattery();
+    m_lowWattage   = lowWattageAdapter();
+    m_powerProfile = powerProfile();
+    m_keyLock      = keyLockState();
+
+    // The saved settings applied at the start
+    clientChange();
 
     LOG_I(QString("D-Bus: ").append(SERVICE).append(" on the system bus"));
     return true;
@@ -249,6 +278,29 @@ QStringList DBusService::supportedPowerProfiles() const
     return names;
 }
 
+void DBusService::clientChange()
+{
+    m_clientChange.start();
+}
+
+bool DBusService::recentClientChange() const
+{
+    return m_clientChange.isValid() && m_clientChange.elapsed() < CLIENT_CHANGE_MS;
+}
+
+int DBusService::keyLockState() const
+{
+    legion::messages::OtherSettings other;
+
+    if(!read(m_dataProviderManager,legion::messages::DataType::OTHER,other))
+    {
+        return -1;
+    }
+
+    return (other.win_key().current()   ? legion::messages::Notification::WINDOWS_KEY  : 0) |
+           (other.touch_pad().current() ? legion::messages::Notification::TOUCHPAD_KEY : 0);
+}
+
 bool DBusService::onBattery() const
 {
     legion::messages::Battery battery;
@@ -264,6 +316,94 @@ bool DBusService::lowWattageAdapter() const
            battery.power_adapter() == legion::messages::Battery::POWER_ADAPTER_CONNECTED_LOW_WATTAGE;
 }
 
+void DBusService::keyEvent(const legion::messages::Notification &notification)
+{
+    using legion::messages::Notification;
+
+    switch(notification.action())
+    {
+    case Notification::THERMAL_MODE_CHANGE:
+    {
+        /*
+         * Fn+Q or the firmware (e.g. the power adapter); also the event again after a resume (the same mode: nothing)
+         */
+        const QString profile = powerProfile();
+        const bool    changed = profile != m_powerProfile;
+
+        m_powerProfile = profile;
+
+        if(changed && profile != "unknown" && !recentClientChange())
+        {
+            emit userEvent("power-mode","info","Power mode",displayName(profile));
+        }
+        break;
+    }
+    case Notification::KEYBOARD_FOUR_ZONE_CHANGED:
+    {
+        legion::messages::Keyboard4Zone keyboard;
+
+        if(read(m_dataProviderManager,legion::messages::DataType::KEYBOARD_FOUR_ZONE,keyboard))
+        {
+            const uint32_t active = keyboard.active_preset();
+
+            emit userEvent("keyboard","info","Keyboard lighting",active == 0 || static_cast<int>(active) > keyboard.presets_size()
+                       ? QString("Off")
+                       : QString("Preset %1 (%2)").arg(active).arg(displayName(QString::fromStdString(std::string(
+                             legion::messages::Keyboard4Zone::Effect_Name(keyboard.presets(static_cast<int>(active) - 1).effect()))),"EFFECT_")));
+        }
+        break;
+    }
+    case Notification::KEYLOCK_STATUS_CHANGE:
+    {
+        /*
+         * The keys disabled now: the ones which changed
+         */
+        const int disabled = static_cast<int>(notification.key_lock_key());
+        const int changed  = m_keyLock < 0 ? 0 : (disabled ^ m_keyLock);
+
+        m_keyLock = disabled;
+
+        if(changed & Notification::TOUCHPAD_KEY)
+        {
+            emit userEvent("key-lock","info","Touchpad",(disabled & Notification::TOUCHPAD_KEY) ? "Off" : "On");
+        }
+
+        if(changed & Notification::WINDOWS_KEY)
+        {
+            emit userEvent("key-lock","info","Windows key",(disabled & Notification::WINDOWS_KEY) ? "Disabled" : "Enabled");
+        }
+        break;
+    }
+    case Notification::SPECIAL_KEY_PRESSED:
+        switch(notification.special_key())
+        {
+        case Notification::CAMERAON:             emit userEvent("camera","info","Camera","On");                       break;
+        case Notification::CAMERAOFF:            emit userEvent("camera","info","Camera","Off");                      break;
+        case Notification::FNLOCKON:             emit userEvent("fn-lock","info","Fn lock","On");                     break;
+        case Notification::FNLOCKOFF:            emit userEvent("fn-lock","info","Fn lock","Off");                    break;
+        case Notification::LOGOBACKLIGHTON:      emit userEvent("logo","info","Logo light","On");                     break;
+        case Notification::LOGOBACKLIGHTOFF:     emit userEvent("logo","info","Logo light","Off");                    break;
+        case Notification::SPECTRUMBACKLIGHTOFF: emit userEvent("keyboard","info","Keyboard backlight","Off");        break;
+        case Notification::SPECTRUMBACKLIGHT1:   emit userEvent("keyboard","info","Keyboard backlight","Brightness 1"); break;
+        case Notification::SPECTRUMBACKLIGHT2:   emit userEvent("keyboard","info","Keyboard backlight","Brightness 2"); break;
+        case Notification::SPECTRUMBACKLIGHT3:   emit userEvent("keyboard","info","Keyboard backlight","Brightness 3"); break;
+        case Notification::SPECTRUMPRESET1:      emit userEvent("keyboard","info","Keyboard lighting","Preset 1");    break;
+        case Notification::SPECTRUMPRESET2:      emit userEvent("keyboard","info","Keyboard lighting","Preset 2");    break;
+        case Notification::SPECTRUMPRESET3:      emit userEvent("keyboard","info","Keyboard lighting","Preset 3");    break;
+        case Notification::SPECTRUMPRESET4:      emit userEvent("keyboard","info","Keyboard lighting","Preset 4");    break;
+        case Notification::SPECTRUMPRESET5:      emit userEvent("keyboard","info","Keyboard lighting","Preset 5");    break;
+        case Notification::SPECTRUMPRESET6:      emit userEvent("keyboard","info","Keyboard lighting","Preset 6");    break;
+        case Notification::WHITEBACKLIGHTOFF:    emit userEvent("keyboard","info","Keyboard backlight","Off");        break;
+        case Notification::WHITEBACKLIGHT1:      emit userEvent("keyboard","info","Keyboard backlight","Low");        break;
+        case Notification::WHITEBACKLIGHT2:      emit userEvent("keyboard","info","Keyboard backlight","High");       break;
+        default:                                                                                                  break;
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 void DBusService::providerNotification(const QByteArray &payload)
 {
     legion::messages::Notification notification;
@@ -277,15 +417,34 @@ void DBusService::providerNotification(const QByteArray &payload)
 
     const QString profile = QString::fromStdString(std::string(notification.profile()));
 
+    /*
+     * Changes of a client: the events of the firmware which follow are not the ones of the keys
+     */
+    switch(notification.action())
+    {
+    case legion::messages::Notification::DATA_CHANGED:
+    case legion::messages::Notification::PROFILE_LOADED:
+    case legion::messages::Notification::PROFILE_LOADED_AUTOMATICALLY:
+        clientChange();
+        m_keyLock = keyLockState();
+        break;
+    default:
+        break;
+    }
+
+    keyEvent(notification);
+
     switch(notification.action())
     {
     case legion::messages::Notification::PROFILE_LOADED_AUTOMATICALLY:
     {
         const QString     reason  = QString::fromStdString(std::string(notification.reason()));
         const QStringList skipped = DaemonSettingsManager::getInstance().lastSkipped(profile);
+        const QString     kind    = skipped.isEmpty() ? "info" : "warning";
 
         emit profileLoaded(profile,reason,skipped);
-        emit notify(skipped.isEmpty() ? "info" : "warning",QString("Profile ").append(profile),QString("Loaded: ").append(reason));
+        emit notify(kind,QString("Profile ").append(profile),QString("Loaded: ").append(reason));
+        emit userEvent("profile",kind,QString("Profile ").append(profile),QString("Loaded: ").append(reason));
         break;
     }
     case legion::messages::Notification::PROFILE_LOADED:
@@ -323,6 +482,11 @@ void DBusService::providerNotification(const QByteArray &payload)
         if(notification.action() == legion::messages::Notification::POWER_ADAPTER_LOW_WATTAGE)
         {
             emit notify("warning","Low wattage power adapter","The performance of the notebook is limited");
+            emit userEvent("adapter","warning","Low wattage power adapter","The performance of the notebook is limited");
+        }
+        else if(battery != m_onBattery)
+        {
+            emit userEvent("charger","info","Power adapter",battery ? "Disconnected, on battery" : "Connected");
         }
 
         m_onBattery  = battery;
@@ -650,6 +814,7 @@ void DBusPowerAdaptor::SetPowerProfile(const QString &name)
             DaemonSettingsManager::getInstance().moduleChanged(m_service->dataProviderManager(),*module);
         }
 
+        m_service->clientChange();
         m_service->broadcast(legion::messages::Notification::THERMAL_MODE_CHANGE);
     }
     catch(...)
@@ -716,6 +881,7 @@ DBusNotificationsAdaptor::DBusNotificationsAdaptor(DBusService *service) :
     setAutoRelaySignals(false);
 
     connect(service,&DBusService::notify,this,&DBusNotificationsAdaptor::Notify);
+    connect(service,&DBusService::userEvent,this,&DBusNotificationsAdaptor::Event);
 }
 
 }

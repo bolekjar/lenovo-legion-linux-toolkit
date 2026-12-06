@@ -22,9 +22,11 @@ namespace LenovoLegionAgent {
 
 /*
  * Notification agent of a user session: LenovoLegion-Daemon (root, system bus) tells what the user should see by the
- * D-Bus signal io.github.bolekjar.LenovoLegion.Notifications.Notify(kind, title, text); the agent shows it as a
- * notification of the desktop (org.freedesktop.Notifications on the session bus). A notification of the same title
- * replaces the previous one (several automatic profile loads in a row show the last one).
+ * D-Bus signal io.github.bolekjar.LenovoLegion.Notifications.Event(category, kind, title, text); the agent shows it as a
+ * notification of the desktop (org.freedesktop.Notifications on the session bus). A notification of the same category
+ * replaces the previous one (several automatic profile loads in a row show the last one). The changes made by the keys
+ * or the firmware (power mode, keyboard lighting, camera, …) are short and transient (not kept by the notification
+ * server); the user switches the categories off in the Settings of the GUI (NOTIFICATION_SETTINGS, shared with the GUI).
  *
  * Started at the login by XDG autostart (/etc/xdg/autostart/lenovo-legion-agent.desktop), one instance per user. The
  * user switches it off by the standard override ~/.config/autostart/lenovo-legion-agent.desktop with Hidden=true (the
@@ -58,6 +60,13 @@ public:
     static constexpr const char* const INTERFACE = "io.github.bolekjar.LenovoLegion.Notifications";
 
     static constexpr const char* const AUTOSTART = "lenovo-legion-agent.desktop";
+
+    /*
+     * Categories switched off by the user: [Categories] <category>=false, the same file and defaults as the GUI
+     * (AppSettings); the power adapter is off by default (the desktop tells it itself)
+     */
+    static constexpr const char* const NOTIFICATION_SETTINGS = "LenovoLegion/notifications.conf";
+    static constexpr int               EVENT_TIMEOUT_MS      = 2500;
 
     static constexpr const char* const DAEMON_UNIT     = "lenovo-legion-daemon.service";
     static constexpr const char* const DAEMON_KEY      = "daemon";
@@ -96,9 +105,9 @@ private:
 private slots:
 
     /*
-     * Signal Notify of the daemon
+     * Signal Event of the daemon
      */
-    void daemonNotification(const QString& kind,const QString& title,const QString& text);
+    void daemonEvent(const QString& category,const QString& kind,const QString& title,const QString& text);
 
     void daemonUnregistered();
     void daemonRegistered();
@@ -122,14 +131,21 @@ private:
     static bool systemStopping();
 
     /*
-     * A notification of the desktop, replaces the previous one of the key; timeout 0 = until it is replaced or closed
+     * The user did not switch the category off
      */
-    void showNotification(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout);
+    static bool categoryEnabled(const QString& category);
 
     /*
-     * Notify of the notification server failed: no server now (ServiceUnknown), the notification waits for it
+     * A notification of the desktop, replaces the previous one of the key; timeout 0 = until it is replaced or closed;
+     * transient: not kept by the notification server (its history)
      */
-    void notificationFailed(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout,const QDBusError& error);
+    void showNotification(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout,bool transient = false);
+
+    /*
+     * Notify of the notification server failed: no server now (ServiceUnknown), the notification waits for it (not a
+     * transient one: it is out of date then)
+     */
+    void notificationFailed(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout,bool transient,const QDBusError& error);
 
 private:
 

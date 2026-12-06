@@ -11,6 +11,7 @@
 
 #include <QDBusAbstractAdaptor>
 #include <QDBusContext>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QStringList>
 #include <QVariantMap>
@@ -24,8 +25,11 @@ class DataProviderManager;
  * /io/github/bolekjar/LenovoLegion), a facade for the desktop (the notification agent, widgets, scripts):
  *  - ...Profiles:      the saved profiles, the active one, Load / Save, ProfileLoaded, ActiveProfileChanged,
  *  - ...Power:         the power profile (SetPowerProfile), the power source, PowerProfileChanged,
- *  - ...Notifications: Notify(kind, title, text) – what the user should see (a profile loaded automatically, a low
- *                      wattage power adapter), shown by the notification agent of the session,
+ *  - ...Notifications: Event(category, kind, title, text) – what the user should see, shown by the notification agent
+ *                      of the session: a profile loaded automatically, a low wattage power adapter, and the changes
+ *                      made by the keys or the firmware (power mode, keyboard lighting, camera, Fn lock, touchpad /
+ *                      Windows key, logo light, power adapter); not the changes made by a client (the GUI, D-Bus, a
+ *                      profile). Notify(kind, title, text) – the profile and the adapter only (compatibility),
  *  - ...Data:          every data type of the GUI as JSON (the protobuf message, the field names of the .proto): Get,
  *                      Set (only the fields to change, checked as a request of the GUI), Changed(type).
  * The methods go the same way as the requests of the socket (the data providers) and send the same notifications, so
@@ -65,6 +69,13 @@ public:
     static bool authorize(const QDBusContext& context);
 
     /*
+     * A client (the GUI, D-Bus, a profile) changed something: the events of the firmware which follow are its
+     * changes, not the ones of the keys (CLIENT_CHANGE_MS)
+     */
+    void clientChange();
+    bool recentClientChange() const;
+
+    /*
      * Notification to the clients of the socket (the GUI reads the data again)
      */
     void broadcast(legion::messages::Notification_Action action,int dataType = -1);
@@ -96,6 +107,7 @@ signals:
     void activeProfileChanged(const QString& name);
     void powerProfileChanged(const QString& name);
     void notify(const QString& kind,const QString& title,const QString& text);
+    void userEvent(const QString& category,const QString& kind,const QString& title,const QString& text);
     void dataChanged(const QString& type);
 
 private slots:
@@ -113,11 +125,29 @@ private:
      */
     void announceChanged(const legion::messages::Notification& notification);
 
+    /*
+     * Events of the keys and of the firmware (Event): power mode, keyboard lighting, camera, Fn lock, touchpad /
+     * Windows key, logo light, power adapter
+     */
+    void keyEvent(const legion::messages::Notification& notification);
+
+
+    /*
+     * The keys disabled by the firmware (Notification::KeylockDisabledBit) by the data OTHER, -1 not known
+     */
+    int keyLockState() const;
+
+public:
+    static constexpr qint64 CLIENT_CHANGE_MS = 3000;
+
 private:
     DataProviderManager* m_dataProviderManager;
     bool                 m_registered = false;
     bool                 m_onBattery  = false;
     bool                 m_lowWattage = false;
+    QElapsedTimer        m_clientChange;
+    QString              m_powerProfile;          // the last power profile told by Event
+    int                  m_keyLock    = -1;       // the keys disabled by the firmware, -1 not known
 };
 
 /*
@@ -201,6 +231,12 @@ signals:
      * kind: "info" or "warning"
      */
     void Notify(const QString& kind,const QString& title,const QString& text);
+
+    /*
+     * category: "power-mode", "keyboard", "camera", "fn-lock", "key-lock", "logo", "charger", "profile", "adapter";
+     * kind: "info" or "warning"; a new event of a category replaces the previous one
+     */
+    void Event(const QString& category,const QString& kind,const QString& title,const QString& text);
 };
 
 /*

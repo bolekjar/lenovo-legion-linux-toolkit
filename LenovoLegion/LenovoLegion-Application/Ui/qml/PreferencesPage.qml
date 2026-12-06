@@ -47,6 +47,17 @@ SettingsPage {
             notifications.notify("Daemon", done, "info")
     }
 
+    // The categories of the desktop notifications are read again after a change of the application settings
+    property int notificationsRevision: 0
+
+    Connections {
+        target: appSettings
+
+        function onChanged() {
+            page.notificationsRevision++
+        }
+    }
+
     // Colors of the theme previews (Ui/Theme), No Theme: the system palette
     SystemPalette {
         id: system
@@ -453,9 +464,35 @@ SettingsPage {
 
         SwitchRow {
             title: "Desktop notifications"
-            description: "A profile loaded by the automatic switching or a low wattage power adapter is told by a notification of the desktop, also when the application is not running (the agent of your session)."
+            description: "Notifications of the desktop, also when the application is not running (the agent of your session). Changes made in the application or by a profile are not told."
             checked: appSettings.desktopNotifications
             onToggled: value => appSettings.desktopNotifications = value
+        }
+
+        // Categories of the notifications (the Event of the daemon), saved for the agent
+        Repeater {
+            model: [
+                { category: "power-mode", title: "Power mode",                description: "Fn+Q or the firmware (e.g. the power adapter) changed the power mode." },
+                { category: "keyboard",   title: "Keyboard lighting",         description: "Fn+Space and the backlight keys: the preset or the brightness." },
+                { category: "camera",     title: "Camera",                    description: "The camera switch turned the camera on or off." },
+                { category: "fn-lock",    title: "Fn lock",                   description: "Fn+Esc." },
+                { category: "key-lock",   title: "Touchpad and Windows key",  description: "Their keys enabled or disabled them." },
+                { category: "logo",       title: "Logo light",                description: "The key of the logo light." },
+                { category: "profile",    title: "Automatic profiles",        description: "A profile loaded by the automatic switching." },
+                { category: "adapter",    title: "Low wattage power adapter", description: "The performance of the notebook is limited." },
+                { category: "charger",    title: "Power adapter",             description: "Connected or disconnected (the desktop usually tells it itself)." }
+            ]
+
+            delegate: SwitchRow {
+                required property var modelData
+
+                Layout.leftMargin: 24
+                enabled: appSettings.desktopNotifications
+                title: modelData.title
+                description: modelData.description
+                checked: page.notificationsRevision >= 0 && appSettings.notificationEnabled(modelData.category)
+                onToggled: value => appSettings.setNotificationEnabled(modelData.category,value)
+            }
         }
 
         SwitchRow {

@@ -83,9 +83,9 @@ void AgentApplication::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T>)
     /*
      * The signal of the daemon: also when the daemon starts later or restarts (the match follows the name)
      */
-    if(!QDBusConnection::systemBus().connect(SERVICE,PATH,INTERFACE,"Notify",this,SLOT(daemonNotification(QString,QString,QString))))
+    if(!QDBusConnection::systemBus().connect(SERVICE,PATH,INTERFACE,"Event",this,SLOT(daemonEvent(QString,QString,QString,QString))))
     {
-        LOG_W(QString("The signal Notify of the daemon can not be received: ").append(QDBusConnection::systemBus().lastError().message()));
+        LOG_W(QString("The signal Event of the daemon can not be received: ").append(QDBusConnection::systemBus().lastError().message()));
     }
 
     /*
@@ -140,12 +140,32 @@ void AgentApplication::signalEventHandler(int signal) noexcept
     }
 }
 
-void AgentApplication::daemonNotification(const QString &kind, const QString &title, const QString &text)
+bool AgentApplication::categoryEnabled(const QString &category)
 {
+    const QSettings settings(QDir(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)).filePath(NOTIFICATION_SETTINGS),QSettings::IniFormat);
+
+    return settings.value(QString("Categories/").append(category),category != "charger").toBool();
+}
+
+void AgentApplication::daemonEvent(const QString &category, const QString &kind, const QString &title, const QString &text)
+{
+    if(!categoryEnabled(category))
+    {
+        LOG_D(QString("Notification not shown (category ").append(category).append(" switched off): ").append(title));
+        return;
+    }
+
     /*
-     * The same kind of a notification replaces the previous one ("Profile …" by the first word)
+     * A profile and the power adapter stay longer, the changes of the keys and of the firmware are short and transient
      */
-    showNotification(kind,title,text,title.section(' ',0,0),kind == "warning" ? 10000 : 5000);
+    if(category == "profile" || category == "adapter")
+    {
+        showNotification(kind,title,text,QString("event/").append(category),kind == "warning" ? 10000 : 5000);
+    }
+    else
+    {
+        showNotification(kind,title,text,QString("event/").append(category),EVENT_TIMEOUT_MS,true);
+    }
 }
 
 void AgentApplication::daemonUnregistered()
@@ -238,7 +258,7 @@ QString AgentApplication::daemonUnitState()
     return state.isValid() ? state.value().variant().toString() : QString();
 }
 
-void AgentApplication::showNotification(const QString &kind, const QString &title, const QString &text, const QString &key, int timeout)
+void AgentApplication::showNotification(const QString &kind, const QString &title, const QString &text, const QString &key, int timeout, bool transient)
 {
     /*
      * Switched off while running (the switch in the Settings of the GUI)
@@ -262,6 +282,11 @@ void AgentApplication::showNotification(const QString &kind, const QString &titl
     hints.insert("desktop-entry",QString("LenovoLegion"));
     hints.insert("image-path",icon);
 
+    if(transient)
+    {
+        hints.insert("transient",true);
+    }
+
     QDBusMessage message = QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications",
                                                           "org.freedesktop.Notifications","Notify");
 
@@ -276,12 +301,12 @@ void AgentApplication::showNotification(const QString &kind, const QString &titl
 
     auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message),this);
 
-    connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,kind,title,text,key,timeout](QDBusPendingCallWatcher* call) {
+    connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,kind,title,text,key,timeout,transient](QDBusPendingCallWatcher* call) {
         const QDBusPendingReply<uint> reply = *call;
 
         if(reply.isError())
         {
-            notificationFailed(kind,title,text,key,timeout,reply.error());
+            notificationFailed(kind,title,text,key,timeout,transient,reply.error());
         }
         else
         {
@@ -292,9 +317,9 @@ void AgentApplication::showNotification(const QString &kind, const QString &titl
     });
 }
 
-void AgentApplication::notificationFailed(const QString &kind, const QString &title, const QString &text, const QString &key, int timeout, const QDBusError &error)
+void AgentApplication::notificationFailed(const QString &kind, const QString &title, const QString &text, const QString &key, int timeout, bool transient, const QDBusError &error)
 {
-    if(error.type() != QDBusError::ServiceUnknown)
+    if(error.type() != QDBusError::ServiceUnknown || transient)
     {
         LOG_W(QString("Notification \"").append(title).append("\" not shown: ").append(error.message()));
         return;

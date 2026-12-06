@@ -315,8 +315,11 @@ theme is applied at once to all pages.
 **Application**
 
 - Start minimized to the system tray, minimize to the tray on close
-- Desktop notifications: the notification agent of your session (started at the login) shows a profile loaded by \
-the automatic switching and a low wattage power adapter, also when the application is not running
+- Desktop notifications: the notification agent of your session (started at the login) shows, also when the \
+application is not running, what the keys and the firmware change (power mode by Fn+Q, keyboard lighting, camera, \
+Fn lock, touchpad / Windows key, logo light, the power adapter – off by default), a profile loaded by the automatic \
+switching, a low wattage power adapter and the daemon not running. Every category can be switched off; changes made \
+in the application or by a profile are not told
 - Debug and trace logging of the GUI
 
 **Power Assistant**

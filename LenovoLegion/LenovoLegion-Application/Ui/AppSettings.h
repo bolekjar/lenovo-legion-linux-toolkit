@@ -52,6 +52,14 @@ public:
     void setTheme(int value);
     void setDesktopNotifications(bool value);
 
+    /*
+     * Categories of the desktop notifications (the Event of the daemon): ~/.config/LenovoLegion/notifications.conf,
+     * [Categories] <category>=false, read by the agent at every notification (AgentApplication::NOTIFICATION_SETTINGS,
+     * the same defaults: all on except "charger")
+     */
+    Q_INVOKABLE bool notificationEnabled(const QString& category) const;
+    Q_INVOKABLE void setNotificationEnabled(const QString& category,bool value);
+
     Q_INVOKABLE void resetToDefaults();
     Q_INVOKABLE void reconnectDaemon();
 

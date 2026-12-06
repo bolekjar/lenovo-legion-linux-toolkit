@@ -79,6 +79,37 @@ QString agentOverride()
 
 }
 
+namespace {
+
+QString notificationSettings()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)).filePath("LenovoLegion/notifications.conf");
+}
+
+}
+
+bool AppSettings::notificationEnabled(const QString &category) const
+{
+    const QSettings settings(notificationSettings(),QSettings::IniFormat);
+
+    return settings.value(QString("Categories/").append(category),category != "charger").toBool();
+}
+
+void AppSettings::setNotificationEnabled(const QString &category, bool value)
+{
+    if(value == notificationEnabled(category))
+    {
+        return;
+    }
+
+    QSettings settings(notificationSettings(),QSettings::IniFormat);
+
+    settings.setValue(QString("Categories/").append(category),value);
+    settings.sync();
+
+    emit changed();
+}
+
 bool AppSettings::desktopNotifications() const
 {
     if(!QFileInfo::exists(agentOverride()))
