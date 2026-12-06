@@ -148,17 +148,18 @@
 
 ```
  ┌───────────────────────┐   ┌─────────────────────┐
- │ LenovoLegion (GUI)    │   │ lenovo-legion-cli   │
- │ Qt Quick, any user of │   │ (sysfs directly)    │
- │ the group "legion"    │   └──────────┬──────────┘
- └──────────┬────────────┘              │
-            │ local socket /run/lenovo-legion/
- ┌──────────▼───────────────────────────┼──────────┐
- │ LenovoLegion-Daemon (root, systemd)  │          │
- │ framework + modules/*.so (27 modules)│          │
- └──────────┬───────────────────────────┼──────────┘
-            │ sysfs, hwmon, powercap, NVML, HID
+ │ LenovoLegion (GUI)    │   │ lenovo-legion-cli,  │
+ │ Qt Quick, any user of │   │ notification agent, │
+ │ the group "legion"    │   │ widgets, scripts    │
+ └──────────┬────────────┘   └──────────┬──────────┘
+            │ local socket              │ D-Bus (system bus)
+            │ /run/lenovo-legion/       │ io.github.bolekjar.LenovoLegion
  ┌──────────▼───────────────────────────▼──────────┐
+ │ LenovoLegion-Daemon (root, systemd)             │
+ │ framework + modules/*.so (27 modules)           │
+ └──────────┬──────────────────────────────────────┘
+            │ sysfs, hwmon, powercap, NVML, HID
+ ┌──────────▼──────────────────────────────────────┐
  │ kernel modules lenovo_legion, legion_intel_msr  │
  │ + standard kernel interfaces (cpufreq,          │
  │   intel_pstate, powercap, power_supply, DMI)    │
@@ -171,7 +172,7 @@
 | `legion_intel_msr` (kernel module, DKMS) | Intel CPU voltage offsets through the OC mailbox (MSR 0x150), `/sys/class/legion-intel-msr/legion-intel-msr-0/attributes/<plane>_offset/` (the same structure as the firmware attributes of `lenovo_legion`). Independent of the notebook. Undervolt only (down to −150 mV), an overvolt up to +150 mV with `options legion_intel_msr allow_overvolt=1` in `/etc/modprobe.d/`. Only the planes verified on the CPU model and allowed by the CPU are offered (`status`: available, locked, not_verified, not_supported), the others with `allow_unverified=1`. Offsets reset by a resume are written again. |
 | `LenovoLegion-Daemon` | Root service. Reads and writes the hardware, checks the values, restores the settings after a reboot, stores the profiles. Every feature is a module in `/opt/LenovoLegion/modules`; a failing module does not stop the others. |
 | `LenovoLegion` | The GUI. It runs as a normal user of the group `legion` and talks to the daemon only. |
-| `lenovo-legion-cli` | Command line tool for scripts. |
+| `lenovo-legion-cli` | Command line tool for scripts: a client of the D-Bus interface of the daemon (no root needed for the members of the group `legion`). |
 
 Features that need the Lenovo kernel module are grayed out with the reason when it is not loaded. The generic ones
 (CPU, frequencies, NVIDIA GPU, battery, information) work on any notebook.
@@ -353,13 +354,21 @@ The window can be closed to the tray, the daemon keeps the settings applied also
 ### Command line
 
 ```bash
-/opt/LenovoLegion/lenovo-legion-cli --help
-/opt/LenovoLegion/lenovo-legion-cli --mode                    # current power profile
-sudo /opt/LenovoLegion/lenovo-legion-cli --smart-fan-set Quiet
-/opt/LenovoLegion/lenovo-legion-cli pwr-get --all             # CPU and GPU power limits
-/opt/LenovoLegion/lenovo-legion-cli cpu-get --topology --smt
-sudo /opt/LenovoLegion/lenovo-legion-cli off-set-set --cpu -50000   # CPU voltage offset in uV
+/opt/LenovoLegion/lenovo-legion-cli status                      # power profile, active profile, power source
+/opt/LenovoLegion/lenovo-legion-cli power-profile set quiet     # quiet, balanced, performance, extreme, custom
+/opt/LenovoLegion/lenovo-legion-cli profile load Gaming         # profile list / active / load / save
+/opt/LenovoLegion/lenovo-legion-cli types                       # the data types (CPU_POWER, GPU_POWER, FAN_CURVE, …)
+/opt/LenovoLegion/lenovo-legion-cli get CPU_POWER               # all as JSON
+/opt/LenovoLegion/lenovo-legion-cli get CPU_POWER cpu_ltp_limit.current_value
+/opt/LenovoLegion/lenovo-legion-cli set CPU_POWER cpu_ltp_limit.current_value=80 cpu_stp_limit.current_value=100
+/opt/LenovoLegion/lenovo-legion-cli set CPU_INTEL_MSR cpu.offset=-50000   # CPU voltage offset in uV
+/opt/LenovoLegion/lenovo-legion-cli monitor                     # the events of the daemon, one line each
 ```
+
+The command line tool is a client of the D-Bus interface of the daemon: every value goes through the daemon (its
+checks, the active profile, the application shows the change). Reading is allowed to everybody, a change to root and
+the members of the group `legion` (no `sudo` needed for them). The fields are the ones of the `.proto` files
+(`LenovoLegion/LenovoLegion-PrepareBuild`), `get` shows them; `--help` of every command has examples.
 
 ### D-Bus
 
