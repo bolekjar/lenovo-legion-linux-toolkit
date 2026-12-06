@@ -9,7 +9,8 @@
  * as the firmware attributes of lenovo_legion, in the own class (the module does
  * not depend on lenovo_legion):
  * /sys/class/legion-intel-msr/legion-intel-msr-0/attributes/<plane>_offset/{current_value,
- * default_value, min_value, max_value, scalar_increment, supported, locked, type, display_name}, values in uV; a write
+ * default_value, min_value, max_value, scalar_increment, supported, locked, status, capabilities, type, display_name},
+ * values in uV; a write
  * sends a uevent of the class device (EVENT_TYPE: legion_events_type of the plane, EVENT_VALUE: offset in uV), also a
  * write ignored by the CPU (the plane is locked then, EVENT_VALUE: the offset kept by the CPU).
  */
@@ -148,10 +149,35 @@ static ssize_t legion_intel_msr_locked_show(struct kobject *kobj, char *buf,
 			  legion_intel_msr_locked(&data->msr, plane) ? 1 : 0);
 }
 
+static ssize_t legion_intel_msr_status_show(struct kobject *kobj, char *buf,
+					    enum legion_intel_msr_plane plane)
+{
+	struct legion_intel_msr_data *data = legion_intel_msr_priv(kobj);
+
+	if (!data)
+		return -ENODEV;
+
+	return sysfs_emit(buf, "%s\n", legion_intel_msr_status(&data->msr, plane));
+}
+
+static ssize_t legion_intel_msr_capabilities_show(struct kobject *kobj,
+						  char *buf,
+						  enum legion_intel_msr_plane plane)
+{
+	const struct legion_intel_msr_data *data = legion_intel_msr_priv(kobj);
+
+	if (!data)
+		return -ENODEV;
+
+	return sysfs_emit(buf, "%#llx\n", data->msr.capabilities[plane]);
+}
+
 /*
  * Group of a plane: current_value (uV, read/write), default_value, min_value, max_value, scalar_increment (uV),
- * supported, locked (the BIOS does not allow to change the offset: OC lock, or a write ignored by the CPU), type,
- * display_name
+ * supported (the offset is offered: verified on the CPU model, or allow_unverified), locked (the BIOS does not allow
+ * to change the offset: OC lock, the capabilities of the CPU, or a write ignored by the CPU), status (available,
+ * unverified, locked, not_verified, not_supported), capabilities (the answer of the capabilities command, 0 not
+ * known), type, display_name
  */
 #define LEGION_INTEL_MSR_PLANE(_name, _plane, _event, _label)                       \
 	static ssize_t func_##_name##_current_get(struct kobject *kobj,            \
@@ -201,6 +227,21 @@ static ssize_t legion_intel_msr_locked_show(struct kobject *kobj, char *buf,
 	}                                                                          \
 	static struct kobj_attribute kobj_attr_##_name##_locked =                  \
 		LEGION_WMI_ATTR_RO(locked, _name##_locked);                        \
+	static ssize_t func_##_name##_status_show(struct kobject *kobj,            \
+						  struct kobj_attribute *kattr,    \
+						  char *buf)                       \
+	{                                                                          \
+		return legion_intel_msr_status_show(kobj, buf, _plane);            \
+	}                                                                          \
+	static struct kobj_attribute kobj_attr_##_name##_status =                  \
+		LEGION_WMI_ATTR_RO(status, _name##_status);                        \
+	static ssize_t func_##_name##_capabilities_show(                           \
+		struct kobject *kobj, struct kobj_attribute *kattr, char *buf)     \
+	{                                                                          \
+		return legion_intel_msr_capabilities_show(kobj, buf, _plane);      \
+	}                                                                          \
+	static struct kobj_attribute kobj_attr_##_name##_capabilities =            \
+		LEGION_WMI_ATTR_RO(capabilities, _name##_capabilities);            \
 	LEGION_WMI_KOBJ_ATTR_RO_STATIC_STRING(default_value, "0",                  \
 					      _name##_default);                    \
 	LEGION_WMI_KOBJ_ATTR_RO_STATIC_STRING(                                     \
@@ -217,6 +258,8 @@ static ssize_t legion_intel_msr_locked_show(struct kobject *kobj, char *buf,
 		&kobj_attr_##_name##_increment.attr,                               \
 		&kobj_attr_##_name##_supported.attr,                               \
 		&kobj_attr_##_name##_locked.attr,                                  \
+		&kobj_attr_##_name##_status.attr,                                  \
+		&kobj_attr_##_name##_capabilities.attr,                            \
 		&kobj_attr_##_name##_type.attr,                                    \
 		&kobj_attr_##_name##_display_name.attr,                            \
 		NULL                                                               \

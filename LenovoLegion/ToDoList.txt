@@ -89,3 +89,10 @@
    MessageRegistry.proto. The GUI learns a missing or failed module (optional NVML, RGB: today ERROR_RESPONSE "Data provider not found")
    and modules can bring their own messages (.proto in the module). Needs: request in the protocol (SDK), registry of the modules in the
    framework, DataSource by the module name in the GUI.
+20) Voltage planes of the OC mailbox on the newer Intel CPUs (2026-12-06): the domains of the Intel reference code
+   (MAILBOX_OC_DOMAIN_ID_*: 0 IA core, 1 GT, 2 ring, 3 reserved, 4 system agent, 5 L2 Atom, 6 memory controller)
+   differ from the planes of intel-undervolt used by legion_intel_msr (3 uncore, 4 analog I/O). On Arrow Lake plane 3
+   answers OC_NOT_SUPPORTED (0x5) and plane 4 refuses a write (status 0x14): the labels "Uncore" / "AnalogIo" are
+   probably wrong on Alder Lake and newer. Measure the planes 3 - 6 on a verified CPU (tools/msr-undervolt-verify.py)
+   before they are renamed or offered. Also: the GPU plane of Arrow Lake is not verified (iGPU load needed, the write
+   of the daemon once answered 0x8).

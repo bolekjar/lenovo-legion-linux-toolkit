@@ -13,8 +13,11 @@
 #include <MessageRegistry.pb.h>
 #include <Notification.pb.h>
 
+#include <QFile>
+
 #include <algorithm>
 #include <array>
+#include <string_view>
 
 namespace LenovoLegionDaemon::Modules::IntelMSR {
 
@@ -55,6 +58,53 @@ const std::array<Plane,5> PLANES {{
 QString offsetKey(const Plane& plane)
 {
     return QString(plane.m_name).append("_offset");
+}
+
+/*
+ * States of a plane by the kernel module (attribute status)
+ */
+constexpr const char* STATUS_LOCKED       = "locked";
+constexpr const char* STATUS_NOT_VERIFIED = "not_verified";
+
+/*
+ * Model name of the CPU (/proc/cpuinfo), empty when it is not known
+ */
+QString cpuModelName()
+{
+    QFile file("/proc/cpuinfo");
+
+    if(!file.open(QIODevice::ReadOnly))
+    {
+        return {};
+    }
+
+    for(const QByteArray& line : file.readAll().split('\n'))
+    {
+        if(line.startsWith("model name"))
+        {
+            return QString::fromUtf8(line.mid(line.indexOf(':') + 1)).trimmed();
+        }
+    }
+
+    return {};
+}
+
+/*
+ * Why a plane is not offered (status of the kernel module)
+ */
+QString statusReason(std::string_view status)
+{
+    if(status == STATUS_LOCKED)
+    {
+        return "locked by the BIOS";
+    }
+
+    if(status == STATUS_NOT_VERIFIED)
+    {
+        return "not verified on this CPU";
+    }
+
+    return "not supported";
 }
 
 /*
@@ -120,7 +170,17 @@ public:
             throw NotAvailable(std::string("IntelMSR: kernel module ").append(KERNEL_MODULE).append(" is not loaded"));
         }
 
-        return serialize(readState());
+        const CpuIntelMSR state = readState();
+
+        /*
+         * No plane offered: not available with the reason (the GUI shows it instead of the offsets)
+         */
+        if(const QString reason = unavailableReason(state); !reason.isEmpty())
+        {
+            throw NotAvailable(QString("IntelMSR: ").append(reason).toStdString());
+        }
+
+        return serialize(state);
     }
 
     QByteArray set(const QByteArray& request) override
@@ -330,9 +390,60 @@ private:
 
             // OC lock of the CPU or a write the CPU ignored (an older driver without the attribute: not known)
             settings->set_locked(SysFs::read(attribute(plane,"locked")).toUShort() == 1);
+
+            // Why the plane is (not) offered (an older driver without the attribute: not known)
+            if(const auto status = SysFs::readOptional(attribute(plane,"status")); status.has_value())
+            {
+                settings->set_status(status->toStdString());
+            }
         }
 
         return message;
+    }
+
+    /*
+     * Why no plane is offered, empty when one is (or an older kernel module tells no states): locked by the BIOS before
+     * not verified on the CPU model
+     */
+    static QString unavailableReason(const CpuIntelMSR& state)
+    {
+        bool known    = false;
+        bool locked   = false;
+        bool verified = true;
+
+        for(const auto& plane : PLANES)
+        {
+            const auto& settings = (state.*plane.m_settings)();
+
+            if(settings.supported())
+            {
+                return {};
+            }
+
+            known    |= !settings.status().empty();
+            locked   |= settings.status() == STATUS_LOCKED;
+            verified &= settings.status() != STATUS_NOT_VERIFIED;
+        }
+
+        if(!known)
+        {
+            return {};
+        }
+
+        if(locked)
+        {
+            return "Undervolting is locked by the BIOS of this notebook: the CPU does not allow voltage offsets";
+        }
+
+        if(!verified)
+        {
+            const QString model = cpuModelName();
+
+            return QString("Undervolting is not verified on this CPU yet").append(model.isEmpty() ? QString() : QString(" (%1)").arg(model))
+                   .append(". The kernel module parameter allow_unverified=1 of legion_intel_msr offers it at your own risk.");
+        }
+
+        return "The CPU has no voltage offsets";
     }
 
     /*
@@ -369,6 +480,7 @@ private:
             settings->clear_max_undervolt();
             settings->clear_supported();
             settings->clear_locked();
+            settings->clear_status();
 
             if(!settings->has_offset())
             {
@@ -383,7 +495,19 @@ private:
 
             if(!(current.*plane.m_has)() || !state.supported())
             {
-                skip(origin,field,"not supported");
+                /*
+                 * The default offset of a plane which is not offered (e.g. saved before it was not offered): nothing to
+                 * apply, not reported
+                 */
+                if(settings->offset() == 0)
+                {
+                    m_host.logger().debug(QString(field).append(" skipped (").append(statusReason(state.status())).append(')'));
+                }
+                else
+                {
+                    skip(origin,field,statusReason(state.status()));
+                }
+
                 (message.*plane.m_clear)();
             }
             else if(state.locked() && settings->offset() != state.offset())

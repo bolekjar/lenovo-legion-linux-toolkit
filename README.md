@@ -62,8 +62,10 @@
   preferred core).
 - Intel uncore frequency (ring bus, L3 cache, memory controller) and the TCC offset (the temperature at which the CPU
   throttles), when the kernel provides them.
-- Intel CPU voltage offsets (undervolt) of the CPU, cache, GPU, uncore and analog I/O planes – any notebook with an
-  Intel CPU with the OC mailbox, when undervolting is not locked in the BIOS.
+- Intel CPU voltage offsets (undervolt) – only the planes verified on the CPU model (the OC mailbox is specific to the
+  model: an offset must measurably change the voltage) and allowed by the CPU (not locked in the BIOS). Verified so
+  far: Core Ultra 200HX (Arrow Lake, core and cache); other CPUs with `options legion_intel_msr allow_unverified=1`
+  at your own risk.
 
 **GPU (NVIDIA)**
 - Live clocks, load, VRAM, temperature, power and PCIe link (NVML).
@@ -160,7 +162,7 @@
 | Part | Description |
 |---|---|
 | `lenovo_legion` (kernel module, DKMS) | WMI drivers of the Legion firmware: game zone (power profile, touchpad, Win key, GPU mode), other mode (power limits, fan full speed), fan curve, firmware events and keys (input device `Lenovo Legion WMI hotkeys`), ACPI device VPC2004 (conservation mode, rapid charge, USB charging, Fn lock, camera power), hwmon `legion` (temperatures and fan speeds), `platform_profile`. Loaded automatically on a supported notebook. The points of the fan curve are kept in the limits of the firmware (the default curve may only be raised), a lower curve (down to level 1 for all points) with `options lenovo_legion allow_low_fan_curve=1` in `/etc/modprobe.d/` – the fans then may run slowly under load. |
-| `legion_intel_msr` (kernel module, DKMS) | Intel CPU voltage offsets through the OC mailbox (MSR 0x150), `/sys/class/legion-intel-msr/legion-intel-msr-0/attributes/<plane>_offset/` (the same structure as the firmware attributes of `lenovo_legion`). Independent of the notebook. Undervolt only (down to −150 mV), an overvolt up to +150 mV with `options legion_intel_msr allow_overvolt=1` in `/etc/modprobe.d/`. Offsets reset by a resume are written again. |
+| `legion_intel_msr` (kernel module, DKMS) | Intel CPU voltage offsets through the OC mailbox (MSR 0x150), `/sys/class/legion-intel-msr/legion-intel-msr-0/attributes/<plane>_offset/` (the same structure as the firmware attributes of `lenovo_legion`). Independent of the notebook. Undervolt only (down to −150 mV), an overvolt up to +150 mV with `options legion_intel_msr allow_overvolt=1` in `/etc/modprobe.d/`. Only the planes verified on the CPU model and allowed by the CPU are offered (`status`: available, locked, not_verified, not_supported), the others with `allow_unverified=1`. Offsets reset by a resume are written again. |
 | `LenovoLegion-Daemon` | Root service. Reads and writes the hardware, checks the values, restores the settings after a reboot, stores the profiles. Every feature is a module in `/opt/LenovoLegion/modules`; a failing module does not stop the others. |
 | `LenovoLegion` | The GUI. It runs as a normal user of the group `legion` and talks to the daemon only. |
 | `lenovo-legion-cli` | Command line tool for scripts. |
@@ -409,10 +411,12 @@ grep -l '^legion$' /sys/class/hwmon/hwmon*/name
 - Secure Boot: the DKMS modules must be signed by a key enrolled with `mokutil`, or Secure Boot disabled.
 - `ideapad_laptop` or `lenovo_wmi_*` loaded: the blacklist is missing, reboot after the installation.
 
-**Voltage offsets cannot be applied**
-The firmware accepts the write but ignores it when undervolting is locked in the BIOS (common on newer notebooks,
-"undervolt protection"). The application shows an error and `dmesg` contains
-`legion-intel-msr: offset … was not applied`.
+**CPU voltage offsets are not available**
+The page shows why: *locked by the BIOS* (the CPU reports that it does not allow voltage offsets, e.g. Legion 5
+15IAH7H), or *not verified on this CPU*. The OC mailbox is specific to the CPU model, so the offsets are offered only
+on the verified models; `options legion_intel_msr allow_unverified=1` in `/etc/modprobe.d/` offers the others at your
+own risk. `dmesg | grep legion-intel-msr` shows the state of every plane. To add a CPU model, run
+`tools/msr-undervolt-verify.py` and `tools/msr-undervolt-cache.py` on AC and open an issue with their output.
 
 **GPU temperature limit shows 135 °C (older firmware, e.g. Legion 5 15IAH7H)**
 The firmware starts with the value `0x87` (135) instead of 87 (`0x57`, its default and maximum). It is only the

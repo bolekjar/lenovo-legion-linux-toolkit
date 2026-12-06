@@ -329,7 +329,8 @@ QByteArray DataProviderDiagnostics::firmwareAttributes()
 {
     QByteArray text;
 
-    for(const QString& classPath : { QString("/sys/class/legion-firmware-attributes"), QString("/sys/class/firmware-attributes") })
+    for(const QString& classPath : { QString("/sys/class/legion-firmware-attributes"), QString("/sys/class/firmware-attributes"),
+                                     QString("/sys/class/legion-intel-msr") })
     {
         const QDir devices(classPath);
 

@@ -25,7 +25,7 @@ class DataProviderManager;
  *  - daemon/   the log of the daemon (the current and the previous one) and its settings with the profiles,
  *  - state/    the data of every data provider as text (protobuf text format),
  *  - system/   dmesg, the journal of the daemon and of nvidia-powerd, DMI (without the serial numbers) and the
- *              firmware attributes of the Lenovo drivers,
+ *              firmware attributes of the Lenovo drivers and of legion-intel-msr,
  *  - firmware/ on request: the ACPI tables of an allow list (DSDT, SSDT, ...; never MSDM / SLIC with the licenses)
  *              and the WMI devices with their descriptions (bmof).
  * The serial numbers, the UUID and the host name are masked in the text files. A message has at most 1 MB: one file per

@@ -28,6 +28,23 @@ enum legion_intel_msr_plane {
 };
 
 /*
+ * State of a plane, set when the module is loaded (legion_intel_msr_init()), 0 not offered:
+ * @LEGION_INTEL_MSR_NOT_SUPPORTED: the CPU does not have the plane or ignores its offset.
+ * @LEGION_INTEL_MSR_AVAILABLE: verified on this CPU model, the CPU allows the offset (capabilities).
+ * @LEGION_INTEL_MSR_UNVERIFIED: not verified on this CPU model, offered by the module parameter allow_unverified.
+ * @LEGION_INTEL_MSR_LOCKED: the BIOS does not allow the offset (the OC lock, the capabilities of the CPU, or a write
+ *                           the CPU ignored).
+ * @LEGION_INTEL_MSR_NOT_VERIFIED: not verified on this CPU model, not offered.
+ */
+enum legion_intel_msr_status {
+	LEGION_INTEL_MSR_NOT_SUPPORTED,
+	LEGION_INTEL_MSR_AVAILABLE,
+	LEGION_INTEL_MSR_UNVERIFIED,
+	LEGION_INTEL_MSR_LOCKED,
+	LEGION_INTEL_MSR_NOT_VERIFIED,
+};
+
+/*
  * Limits of the voltage offsets in uV: conservative -150 mV for all Intel generations (12th gen to Core Ultra), the
  * BIOS allows up to +-300 mV; an overvolt (up to +150 mV) only with the module parameter allow_overvolt
  */
@@ -43,7 +60,7 @@ enum legion_intel_msr_plane {
  * struct legion_intel_msr_plane_limits - Limits of a voltage plane
  * @min_uv: Minimal offset in uV (maximal undervolt, negative).
  * @max_uv: Maximal offset in uV (maximal overvolt).
- * @supported: The offset of the plane can be written.
+ * @supported: The offset of the plane can be written (available or unverified).
  */
 struct legion_intel_msr_plane_limits {
 	int min_uv;
@@ -58,6 +75,8 @@ struct legion_intel_msr_plane_limits {
  * @written_units: The written offset (1/1024 V units, 11 bits as in the mailbox).
  * @locked: A write of the plane was ignored by the CPU (BIOS undervolt protection), kept until the reboot.
  * @oc_lock: The OC lock of the CPU (MSR_FLEX_RATIO bit 20) is set: no offset can be changed.
+ * @status: State of the plane when the module was loaded.
+ * @capabilities: Answer of the capabilities command of the plane (0 when not known).
  * @lock: Serializes the commands of the mailbox (one command at a time).
  */
 struct legion_intel_msr_private {
@@ -66,6 +85,8 @@ struct legion_intel_msr_private {
 	u32 written_units[LEGION_INTEL_MSR_PLANES];
 	bool locked[LEGION_INTEL_MSR_PLANES];
 	bool oc_lock;
+	enum legion_intel_msr_status status[LEGION_INTEL_MSR_PLANES];
+	u64 capabilities[LEGION_INTEL_MSR_PLANES];
 	struct mutex lock;
 };
 
@@ -97,6 +118,8 @@ int legion_intel_msr_restore_offset(struct legion_intel_msr_private *priv,
 
 bool legion_intel_msr_locked(struct legion_intel_msr_private *priv,
 			     enum legion_intel_msr_plane plane);
+const char *legion_intel_msr_status(struct legion_intel_msr_private *priv,
+				    enum legion_intel_msr_plane plane);
 
 int legion_intel_msr_init(struct legion_intel_msr_private *priv);
 void legion_intel_msr_exit(struct legion_intel_msr_private *priv);

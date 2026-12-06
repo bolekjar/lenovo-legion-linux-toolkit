@@ -376,9 +376,10 @@ The GUI never touches the hardware directly: every value is read from and writte
 
 **CPU voltage offsets are not applied**
 
-- Many BIOS versions lock undervolting (the offsets read back as 0 mV). The page reports when a value was not applied; \
-the sliders are grayed out when the lock is known (the OC lock of the CPU, or a write the CPU ignored since the boot) \
-and a profile with offsets shows them as not settable.
+- Only the voltage planes verified on the CPU model are offered (the OC mailbox of Intel is specific to the model) \
+and only when the CPU allows them: the page shows why the offsets are not available (locked by the BIOS, or not \
+verified on this CPU). The kernel module parameter allow_unverified=1 of legion_intel_msr offers the others at \
+your own risk; a write the CPU ignores then grays the plane out. A profile with offsets shows them as not settable.
 
 **NVIDIA values are missing**
 

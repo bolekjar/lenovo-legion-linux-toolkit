@@ -13,9 +13,12 @@ message CpuIntelMSR
         uint32  max_undervolt   = 2 [(legion.ui.field) = { widget: HIDDEN }];
         int32   offset          = 3 [(legion.ui.field) = { unit: "mV", widget: SLIDER, scale: 0.001, min: "-max_undervolt", max: "max_overvolt", supported_from: "supported", default_value: "0",
                                                      enabled_when: "locked != true",
-                                                     tooltip: "Voltage offset of the plane, a negative value undervolts (lower power and temperature, too much makes the system unstable). The default is 0 mV.\n\nGrayed out: the BIOS locks undervolting (the OC lock of the CPU, or the CPU ignored a write – undervolt protection)." }];   // uV
+                                                     tooltip: "Voltage offset of the plane, a negative value undervolts (lower power and temperature, too much makes the system unstable). The default is 0 mV.\n\nOnly the planes verified on this CPU model are offered (the kernel module parameter allow_unverified=1 offers the others at your own risk). Grayed out: the CPU ignored a write, undervolting is locked by the BIOS." }];   // uV
         bool    supported       = 4 [(legion.ui.field) = { widget: HIDDEN }];
         bool    locked          = 5 [(legion.ui.field) = { widget: HIDDEN }];   // the BIOS does not allow to change it (driver attribute locked)
+        // State of the plane by the kernel module (driver attribute status): available, unverified, locked, not_verified,
+        // not_supported; empty with an older kernel module
+        string  status          = 6 [(legion.ui.field) = { widget: HIDDEN }];
     }
 
     VoltageSettings   analogio                       = 1 [(legion.ui.field) = { label: "AnalogIo" }];

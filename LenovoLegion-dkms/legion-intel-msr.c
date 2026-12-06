@@ -9,6 +9,11 @@
  * notebook (loaded by /etc/modules-load.d/lenovo-legion.conf), refused on a CPU
  * without the OC mailbox. The attributes are in legion-intel-msr-sysfs.c.
  *
+ * The OC mailbox is not an architectural interface (its commands are specific to the CPU model): a plane is offered
+ * only when it was verified on the CPU model (an offset measurably changes the voltage, legion_intel_msr_verified)
+ * and the CPU allows the offset (capabilities of the plane, the OC lock), other planes only with the module parameter
+ * allow_unverified.
+ *
  * After a resume the offsets written by the driver are checked and written again
  * when the CPU / firmware reset them.
  */
@@ -36,8 +41,16 @@
  */
 #define MSR_OC_MAILBOX 0x150
 #define MSR_OC_MAILBOX_BUSY BIT_ULL(63)
+#define MSR_OC_MAILBOX_CMD_CAPABILITIES 0x01
 #define MSR_OC_MAILBOX_CMD_READ_OFFSET 0x10
 #define MSR_OC_MAILBOX_CMD_WRITE_OFFSET 0x11
+
+/*
+ * Capabilities of a plane (MAILBOX_OC_CMD_GET_OC_CAPABILITIES of the Intel reference code): [7:0] maximal OC ratio,
+ * [8] ratio OC supported, [9] voltage overrides supported, [10] voltage offset supported. Measured on Alder Lake
+ * (locked by the BIOS: bit 10 clear) and Arrow Lake (bit 10 set on the planes which work).
+ */
+#define MSR_OC_CAPS_VOLTAGE_OFFSET BIT_ULL(10)
 #define MSR_OC_MAILBOX_POLLS 100 /* 10..20 us each */
 
 #define MSR_OC_MAILBOX_CPU 0
@@ -47,7 +60,7 @@
 #define MSR_FLEX_RATIO_OC_LOCK BIT_ULL(20)
 
 /*
- * Status of a finished command: bits [39:32] (evaluated, logged only for now)
+ * Status of a finished command: bits [39:32], 0 success (the other codes depend on the CPU model, logged only)
  */
 #define MSR_OC_MAILBOX_STATUS(value) ((u8)(((value) >> 32) & 0xFF))
 
@@ -55,6 +68,11 @@ static bool allow_overvolt;
 module_param(allow_overvolt, bool, 0444);
 MODULE_PARM_DESC(allow_overvolt,
 		 "Allow positive voltage offsets (overvolt) up to +150 mV (default: undervolt only)");
+
+static bool allow_unverified;
+module_param(allow_unverified, bool, 0444);
+MODULE_PARM_DESC(allow_unverified,
+		 "Offer the voltage planes not verified on this CPU model, at your own risk (default: verified planes only)");
 
 /*
  * Offset in uV to the format of the mailbox: 11-bit signed integer in 1/1024 V units (two's complement, truncated
@@ -175,7 +193,8 @@ static int mailbox_command(const int plane, const u8 command,
 	if (err)
 		return err;
 
-	log_status(plane, command, *value);
+	if (command != MSR_OC_MAILBOX_CMD_CAPABILITIES)
+		log_status(plane, command, *value);
 
 	return 0;
 }
@@ -193,18 +212,106 @@ static const struct x86_cpu_id legion_intel_msr_no_uncore_write[] = {
 	{}
 };
 
+/*
+ * Planes verified on a CPU model (driver_data: bits of enum legion_intel_msr_plane): at fixed frequencies under a
+ * constant load an offset of -40 mV measurably changes the voltage of the core (MSR_IA32_PERF_STATUS) or the package
+ * power (RAPL): tools/msr-undervolt-verify.py and tools/msr-undervolt-cache.py of the repository
+ */
+static const struct x86_cpu_id legion_intel_msr_verified[] = {
+	/* Core Ultra 9 275HX (Legion Pro 7 16IAX10H): core -35 mV, cache -1.5 W; GPU not measured */
+	X86_MATCH_VFM(INTEL_ARROWLAKE,
+		      (BIT(LEGION_INTEL_MSR_CPU) | BIT(LEGION_INTEL_MSR_CACHE))),
+	{}
+};
+
+static const char *const legion_intel_msr_status_names[] = {
+	[LEGION_INTEL_MSR_AVAILABLE] = "available",
+	[LEGION_INTEL_MSR_UNVERIFIED] = "unverified",
+	[LEGION_INTEL_MSR_LOCKED] = "locked",
+	[LEGION_INTEL_MSR_NOT_VERIFIED] = "not_verified",
+	[LEGION_INTEL_MSR_NOT_SUPPORTED] = "not_supported",
+};
+
+static const char *const legion_intel_msr_plane_names[] = {
+	[LEGION_INTEL_MSR_CPU] = "core",
+	[LEGION_INTEL_MSR_GPU] = "gpu",
+	[LEGION_INTEL_MSR_CACHE] = "cache",
+	[LEGION_INTEL_MSR_UNCORE] = "uncore",
+	[LEGION_INTEL_MSR_ANALOGIO] = "analogio",
+};
+
 static void read_voltage_limits(struct legion_intel_msr_private *priv)
 {
 	for (int i = 0; i < LEGION_INTEL_MSR_PLANES; i++) {
 		priv->plane_limits[i].min_uv = -LEGION_INTEL_MSR_MAX_UNDERVOLT_UV;
 		priv->plane_limits[i].max_uv =
 			allow_overvolt ? LEGION_INTEL_MSR_MAX_OVERVOLT_UV : 0;
-		priv->plane_limits[i].supported = true;
+		priv->plane_limits[i].supported = false;
 	}
+}
 
-	if (x86_match_cpu(legion_intel_msr_no_uncore_write)) {
-		priv->plane_limits[LEGION_INTEL_MSR_UNCORE].supported = false;
-		priv->plane_limits[LEGION_INTEL_MSR_ANALOGIO].supported = false;
+/*
+ * State of a plane: the plane can be read, the CPU allows its offset (OC lock, capabilities: their meaning is known
+ * on the verified CPU models, a clear offset bit is taken as locked on the others too: such a plane is not offered
+ * anyway), the plane verified on the CPU model or allowed by allow_unverified
+ */
+static enum legion_intel_msr_status
+probe_plane(struct legion_intel_msr_private *priv,
+	    enum legion_intel_msr_plane plane, unsigned long verified,
+	    bool no_uncore_write)
+{
+	u64 value = 0;
+	bool caps_known;
+
+	lockdep_assert_held(&priv->lock);
+
+	if (mailbox_command(plane, MSR_OC_MAILBOX_CMD_READ_OFFSET, 0, &value) ||
+	    MSR_OC_MAILBOX_STATUS(value))
+		return LEGION_INTEL_MSR_NOT_SUPPORTED;
+
+	if (no_uncore_write && (plane == LEGION_INTEL_MSR_UNCORE ||
+				plane == LEGION_INTEL_MSR_ANALOGIO))
+		return LEGION_INTEL_MSR_NOT_SUPPORTED;
+
+	caps_known = !mailbox_command(plane, MSR_OC_MAILBOX_CMD_CAPABILITIES, 0,
+				      &value) &&
+		     !MSR_OC_MAILBOX_STATUS(value);
+	if (caps_known)
+		priv->capabilities[plane] = value;
+
+	if (priv->oc_lock ||
+	    (caps_known && !(value & MSR_OC_CAPS_VOLTAGE_OFFSET)))
+		return LEGION_INTEL_MSR_LOCKED;
+
+	if (caps_known && (verified & BIT(plane)))
+		return LEGION_INTEL_MSR_AVAILABLE;
+
+	return allow_unverified ? LEGION_INTEL_MSR_UNVERIFIED :
+				  LEGION_INTEL_MSR_NOT_VERIFIED;
+}
+
+static void probe_planes(struct legion_intel_msr_private *priv)
+{
+	const struct x86_cpu_id *match = x86_match_cpu(legion_intel_msr_verified);
+	const unsigned long verified = match ? match->driver_data : 0;
+	const bool no_uncore_write =
+		x86_match_cpu(legion_intel_msr_no_uncore_write);
+	enum legion_intel_msr_status status;
+
+	guard(mutex)(&priv->lock);
+
+	for (int plane = 0; plane < LEGION_INTEL_MSR_PLANES; plane++) {
+		status = probe_plane(priv, plane, verified, no_uncore_write);
+
+		priv->status[plane] = status;
+		priv->plane_limits[plane].supported =
+			status == LEGION_INTEL_MSR_AVAILABLE ||
+			status == LEGION_INTEL_MSR_UNVERIFIED;
+
+		pr_info("legion-intel-msr: %s plane: %s (capabilities %#llx)\n",
+			legion_intel_msr_plane_names[plane],
+			legion_intel_msr_status_names[status],
+			priv->capabilities[plane]);
 	}
 }
 
@@ -391,7 +498,30 @@ bool legion_intel_msr_locked(struct legion_intel_msr_private *priv,
 
 	guard(mutex)(&priv->lock);
 
-	return priv->oc_lock || priv->locked[plane];
+	return priv->oc_lock || priv->locked[plane] ||
+	       priv->status[plane] == LEGION_INTEL_MSR_LOCKED;
+}
+
+/**
+ * legion_intel_msr_status() - State of a plane
+ * @priv: State of the mailbox.
+ * @plane: The plane.
+ *
+ * Context: Takes priv->lock.
+ * Return: "available", "unverified", "locked" (also after a write the CPU ignored), "not_verified" or "not_supported".
+ */
+const char *legion_intel_msr_status(struct legion_intel_msr_private *priv,
+				    enum legion_intel_msr_plane plane)
+{
+	if (plane < 0 || plane >= LEGION_INTEL_MSR_PLANES)
+		return legion_intel_msr_status_names[LEGION_INTEL_MSR_NOT_SUPPORTED];
+
+	guard(mutex)(&priv->lock);
+
+	if (priv->locked[plane])
+		return legion_intel_msr_status_names[LEGION_INTEL_MSR_LOCKED];
+
+	return legion_intel_msr_status_names[priv->status[plane]];
 }
 
 /*
@@ -412,7 +542,7 @@ static bool read_oc_lock(void)
 }
 
 /**
- * legion_intel_msr_init() - Check the OC mailbox and set the limits of the planes
+ * legion_intel_msr_init() - Check the OC mailbox, the limits and the state of the planes
  * @priv: State of the mailbox.
  *
  * Return: 0 or -ENODEV without the OC mailbox.
@@ -434,6 +564,8 @@ int legion_intel_msr_init(struct legion_intel_msr_private *priv)
 	priv->oc_lock = read_oc_lock();
 	if (priv->oc_lock)
 		pr_info("legion-intel-msr: the OC lock of the CPU is set by the BIOS, the voltage offsets can not be changed\n");
+
+	probe_planes(priv);
 
 	return 0;
 }
