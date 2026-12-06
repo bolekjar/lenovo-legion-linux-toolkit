@@ -83,7 +83,7 @@
   (keyboard, front and rear light bar).
 - 4-zone keyboards (e.g. Legion Slim 5 16APH8): presets Off and 1 - 4 switched in the application or by Fn+Space,
   each with an effect (static, breath, wave with direction, smooth), speed, brightness and the colors of the 4 zones;
-  the presets are kept by the daemon (the keyboard can not be read).
+  the presets are kept by the daemon (the keyboard can not be read), without a saved preset the daemon starts with Off.
 
 **Power assistant**
 - A bar under the tabs of the Home page tells what the settings really give: the effective CPU and GPU power, the

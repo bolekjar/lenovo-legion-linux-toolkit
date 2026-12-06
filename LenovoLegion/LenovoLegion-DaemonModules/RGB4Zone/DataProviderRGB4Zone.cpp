@@ -63,14 +63,14 @@ Keyboard::Preset preset(Keyboard::Effect effect,uint32_t zone1,uint32_t zone2,ui
 
 /*
  * Presets before the first set (the keyboard can not be read, the same as Lenovo Legion Toolkit): static white, static
- * colors of the zones, wave, smooth; preset 1 active
+ * colors of the zones, wave, smooth; off (the daemon writes it when it starts without a saved preset)
  */
 Keyboard defaultState()
 {
     Keyboard state;
 
     state.set_present(true);
-    state.set_active_preset(1);
+    state.set_active_preset(0);
     *state.add_presets() = preset(Keyboard::EFFECT_STATIC,0xFFFFFF,0xFFFFFF,0xFFFFFF,0xFFFFFF);
     *state.add_presets() = preset(Keyboard::EFFECT_STATIC,0xFF0000,0x00FF00,0x0000FF,0x8000FF);
     *state.add_presets() = preset(Keyboard::EFFECT_WAVE,0xFFFFFF,0xFFFFFF,0xFFFFFF,0xFFFFFF);

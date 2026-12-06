@@ -15,11 +15,17 @@
 
 #include <RGBController.pb.h>
 
+#include <KitLog.h>
+
+#include <utility>
+
 namespace LenovoLegionDaemon::Kit {
 
 /*
  * 4-zone RGB keyboard (HID). The keyboard can not be read: the presets and the active one are saved with the settings
- * and set again when the daemon starts. Fn+Space (light profile change event of the firmware) switches the preset,
+ * and set again when the daemon starts. Without a saved active preset (nothing saved, out of range or the preset itself
+ * not saved) the keyboard is switched off when the daemon starts, the shown state is then the state of the keyboard.
+ * Fn+Space (light profile change event of the firmware) switches the preset,
  * owns notification KEYBOARD_FOUR_ZONE_CHANGED.
  */
 class ModuleRGB4Zone : public ProviderModule
@@ -77,6 +83,35 @@ protected:
         return {};
     }
 
+    /*
+     * Start with "apply settings on start" and a loaded profile (a profile without the keyboard does not change it)
+     */
+    void loadSettings(const Module::ISettingsStorage& storage) override
+    {
+        const QByteArray message = readSettings(storage);
+
+        if(message.isEmpty())
+        {
+            offOnStart();
+            return;
+        }
+
+        const bool start = !std::exchange(m_started,true);
+
+        provider().deserializeAndSetData(message);
+
+        /*
+         * Off for a preset which does not exist (readSettings) is kept
+         */
+        if(start && parse<legion::messages::Keyboard4Zone>(message).active_preset() == 0)
+        {
+            host().saveSettings();
+        }
+    }
+
+    /*
+     * Start without "apply settings on start": the saved preset is taken without writing it (the keyboard keeps it)
+     */
     void loadState(const Module::ISettingsStorage& storage) override
     {
         const QByteArray message = readSettings(storage);
@@ -85,6 +120,16 @@ protected:
         {
             m_keyboard->restore(message);
         }
+
+        /*
+         * Off is written (with the saved presets): the keyboard may show another preset than the shown off
+         */
+        if(message.isEmpty() || parse<legion::messages::Keyboard4Zone>(message).active_preset() == 0)
+        {
+            offOnStart();
+        }
+
+        m_started = true;
     }
 
     QByteArray readSettings(const Module::ISettingsStorage& storage) override
@@ -116,6 +161,18 @@ protected:
             return {};
         }
 
+        /*
+         * A preset which does not exist (out of range, or not saved): off
+         */
+        const uint32_t active = keyboard.active_preset();
+
+        if (active > static_cast<uint32_t>(DataProviderRGB4Zone::PRESETS) ||
+            (active > 0 && !storage.contains(QString("preset%1/effect").arg(active))))
+        {
+            LOG_W(QString("4-zone RGB keyboard: the saved preset %1 does not exist, off").arg(active));
+            keyboard.set_active_preset(0);
+        }
+
         return serialize(keyboard);
     }
 
@@ -145,7 +202,28 @@ protected:
 
 private:
 
+    /*
+     * The first load of the settings (the start of the daemon) without a saved preset: the keyboard off (written and
+     * saved), later loads (profiles) without the keyboard do not change it
+     */
+    void offOnStart()
+    {
+        if(std::exchange(m_started,true))
+        {
+            return;
+        }
+
+        legion::messages::Keyboard4Zone off;
+
+        off.set_active_preset(0);
+        provider().deserializeAndSetData(serialize(off));
+        host().saveSettings();
+    }
+
+private:
+
     DataProviderRGB4Zone* m_keyboard = nullptr;   // owned by the module (setProvider)
+    bool                  m_started  = false;     // the settings were loaded once (start of the daemon)
     bool                  m_switched = false;     // the last light profile event switched the preset
 };
 
