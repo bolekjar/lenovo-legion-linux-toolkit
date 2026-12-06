@@ -322,7 +322,7 @@ Run the commands from the root of the repository.
 - `/usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf` lets the daemon own its name on the system bus
   (D-Bus interface, see below).
 - `/etc/xdg/autostart/lenovo-legion-agent.desktop` starts the notification agent in the session of every user at the
-  login (switched off per user in Settings → Application → Desktop notifications).
+  login (switched off per user in Settings → Notification Agent → Desktop notifications).
 
 ## Usage
 

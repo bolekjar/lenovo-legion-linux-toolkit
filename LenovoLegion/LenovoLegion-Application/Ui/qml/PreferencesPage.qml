@@ -463,39 +463,6 @@ SettingsPage {
         }
 
         SwitchRow {
-            title: "Desktop notifications"
-            description: "Notifications of the desktop, also when the application is not running (the agent of your session). Changes made in the application or by a profile are not told."
-            checked: appSettings.desktopNotifications
-            onToggled: value => appSettings.desktopNotifications = value
-        }
-
-        // Categories of the notifications (the Event of the daemon), saved for the agent
-        Repeater {
-            model: [
-                { category: "power-mode", title: "Power mode",                description: "Fn+Q or the firmware (e.g. the power adapter) changed the power mode." },
-                { category: "keyboard",   title: "Keyboard lighting",         description: "Fn+Space and the backlight keys: the preset or the brightness." },
-                { category: "camera",     title: "Camera",                    description: "The camera switch turned the camera on or off." },
-                { category: "fn-lock",    title: "Fn lock",                   description: "Fn+Esc." },
-                { category: "key-lock",   title: "Touchpad and Windows key",  description: "Their keys enabled or disabled them." },
-                { category: "logo",       title: "Logo light",                description: "The key of the logo light." },
-                { category: "profile",    title: "Automatic profiles",        description: "A profile loaded by the automatic switching." },
-                { category: "adapter",    title: "Low wattage power adapter", description: "The performance of the notebook is limited." },
-                { category: "charger",    title: "Power adapter",             description: "Connected or disconnected (the desktop usually tells it itself)." }
-            ]
-
-            delegate: SwitchRow {
-                required property var modelData
-
-                Layout.leftMargin: 24
-                enabled: appSettings.desktopNotifications
-                title: modelData.title
-                description: modelData.description
-                checked: page.notificationsRevision >= 0 && appSettings.notificationEnabled(modelData.category)
-                onToggled: value => appSettings.setNotificationEnabled(modelData.category,value)
-            }
-        }
-
-        SwitchRow {
             title: "Debug logging"
             description: "More messages in the log of the application."
             checked: appSettings.debugLogging
@@ -570,6 +537,55 @@ SettingsPage {
                 onClicked: {
                     notifications.notify("Daemon", "Connecting to the daemon again", "info")
                     appSettings.reconnectDaemon()
+                }
+            }
+        }
+    }
+
+    // Notification agent of the session (LenovoLegion-Agent): its own program, it runs also without the application
+    Section {
+        Layout.fillWidth: true
+        Layout.columnSpan: page.columns
+        title: "Notification Agent"
+
+        SwitchRow {
+            title: "Desktop notifications"
+            description: "The agent of your session shows notifications of the desktop, also when the application is not running. Changes made in the application or by a profile are not told."
+            checked: appSettings.desktopNotifications
+            onToggled: value => appSettings.desktopNotifications = value
+        }
+
+        // Categories of the notifications (the Event of the daemon), saved for the agent
+        GridLayout {
+            Layout.fillWidth: true
+            columns: Math.max(1, Math.min(3, Math.floor((width + columnSpacing) / (320 + columnSpacing))))
+            columnSpacing: 12
+            rowSpacing: 4
+
+            Repeater {
+                model: [
+                    { category: "power-mode", title: "Power mode",                description: "Fn+Q or the firmware (e.g. the power adapter) changed the power mode." },
+                    { category: "keyboard",   title: "Keyboard lighting",         description: "Fn+Space and the backlight keys: the preset or the brightness." },
+                    { category: "camera",     title: "Camera",                    description: "The camera switch turned the camera on or off." },
+                    { category: "fn-lock",    title: "Fn lock",                   description: "Fn+Esc." },
+                    { category: "key-lock",   title: "Touchpad and Windows key",  description: "Their keys enabled or disabled them." },
+                    { category: "logo",       title: "Logo light",                description: "The key of the logo light." },
+                    { category: "profile",    title: "Automatic profiles",        description: "A profile loaded by the automatic switching." },
+                    { category: "adapter",    title: "Low wattage power adapter", description: "The performance of the notebook is limited." },
+                    { category: "charger",    title: "Power adapter",             description: "Connected or disconnected (the desktop usually tells it itself)." }
+                ]
+
+                // The same width of all columns
+                delegate: SwitchRow {
+                    required property var modelData
+
+                    Layout.preferredWidth: 1
+                    Layout.alignment: Qt.AlignTop
+                    enabled: appSettings.desktopNotifications
+                    title: modelData.title
+                    description: modelData.description
+                    checked: page.notificationsRevision >= 0 && appSettings.notificationEnabled(modelData.category)
+                    onToggled: value => appSettings.setNotificationEnabled(modelData.category,value)
                 }
             }
         }
