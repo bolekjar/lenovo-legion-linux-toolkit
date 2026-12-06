@@ -50,6 +50,66 @@ SettingsPage {
     // The categories of the desktop notifications are read again after a change of the application settings
     property int notificationsRevision: 0
 
+    // What the notebook has: only its categories of the notifications are shown
+    DataSource {
+        id: powerProfile
+
+        dataType: "POWER_PROFILE"
+    }
+
+    DataSource {
+        id: other
+
+        dataType: "OTHER"
+    }
+
+    DataSource {
+        id: fourZone
+
+        dataType: "KEYBOARD_FOUR_ZONE"
+    }
+
+    DataSource {
+        id: rgbLogo
+
+        dataType: "RGB_CONTROLLER"
+        request: ({ "request_flags": 0x400 })   // REQUEST_LOGO_STATUS
+    }
+
+    DataSource {
+        id: battery
+
+        dataType: "BATTERY"
+    }
+
+    // A category of the notifications the notebook can send (all without the daemon: not known)
+    function notificationSupported(category) {
+        if (typeof appState === "undefined" || appState === null || !appState.connected)
+            return true
+
+        const otherSupported = path => other.available && other.value(path + ".supported", other.revision) === true
+
+        switch (category) {
+        case "power-mode":
+            return powerProfile.available
+        case "keyboard":
+            return fourZone.available || rgbLogo.available
+        case "camera":
+            return otherSupported("camera_power")
+        case "fn-lock":
+            return otherSupported("fn_lock")
+        case "key-lock":
+            return otherSupported("touch_pad") || otherSupported("win_key")
+        case "logo":
+            return rgbLogo.available && rgbLogo.value("logo_status.has_logo", rgbLogo.revision) === true
+        case "adapter":
+        case "charger":
+            return battery.available
+        default:
+            return true
+        }
+    }
+
     Connections {
         target: appSettings
 
@@ -581,6 +641,7 @@ SettingsPage {
 
                     Layout.preferredWidth: 1
                     Layout.alignment: Qt.AlignTop
+                    visible: page.notificationSupported(modelData.category)
                     enabled: appSettings.desktopNotifications
                     title: modelData.title
                     description: modelData.description
