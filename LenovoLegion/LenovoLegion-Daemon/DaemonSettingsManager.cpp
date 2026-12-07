@@ -214,6 +214,24 @@ int DaemonSettingsManager::activePowerProfile(DataProviderManager* dataProviderM
     return legion::messages::PowerProfile_Profiles_POWER_PROFILE_UNKNOWN;
 }
 
+QString DaemonSettingsManager::customOnlyRefused(DataProviderManager* dataProviderManager, ModuleDataProviderAdapter& module)
+{
+    if (!module.settingsPolicy().customOnly) {
+        return {};
+    }
+
+    const int mode = activePowerProfile(dataProviderManager);
+
+    if (mode == legion::messages::PowerProfile_Profiles_POWER_PROFILE_CUSTOM || mode == legion::messages::PowerProfile_Profiles_POWER_PROFILE_UNKNOWN) {
+        return {};
+    }
+
+    const auto* value = legion::messages::PowerProfile::Profiles_descriptor()->FindValueByNumber(mode);
+    const QString name = value != nullptr ? QString::fromStdString(std::string(value->name())).remove("POWER_PROFILE_").toLower() : QString::number(mode);
+
+    return QString(module.info().name).append(": set only in the Custom power mode (now ").append(name).append(')');
+}
+
 void DaemonSettingsManager::saveAllSettings(DataProviderManager* dataProviderManager)
 {
     LOG_D("DaemonSettingsManager::saveAllSettings - start");

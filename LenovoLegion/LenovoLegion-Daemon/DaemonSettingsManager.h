@@ -144,6 +144,13 @@ public:
      * the profile) differ from the current state
      */
     void moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module);
+
+    /*
+     * A request of a client (the GUI, D-Bus) to a module of the Custom mode only (SettingsPolicy::customOnly: the power
+     * limits, the fan curve) while another power mode is set: why it is refused, empty when it may be set (also when
+     * the power mode is not known)
+     */
+    static QString customOnlyRefused(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module);
     void deleteProfile(const QString& name);
 
     // Load individual setting types

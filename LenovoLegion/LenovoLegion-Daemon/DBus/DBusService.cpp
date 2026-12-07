@@ -631,6 +631,17 @@ void DBusService::setJson(const QString &type, const QString &json)
     LOG_I(QString("D-Bus: set ").append(type).append(' ').append(json.left(200)));
 
     /*
+     * The power limits and the fan curve only in the Custom mode (the same as the saved settings and profiles)
+     */
+    if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(provider))
+    {
+        if(const QString refused = DaemonSettingsManager::customOnlyRefused(m_dataProviderManager,*module); !refused.isEmpty())
+        {
+            throw std::runtime_error(refused.toStdString());
+        }
+    }
+
+    /*
      * The same as a request of the GUI: the module checks the values; the active profile is checked, the clients read
      * the type again. The values the module skipped are the error of the reply (the other ones are set).
      */

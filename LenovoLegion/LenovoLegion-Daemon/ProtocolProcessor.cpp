@@ -137,6 +137,17 @@ void ProtocolProcessor::processRequest(const MessageHeader &header, const QByteA
              * A change of a setting by a client: the active profile is cleared when it does not match any more (also
              * after an error, a part may be set)
              */
+            /*
+             * The power limits and the fan curve only in the Custom mode (the same as the saved settings and profiles)
+             */
+            if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&dataProvider))
+            {
+                if(const QString refused = DaemonSettingsManager::customOnlyRefused(m_dataProviderManager,*module); !refused.isEmpty())
+                {
+                    throw std::runtime_error(refused.toStdString());
+                }
+            }
+
             auto changed = qScopeGuard([this,&dataProvider,&header] {
                 if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&dataProvider))
                 {
