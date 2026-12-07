@@ -67,6 +67,11 @@ SettingsPage {
     readonly property bool perKeyKeyboardFound: rgbCheck.available && rgbCheck.value("britness.max", rgbCheck.revision) > 0
     readonly property bool keyboardFound: perKeyKeyboardFound || rgb4ZoneCheck.available
 
+    // The releases of the application, the daemon and the kernel modules
+    VersionCheck {
+        id: versionCheck
+    }
+
     // Data providers of the daemon: modules (state 0 running, 1 failed, 2 not loaded) and providers of the framework
     DataSource {
         id: modulesCheck
@@ -126,7 +131,10 @@ SettingsPage {
           failText: !page.daemonConnected ? "Unknown, the daemon is not connected."
                   : !modulesCheck.available ? "The daemon does not report its modules (older version of the daemon)."
                   : page.brokenModules.map(module => module.name + (module.state === 1 ? " failed: " : " not loaded: ") + module.error).join("\n")
-                    + "\nDetails are in the log of the daemon." }
+                    + "\nDetails are in the log of the daemon." },
+        { name: "Versions", ok: page.daemonConnected && !versionCheck.mismatch, required: false,
+          okText: "The application, the daemon and the kernel modules are of one release",
+          failText: !page.daemonConnected ? "Unknown, the daemon is not connected." : versionCheck.text }
     ]
 
     // Topics of the help (Markdown)
@@ -368,6 +376,11 @@ The GUI never touches the hardware directly: every value is read from and writte
 
         { title: "Troubleshooting", icon: "fan", text:
 "## Troubleshooting
+
+**Restart needed in the status bar**
+
+- An update was installed, but the daemon or a kernel module still runs the previous release (they are loaded at \
+the boot). Restart the system; the check Versions above shows what runs in which release.
 
 **The GUI does not connect to the daemon**
 

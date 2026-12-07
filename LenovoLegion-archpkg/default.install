@@ -50,6 +50,9 @@ post_install() {
 post_upgrade() {
   setup_legion_group
   notify_previous_versions
+  # The daemon is not restarted here: the new daemon may need the new kernel modules, loaded at the boot
+  echo "==> Restart the system to use the new version: the kernel modules and the daemon are loaded at the boot"
+  echo "    (the application shows 'Restart needed' while an older daemon or kernel module runs)."
   echo "Please run 'systemctl enable lenovo-legion-daemon.service' to enable the service"
   echo "Please run 'systemctl start lenovo-legion-daemon.service' to start the service"
   echo "Please run 'systemctl status lenovo-legion-daemon.service' to check the status of the service"

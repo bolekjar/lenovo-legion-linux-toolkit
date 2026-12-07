@@ -93,6 +93,11 @@ Control {
         dataType: "KEYBOARD_FOUR_ZONE"
     }
 
+    // The releases of the application, the daemon and the kernel modules (status bar: restart needed)
+    VersionCheck {
+        id: versionCheck
+    }
+
     readonly property bool perKeyKeyboard: keyboardState.available && keyboardState.value("britness.max", keyboardState.revision) > 0
 
     // Page of a navigation entry: the 4-zone keyboard page instead of the per-key one when only a 4-zone keyboard is found
@@ -447,6 +452,36 @@ Control {
 
                         TapHandler {
                             onTapped: appState.reconnect()
+                        }
+                    }
+                }
+
+                // Another release of the daemon or of a kernel module: the system was not restarted after an update
+                Row {
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: versionCheck.mismatch
+                    spacing: 6
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "⚠"
+                        color: "#ffb347"
+                    }
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Restart needed"
+                        font.bold: true
+                        color: "#ffb347"
+
+                        HoverHandler {
+                            id: versionHover
+                        }
+
+                        ThemedToolTip {
+                            visible: versionHover.hovered
+                            delay: 300
+                            text: versionCheck.text
                         }
                     }
                 }

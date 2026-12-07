@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include <QStringList>
+
 #include "../DataProvider.h"
 #include "../Modules/ModuleLoader.h"
 
@@ -40,6 +42,17 @@ public:
 
 public:
     static constexpr quint8 dataType = legion::messages::DataType::MODULES;
+
+    /*
+     * The kernel modules of the toolkit loaded now whose release differs from the one of the daemon ("lenovo_legion
+     * 2.18.0"): the system was not restarted after an update; empty for a development build of the daemon (0.0.0)
+     */
+    static QStringList kernelModulesOfAnotherRelease();
+
+    /*
+     * The release of a version: "2.20.0" of "2.20.0", "2.20.0.r3.gabc1234" (a build of the git repository)
+     */
+    static QString release(const QString& version);
 
 private:
     DataProviderManager*                 m_dataProviderManager;

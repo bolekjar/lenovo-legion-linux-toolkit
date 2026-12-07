@@ -25,6 +25,10 @@
 #include <QDBusPendingReply>
 #include <QDir>
 #include <QFile>
+#include <QRegularExpression>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QJsonArray>
 #include <QFileInfo>
 #include <QSettings>
 #include <QStandardPaths>
@@ -186,6 +190,8 @@ void AgentApplication::daemonRegistered()
 {
     m_daemonCheck.stop();
 
+    checkVersions();
+
     if(m_daemonDown)
     {
         m_daemonDown = false;
@@ -196,7 +202,13 @@ void AgentApplication::daemonRegistered()
 
 void AgentApplication::checkDaemon()
 {
-    if(m_daemonDown || QDBusConnection::systemBus().interface()->isServiceRegistered(SERVICE))
+    if(!m_daemonDown && QDBusConnection::systemBus().interface()->isServiceRegistered(SERVICE))
+    {
+        checkVersions();
+        return;
+    }
+
+    if(m_daemonDown)
     {
         return;
     }
@@ -239,6 +251,69 @@ bool AgentApplication::systemStopping()
     const QDBusReply<QDBusVariant> state = QDBusConnection::systemBus().call(get);
 
     return state.isValid() && state.value().variant().toString() == "stopping";
+}
+
+void AgentApplication::checkVersions()
+{
+    if(m_versionsTold)
+    {
+        return;
+    }
+
+    const auto release = [](const QString& version) {
+        static const QRegularExpression pattern("^\\d+\\.\\d+\\.\\d+");
+        return pattern.match(version).captured();
+    };
+
+    const QString agent = release(bj::framework::Application::app_version);
+
+    if(agent.isEmpty() || agent == "0.0.0")
+    {
+        return;
+    }
+
+    QDBusMessage get = QDBusMessage::createMethodCall(SERVICE,PATH,"io.github.bolekjar.LenovoLegion.Data","Get");
+
+    get << QString("MODULES");
+
+    const QDBusReply<QString> reply = QDBusConnection::systemBus().call(get);
+
+    if(!reply.isValid())
+    {
+        LOG_D(QString("Versions of the daemon not known: ").append(reply.error().message()));
+        return;
+    }
+
+    const QJsonObject modules = QJsonDocument::fromJson(reply.value().toUtf8()).object();
+    QStringList       others;
+
+    if(const QString daemon = release(modules.value("daemon_version").toString()); !daemon.isEmpty() && daemon != "0.0.0" && daemon != agent)
+    {
+        others.append(QString("the daemon ").append(daemon));
+    }
+
+    for(const QJsonValue& module : modules.value("kernel_modules").toArray())
+    {
+        const QString loaded = release(module.toObject().value("version").toString());
+
+        if(!loaded.isEmpty() && loaded != "0.0.0" && loaded != agent)
+        {
+            others.append(QString("the kernel module ").append(module.toObject().value("name").toString()).append(' ').append(loaded));
+        }
+    }
+
+    if(others.isEmpty())
+    {
+        return;
+    }
+
+    m_versionsTold = true;
+
+    LOG_W(QString("Another release runs: ").append(others.join(", ")).append(", the agent is ").append(agent));
+
+    showNotification("warning","Lenovo Legion: restart the system",
+                     QString("The update to ").append(agent).append(" is installed, but ").append(others.join(", "))
+                     .append(" still runs. Restart the system to use the new version."),VERSIONS_KEY,0);
 }
 
 QString AgentApplication::daemonUnitState()

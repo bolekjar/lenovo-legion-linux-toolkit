@@ -24,6 +24,7 @@
         <file alias="SystemPage.qml">qml/SystemPage.qml</file>
         <file alias="GpuPage.qml">qml/GpuPage.qml</file>
         <file alias="HelpPage.qml">qml/HelpPage.qml</file>
+        <file alias="VersionCheck.qml">qml/VersionCheck.qml</file>
         <file alias="HistoryChart.qml">qml/HistoryChart.qml</file>
         <file alias="HwMonitorPage.qml">qml/HwMonitorPage.qml</file>
         <file alias="InfoSection.qml">qml/InfoSection.qml</file>

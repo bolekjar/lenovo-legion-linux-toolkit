@@ -44,4 +44,16 @@ message ModuleList
     }
 
     repeated Module modules = 1;
+
+    // The version of the daemon (the release, 0.0.0 for a development build) and the kernel modules of the toolkit with
+    // the versions loaded now (empty: not loaded): a version different from the application tells that the system was
+    // not restarted after an update (the daemon and the kernel modules are loaded at the boot)
+    message KernelModule
+    {
+        string name    = 1;           // "lenovo_legion", "legion_intel_msr"
+        string version = 2;           // /sys/module/<name>/version, empty when the module is not loaded
+    }
+
+    string                daemon_version = 2;
+    repeated KernelModule kernel_modules = 3;
 }

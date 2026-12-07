@@ -112,6 +112,16 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
      LOG_I(QString("Application ").append(bj::framework::Application::apps_names[1]).append(" version=").append(bj::framework::Application::app_version).append(" is starting ..."));
 
     /*
+     * Kernel modules of another release: an update without a restart of the system (the kernel modules are loaded at
+     * the boot, the daemon works with their interface)
+     */
+    if(const QStringList others = DataProviderModules::kernelModulesOfAnotherRelease(); !others.isEmpty())
+    {
+        LOG_W(QString("Kernel modules of another release are loaded (").append(others.join(", ")).append("), the daemon is ")
+              .append(bj::framework::Application::app_version).append(": restart the system after the update"));
+    }
+
+    /*
      * Check if you are root
      */
     if(geteuid() != 0)

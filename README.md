@@ -415,6 +415,11 @@ groups          # must contain "legion", log in again after the installation
 The log of the daemon is in `/var/log/lenovo-legion`, the log of the application and of the notification agent in
 `~/.local/state/LenovoLegion`.
 
+**"Restart needed" in the status bar**
+The application, the daemon or a kernel module run in different releases: an update was installed, but the system was
+not restarted (the kernel modules and the daemon are loaded at the boot, a new daemon with the old kernel modules
+would not fit). Restart the system; Help → System check (Versions) shows what runs in which release.
+
 **Settings and profiles**
 Since 2.22.0 the settings and the profiles of the daemon are in `/var/lib/lenovo-legion`, the settings of the
 application in `~/.config/LenovoLegion` (every user his own): an update keeps them. Up to 2.21 every version kept them

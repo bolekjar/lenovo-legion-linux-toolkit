@@ -15,7 +15,56 @@
 #include <Core/Application.h>
 #include <Core/LoggerHolder.h>
 
+#include <QFile>
+#include <QRegularExpression>
+
 namespace LenovoLegionDaemon {
+
+namespace {
+
+/*
+ * The kernel modules of the toolkit (their version is the version of the package)
+ */
+constexpr const char* KERNEL_MODULES[] = { "lenovo_legion", "legion_intel_msr" };
+
+QString loadedVersion(const char* name)
+{
+    QFile file(QString("/sys/module/").append(name).append("/version"));
+
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
+}
+
+}
+
+QString DataProviderModules::release(const QString &version)
+{
+    static const QRegularExpression pattern("^\\d+\\.\\d+\\.\\d+");
+
+    return pattern.match(version).captured();
+}
+
+QStringList DataProviderModules::kernelModulesOfAnotherRelease()
+{
+    const QString daemon = release(bj::framework::Application::app_version);
+    QStringList   modules;
+
+    if(daemon.isEmpty() || daemon == "0.0.0")
+    {
+        return modules;
+    }
+
+    for(const char* name : KERNEL_MODULES)
+    {
+        const QString loaded = release(loadedVersion(name));
+
+        if(!loaded.isEmpty() && loaded != "0.0.0" && loaded != daemon)
+        {
+            modules.append(QString(name).append(' ').append(loaded));
+        }
+    }
+
+    return modules;
+}
 
 DataProviderModules::DataProviderModules(DataProviderManager* dataProviderManager) :
     DataProvider(dataProviderManager, dataType),
@@ -75,6 +124,16 @@ QByteArray DataProviderModules::serializeAndGetData()
         module->set_state(legion::messages::ModuleList::Module::STATE_NOT_LOADED);
         module->set_error(notLoaded.m_reason.toStdString());
         module->set_framework(false);
+    }
+
+    list.set_daemon_version(bj::framework::Application::app_version);
+
+    for(const char* name : KERNEL_MODULES)
+    {
+        auto* kernelModule = list.add_kernel_modules();
+
+        kernelModule->set_name(name);
+        kernelModule->set_version(loadedVersion(name).toStdString());
     }
 
     byteArray.resize(list.ByteSizeLong());
