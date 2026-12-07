@@ -15,6 +15,9 @@
 #include <QFileInfo>
 #include <QSettings>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 namespace LenovoLegionDaemon::Paths {
 
 namespace {
@@ -51,6 +54,20 @@ void createDirectories()
 {
     QDir().mkpath(dataDir());
     QDir().mkpath(logDir());
+
+    /*
+     * The settings file in the group of its directory (legion, readable by the group): a file copied or written before
+     * the directory had the setgid bit has the group of root
+     */
+    struct stat directory {};
+
+    if(::stat(QFile::encodeName(dataDir()).constData(),&directory) == 0 && QFileInfo::exists(settingsFile()))
+    {
+        if(::chown(QFile::encodeName(settingsFile()).constData(),static_cast<uid_t>(-1),directory.st_gid) != 0)
+        {
+            // not root (development): the group stays
+        }
+    }
 }
 
 QString importLegacySettings()

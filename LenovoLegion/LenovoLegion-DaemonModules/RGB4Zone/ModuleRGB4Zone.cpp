@@ -208,7 +208,10 @@ private:
      */
     void offOnStart()
     {
-        if(std::exchange(m_started,true))
+        /*
+         * Without a 4-zone keyboard nothing to switch off (not a setting which was not applied)
+         */
+        if(std::exchange(m_started,true) || !m_keyboard->present())
         {
             return;
         }

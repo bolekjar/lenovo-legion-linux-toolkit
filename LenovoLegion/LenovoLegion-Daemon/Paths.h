@@ -12,8 +12,8 @@
 /*
  * Directories of the daemon outside of the directory of the installed version (/opt/lenovo-legion-linux-toolkit-
  * <version>, replaced by every update): the settings and the profiles in /var/lib/lenovo-legion, the logs in
- * /var/log/lenovo-legion (created by systemd-tmpfiles of the package, by the daemon otherwise). LEGION_DATA_DIR and
- * LEGION_LOG_DIR of the environment change them (development).
+ * /var/log/lenovo-legion (both 2750 root:legion, readable by the group; created by systemd-tmpfiles of the package, by
+ * the daemon otherwise). LEGION_DATA_DIR and LEGION_LOG_DIR of the environment change them (development).
  *
  * Up to 2.21 every version kept its settings in its own directory (data): the first start without the settings takes
  * the newest of them (importLegacySettings).

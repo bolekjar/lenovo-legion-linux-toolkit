@@ -43,6 +43,11 @@ public:
     void clean() override;
 
     /*
+     * A 4-zone keyboard was found
+     */
+    bool present() const { return !m_path.empty(); }
+
+    /*
      * Fn+Space: the next preset (off, 1 - 4), false without a keyboard
      */
     bool nextPreset();

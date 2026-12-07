@@ -282,7 +282,7 @@ Run the commands from the root of the repository.
    # systemd service, group "legion", directories of the settings and the logs, modules/
    sudo cp LenovoLegion/LenovoLegion-Daemon/lenovo-legion-daemon.service /usr/lib/systemd/system/
    sudo cp LenovoLegion/LenovoLegion-Daemon/lenovo-legion.sysusers /usr/lib/sysusers.d/lenovo-legion.conf
-   printf 'd /var/lib/lenovo-legion 0750 root legion -\nd /var/log/lenovo-legion 2750 root legion -\nd /opt/LenovoLegion/modules 0755 root root -\n' \
+   printf 'd /var/lib/lenovo-legion 2750 root legion -\nd /var/log/lenovo-legion 2750 root legion -\nd /opt/LenovoLegion/modules 0755 root root -\n' \
        | sudo tee /usr/lib/tmpfiles.d/lenovo-legion.conf
    sudo systemd-sysusers && sudo systemd-tmpfiles --create
 

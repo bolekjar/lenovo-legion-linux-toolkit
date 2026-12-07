@@ -54,7 +54,8 @@ fi
 # Settings and logs of the daemon (written by root, readable by the group legion, nothing for others); the settings
 # of the GUI and its log are in the home of every user
 mkdir -p /var/lib/lenovo-legion /var/log/lenovo-legion || exit 1
-chown root:"$GROUP" /var/lib/lenovo-legion && chmod 0750 /var/lib/lenovo-legion || exit 1
+chown root:"$GROUP" /var/lib/lenovo-legion && chmod 2750 /var/lib/lenovo-legion || exit 1
+find /var/lib/lenovo-legion /var/log/lenovo-legion -mindepth 1 -type f -exec chgrp "$GROUP" {} + || exit 1
 chown root:"$GROUP" /var/log/lenovo-legion && chmod 2750 /var/log/lenovo-legion || exit 1
 
 # Select user

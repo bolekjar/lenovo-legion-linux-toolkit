@@ -65,7 +65,7 @@ package() {
   chmod 644 $pkgdir/opt/$pkgname-$pkgver/modules/*.so
   # settings of the daemon (readable by the group legion), its logs (readable by the group legion), set by
   # systemd-tmpfiles after the group is created
-  printf 'd /var/lib/lenovo-legion 0750 root legion -\nd /var/log/lenovo-legion 2750 root legion -\nd /opt/%s/modules 0755 root root -\n' "$pkgname-$pkgver" > $pkgdir/usr/lib/tmpfiles.d/lenovo-legion.conf
+  printf 'd /var/lib/lenovo-legion 2750 root legion -\nd /var/log/lenovo-legion 2750 root legion -\nd /opt/%s/modules 0755 root root -\n' "$pkgname-$pkgver" > $pkgdir/usr/lib/tmpfiles.d/lenovo-legion.conf
 
   #daemon setings
   cp $srcdir/$pkgname/$srcname/$srcname-Daemon/lenovo-legion-daemon.service $pkgdir/usr/lib/systemd/system/
