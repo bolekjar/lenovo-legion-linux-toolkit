@@ -21,11 +21,12 @@ pub fn get<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
 
 /*
  * The change of assignments path=value: only the given fields (the daemon keeps the others). A value is JSON when it
- * parses as JSON (80, true, "text", POWER_PROFILE_CUSTOM is not JSON: a text), otherwise a text; a list is replaced
- * as a whole (--json for its elements)
+ * parses as JSON (80, true, "text", POWER_PROFILE_CUSTOM is not JSON: a text), otherwise a text. An index makes a list
+ * ("presets.1.effect=EFFECT_WAVE": [{}, {"effect": ...}]), its elements before it are empty (no change for the data
+ * which merge a list by the position, e.g. the presets of KEYBOARD_FOUR_ZONE)
  */
 pub fn change(assignments: &[String]) -> Result<Value, Error> {
-    let mut root = Map::new();
+    let mut root = Value::Object(Map::new());
 
     for assignment in assignments {
         let (path, text) = assignment.split_once('=')
@@ -41,11 +42,50 @@ pub fn change(assignments: &[String]) -> Result<Value, Error> {
         insert(&mut root, &parts, value).map_err(|conflict| Error(format!("'{path}': {conflict} is set twice")))?;
     }
 
-    Ok(Value::Object(root))
+    Ok(root)
 }
 
-fn insert(map: &mut Map<String, Value>, parts: &[String], value: Value) -> Result<(), String> {
+/*
+ * The value at the path in the target (a new field or list element), Err(segment) when it is there already or the
+ * target is another kind of value
+ */
+fn insert(target: &mut Value, parts: &[String], value: Value) -> Result<(), String> {
     let (first, rest) = parts.split_first().expect("a path has a field");
+
+    if let Ok(index) = first.parse::<usize>() {
+        if target.is_null() {
+            *target = Value::Array(Vec::new());
+        }
+
+        let Value::Array(list) = target else {
+            return Err(first.clone());
+        };
+
+        while list.len() <= index {
+            list.push(Value::Object(Map::new()));
+        }
+
+        let element = &mut list[index];
+
+        if rest.is_empty() {
+            if element.as_object().is_none_or(|map| !map.is_empty()) {
+                return Err(first.clone());
+            }
+
+            *element = value;
+            return Ok(());
+        }
+
+        return insert(element, rest, value);
+    }
+
+    if target.is_null() {
+        *target = Value::Object(Map::new());
+    }
+
+    let Value::Object(map) = target else {
+        return Err(first.clone());
+    };
 
     if rest.is_empty() {
         return match map.insert(first.clone(), value) {
@@ -54,10 +94,7 @@ fn insert(map: &mut Map<String, Value>, parts: &[String], value: Value) -> Resul
         };
     }
 
-    match map.entry(first.clone()).or_insert_with(|| Value::Object(Map::new())) {
-        Value::Object(child) => insert(child, rest, value),
-        _ => Err(first.clone()),
-    }
+    insert(map.entry(first.clone()).or_insert(Value::Null), rest, value)
 }
 
 fn segments(path: &str) -> Vec<String> {
@@ -103,5 +140,15 @@ mod tests {
         assert!(change(&["a=1".to_string(), "a=2".to_string()]).is_err());
         assert!(change(&["a.b=1".to_string(), "a=2".to_string()]).is_err());
         assert!(change(&["novalue".to_string()]).is_err());
+    }
+
+    #[test]
+    fn change_of_list_elements() {
+        let value = change(&["presets.1.effect=EFFECT_WAVE".to_string(), "presets[1].speed=3".to_string(),
+                             "active_preset=2".to_string()]).unwrap();
+
+        assert_eq!(value.to_string(), r#"{"presets":[{},{"effect":"EFFECT_WAVE","speed":3}],"active_preset":2}"#);
+        assert!(change(&["presets.0=1".to_string(), "presets.0=2".to_string()]).is_err());
+        assert!(change(&["a=1".to_string(), "a.0.b=2".to_string()]).is_err());
     }
 }

@@ -57,6 +57,8 @@ lenovo-legion-cli get RGB_CONTROLLER --request '{\"request_flags\":4095}'       
     /// Change only the given fields of a data type (the daemon checks them as a change in the application)
     #[command(after_help = "Examples:\n  lenovo-legion-cli set CPU_POWER cpu_ltp_limit.current_value=80 cpu_stp_limit.current_value=100\n  \
 lenovo-legion-cli set FAN_OPTION full_speed.current_value=true\n  lenovo-legion-cli set POWER_PROFILE current_value=POWER_PROFILE_QUIET\n  \
+lenovo-legion-cli set KEYBOARD_FOUR_ZONE active_preset=2\n  \
+lenovo-legion-cli set KEYBOARD_FOUR_ZONE presets.1.effect=EFFECT_WAVE presets.1.speed=3    preset 2 (index 1)\n  \
 lenovo-legion-cli set KEYBOARD_FOUR_ZONE --json '{\"active_preset\":2}'\n\n\
 A value is JSON when it parses as JSON (80, true, \"text\"), otherwise a text (an enum value by its name). Values out of the \
 range or not supported now are skipped by the daemon and reported.")]
