@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include <Application.h>
+#include "Paths.h"
 #include "Authorization.h"
 #include "DBus/DBusService.h"
 
@@ -61,7 +62,16 @@ Application::Application(int &argc, char *argv[]) :
     m_protocolProcessor(nullptr),
     m_protocolProcessorNotification(nullptr)
 {
-    LoggerHolder::getInstance().init(QCoreApplication::applicationDirPath().append(QDir::separator()).append(bj::framework::Application::log_dir).append(QDir::separator()).append(bj::framework::Application::apps_names[1]).append(".log").toStdString());
+    /*
+     * The settings and the logs outside of the directory of the version (Paths.h), the settings of a previous version
+     * taken over at the first start
+     */
+    Paths::createDirectories();
+
+    LoggerHolder::getInstance().init(QDir(Paths::logDir()).filePath(QString(bj::framework::Application::apps_names[1]).append(".log")).toStdString());
+
+    Paths::importLegacySettings();
+    Paths::migrateSettings();
 
 
     /*

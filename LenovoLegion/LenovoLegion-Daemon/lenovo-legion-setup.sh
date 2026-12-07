@@ -51,19 +51,11 @@ if ! getent group "$GROUP" > /dev/null; then
     echo "Group '$GROUP' was created."
 fi
 
-# Shared directories log, data: writable by root and group only
-# setgid -> new files inherit group
-APP_DIR="$(dirname "$(readlink -f "$0")")"
-for dir in "$APP_DIR/log" "$APP_DIR/data"; do
-    if [ -d "$dir" ]; then
-        chown root:"$GROUP" "$dir" && chmod 2770 "$dir" || exit 1
-
-        # Content created by older installations (files 0644/0777, other group): group legion read/write,
-        # nothing for others, owners are kept (settings of the GUI belong to the user)
-        find "$dir" -mindepth 1 -type d -exec chgrp "$GROUP" {} + -exec chmod 2770 {} + || exit 1
-        find "$dir" -mindepth 1 -type f -exec chgrp "$GROUP" {} + -exec chmod a-x,g+rw,o-rwx {} + || exit 1
-    fi
-done
+# Settings and logs of the daemon (written by root, readable by the group legion, nothing for others); the settings
+# of the GUI and its log are in the home of every user
+mkdir -p /var/lib/lenovo-legion /var/log/lenovo-legion || exit 1
+chown root:"$GROUP" /var/lib/lenovo-legion && chmod 0750 /var/lib/lenovo-legion || exit 1
+chown root:"$GROUP" /var/log/lenovo-legion && chmod 2750 /var/log/lenovo-legion || exit 1
 
 # Select user
 if [ -z "$TARGET_USER" ]; then

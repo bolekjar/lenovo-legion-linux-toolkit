@@ -25,6 +25,7 @@ SOURCES +=  \
         ProtocolProcessorNotifier.cpp \
         SysFsDriverManager.cpp \
         Settings.cpp \
+        Paths.cpp \
         main.cpp
 
 # Data providers of the framework
@@ -57,6 +58,7 @@ HEADERS += \
         ProtocolProcessorBase.h \
         ProtocolProcessorNotifier.h \
         Settings.h \
+        Paths.h \
         SysFsDriverManager.h
 
 # Data providers of the framework

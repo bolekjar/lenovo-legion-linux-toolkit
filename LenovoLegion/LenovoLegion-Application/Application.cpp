@@ -10,6 +10,7 @@
 #include "MainWindow.h"
 #include "ProtocolProcessor.h"
 #include "ProtocolProcessorNotifier.h"
+#include "Settings.h"
 
 #include <Core/LoggerHolder.h>
 #include <Core/Application.h>
@@ -29,7 +30,13 @@ Application::Application(int &argc, char *argv[]) : QApplication(argc,argv),
     m_mainWindow(nullptr),
     m_trayIcon(new QSystemTrayIcon(this))
 {
-    LoggerHolder::getInstance().init(QApplication::applicationDirPath().append(QDir::separator()).append(bj::framework::Application::log_dir).append(QDir::separator()).append(bj::framework::Application::apps_names[0]).append(".log").toStdString());
+    /*
+     * The log and the settings of the user (Settings::logPath, filePath), the settings of a previous version taken over
+     * at the first start
+     */
+    LoggerHolder::getInstance().init(Settings::logPath().toStdString());
+
+    Settings::importLegacy();
 }
 
 Application::~Application()

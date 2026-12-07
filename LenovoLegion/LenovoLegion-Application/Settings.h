@@ -39,6 +39,23 @@ protected:
 public:
 
     static const QString CONFIG_NAME;
+
+    /*
+     * The settings of the application of the user: ~/.config/LenovoLegion/LenovoLegionGui.ini (up to 2.21 one file of
+     * all users in the directory of the version, data/LenovoLegionGui.ini)
+     */
+    static QString filePath();
+
+    /*
+     * The log of the application of the user: ~/.local/state/LenovoLegion/LenovoLegion.log (created)
+     */
+    static QString logPath();
+
+    /*
+     * Without the settings file of the user: a copy of the newest settings of the directories of the versions up to
+     * 2.21 (and of the development build), its path, empty without one; called once at the start
+     */
+    static QString importLegacy();
 };
 
 

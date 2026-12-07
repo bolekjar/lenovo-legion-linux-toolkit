@@ -41,8 +41,14 @@ namespace LenovoLegionAgent {
 AgentApplication::AgentApplication(int &argc, char *argv[]) :
     QCoreApplication(argc,argv)
 {
-    LoggerHolder::getInstance().init(QCoreApplication::applicationDirPath().append(QDir::separator()).append(bj::framework::Application::log_dir)
-                                     .append(QDir::separator()).append(bj::framework::Application::apps_names[2]).append(".log").toStdString());
+    /*
+     * The log of the user (the agent runs in every session, also of the users not in the group legion)
+     */
+    const QDir state(QDir(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)).filePath("LenovoLegion"));
+
+    state.mkpath(".");
+
+    LoggerHolder::getInstance().init(state.filePath(QString(bj::framework::Application::apps_names[2]).append(".log")).toStdString());
 }
 
 bool AgentApplication::disabledByUser()

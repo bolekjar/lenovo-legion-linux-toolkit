@@ -8,6 +8,7 @@
 #include "DiagnosticsExport.h"
 
 #include "../DataProvider.h"
+#include "../Settings.h"
 
 #include "../LenovoLegion-PrepareBuild/Diagnostics.pb.h"
 #include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
@@ -246,9 +247,7 @@ DiagnosticsExport::Result DiagnosticsExport::run(const QString &archive, bool in
      */
     status("Collecting the system information…");
 
-    const QString logs = QApplication::applicationDirPath().append(QDir::separator()).append(bj::framework::Application::log_dir);
-
-    add("gui/LenovoLegion.log",readAll(QDir(logs).filePath(QString(bj::framework::Application::apps_names[0]).append(".log"))).right(900 * 1024));
+    add("gui/LenovoLegion.log",readAll(Settings::logPath()).right(900 * 1024));
     add("gui/version.txt",QString("Lenovo Legion Linux Toolkit %1\n").arg(QString::fromUtf8(bj::framework::Application::app_version)).toUtf8());
 
     add("system/system.txt",commands({ { "uname", { "-a" } }, { "cat", { "/etc/os-release" } }, { "lsmod", {} }, { "lspci", { "-nnk" } },

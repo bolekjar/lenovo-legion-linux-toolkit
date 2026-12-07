@@ -12,11 +12,14 @@
 
 
 #include <QDir>
+#include <QFileInfo>
+#include <QFile>
+#include <QStandardPaths>
 
 namespace  LenovoLegionGui {
 
 Settings::Settings(const QString &group):
-    m_settings(std::filesystem::path(QCoreApplication::applicationDirPath().toStdString()).append(bj::framework::Application::data_dir).append(CONFIG_NAME.toStdString()).string().c_str(), QSettings::IniFormat)
+    m_settings(filePath(), QSettings::IniFormat)
 {
     m_settings.setValue("LenovoLegion","LenovoLegionGui");
     m_settings.beginGroup(group);
@@ -28,6 +31,66 @@ Settings::~Settings()
 }
 
 const QString Settings::CONFIG_NAME = "LenovoLegionGui.ini";
+
+QString Settings::filePath()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)).filePath(QString("LenovoLegion/").append(CONFIG_NAME));
+}
+
+QString Settings::logPath()
+{
+    const QDir state(QDir(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)).filePath("LenovoLegion"));
+
+    state.mkpath(".");
+
+    return state.filePath(QString(bj::framework::Application::apps_names[0]).append(".log"));
+}
+
+QString Settings::importLegacy()
+{
+    if(QFileInfo::exists(filePath()))
+    {
+        return {};
+    }
+
+    QDir().mkpath(QFileInfo(filePath()).absolutePath());
+
+    /*
+     * The directories of the installed versions and the development build: the newest settings (readable by the group
+     * legion)
+     */
+    QFileInfoList candidates;
+
+    const QDir opt("/opt");
+
+    for(const QString& version : opt.entryList({ "lenovo-legion-linux-toolkit-*" },QDir::Dirs | QDir::NoDotAndDotDot))
+    {
+        candidates.append(QFileInfo(opt.filePath(version).append("/data/").append(CONFIG_NAME)));
+    }
+
+    candidates.append(QFileInfo(QDir(QCoreApplication::applicationDirPath()).filePath(QString("data/").append(CONFIG_NAME))));
+
+    const QFileInfo* newest = nullptr;
+
+    for(const QFileInfo& candidate : std::as_const(candidates))
+    {
+        if(candidate.isFile() && candidate.isReadable() && (newest == nullptr || candidate.lastModified() > newest->lastModified()))
+        {
+            newest = &candidate;
+        }
+    }
+
+    if(newest == nullptr || !QFile::copy(newest->absoluteFilePath(),filePath()))
+    {
+        return {};
+    }
+
+    QFile::setPermissions(filePath(),QFile::ReadOwner | QFile::WriteOwner);
+
+    LOG_I(QString("Settings of the application taken over from ").append(newest->absoluteFilePath()));
+
+    return newest->absoluteFilePath();
+}
 
 
 ApplicationSettings::ApplicationSettings(QObject* parent)

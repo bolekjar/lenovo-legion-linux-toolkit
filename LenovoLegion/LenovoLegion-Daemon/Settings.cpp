@@ -6,16 +6,13 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include <Settings.h>
+#include "Paths.h"
 #include <Core/Application.h>
 
 namespace LenovoLegionDaemon {
 
 Settings::Settings(const QString &group) :
-    m_settings(QCoreApplication::applicationDirPath()
-               .append(QDir::separator())
-               .append(bj::framework::Application::data_dir)
-               .append(QDir::separator())
-               .append("/LenovoLegion-Daemon.ini"), QSettings::IniFormat)
+    m_settings(Paths::settingsFile(), QSettings::IniFormat)
 {
     m_settings.setValue("LenovoLegion", "LenovoLegion-Daemon");
     m_settings.beginGroup(group);

@@ -279,10 +279,10 @@ Run the commands from the root of the repository.
    sudo cp -r LenovoLegion/Installation /opt/LenovoLegion
    sudo chmod 755 /opt/LenovoLegion/modules && sudo chmod 644 /opt/LenovoLegion/modules/*.so
 
-   # systemd service, group "legion", directories log/ data/ modules/
+   # systemd service, group "legion", directories of the settings and the logs, modules/
    sudo cp LenovoLegion/LenovoLegion-Daemon/lenovo-legion-daemon.service /usr/lib/systemd/system/
    sudo cp LenovoLegion/LenovoLegion-Daemon/lenovo-legion.sysusers /usr/lib/sysusers.d/lenovo-legion.conf
-   printf 'd /opt/LenovoLegion/log  2770 root legion -\nd /opt/LenovoLegion/data 2770 root legion -\nd /opt/LenovoLegion/modules 0755 root root -\n' \
+   printf 'd /var/lib/lenovo-legion 0750 root legion -\nd /var/log/lenovo-legion 2750 root legion -\nd /opt/LenovoLegion/modules 0755 root root -\n' \
        | sudo tee /usr/lib/tmpfiles.d/lenovo-legion.conf
    sudo systemd-sysusers && sudo systemd-tmpfiles --create
 
@@ -412,7 +412,14 @@ systemctl status lenovo-legion-daemon.service
 journalctl -u lenovo-legion-daemon.service -b
 groups          # must contain "legion", log in again after the installation
 ```
-The log of the daemon is in `/opt/LenovoLegion/log`.
+The log of the daemon is in `/var/log/lenovo-legion`, the log of the application and of the notification agent in
+`~/.local/state/LenovoLegion`.
+
+**Settings and profiles**
+Since 2.22.0 the settings and the profiles of the daemon are in `/var/lib/lenovo-legion`, the settings of the
+application in `~/.config/LenovoLegion` (every user his own): an update keeps them. Up to 2.21 every version kept them
+in its own directory `/opt/lenovo-legion-linux-toolkit-<version>/data`; the first start of 2.22.0 takes the newest of
+them over (the log of the daemon tells from where). The directories of the old versions can be removed then.
 
 **Lenovo features are grayed out ("Requires the Lenovo Legion kernel driver")**
 ```bash

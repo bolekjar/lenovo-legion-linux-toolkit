@@ -5,6 +5,7 @@
  * Author(s):
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
+#include "../Paths.h"
 #include "DataProviderDiagnostics.h"
 #include "DataProviderManager.h"
 
@@ -135,12 +136,10 @@ void DataProviderDiagnostics::collect(bool includeFirmware)
     m_jobs.clear();
     m_secrets = secrets();
 
-    const QString root = QCoreApplication::applicationDirPath().append(QDir::separator());
-
     /*
      * The log of the daemon: the current one and the newest of the previous ones
      */
-    const QDir logs(QString(root).append(bj::framework::Application::log_dir));
+    const QDir logs(Paths::logDir());
 
     addFile("daemon/LenovoLegion-Daemon.log",logs.filePath("LenovoLegion-Daemon.log"));
 
@@ -151,7 +150,7 @@ void DataProviderDiagnostics::collect(bool includeFirmware)
         addFile(QString("daemon/").append(previous.first()),logs.filePath(previous.first()));
     }
 
-    addFile("daemon/LenovoLegion-Daemon.ini",QString(root).append(bj::framework::Application::data_dir).append("/LenovoLegion-Daemon.ini"));
+    addFile("daemon/LenovoLegion-Daemon.ini",Paths::settingsFile());
 
     collectState();
 
