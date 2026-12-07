@@ -563,11 +563,39 @@ std::pair<DataProvider*,const google::protobuf::Descriptor*> dataOf(DataProvider
 
 }
 
-QString DBusService::getJson(const QString &type) const
+QString DBusService::getJson(const QString &type,const QString &request) const
 {
     const auto [provider,descriptor] = dataOf(m_dataProviderManager,dataTypes(),type);
 
-    const QByteArray                           data = provider->serializeAndGetData();
+    QByteArray data;
+
+    if(request.trimmed().isEmpty())
+    {
+        data = provider->serializeAndGetData();
+    }
+    else
+    {
+        /*
+         * The request message of the data type (legion.ui.request), from JSON
+         */
+        const auto* value       = legion::messages::DataType_descriptor()->FindValueByName(type.toStdString());
+        const auto* requestType = google::protobuf::DescriptorPool::generated_pool()->FindMessageTypeByName(value->options().GetExtension(legion::ui::request));
+
+        if(requestType == nullptr)
+        {
+            throw std::runtime_error(QString("Data type ").append(type).append(" takes no request, use Get").toStdString());
+        }
+
+        std::unique_ptr<google::protobuf::Message> message(google::protobuf::MessageFactory::generated_factory()->GetPrototype(requestType)->New());
+
+        if(const auto status = google::protobuf::util::JsonStringToMessage(request.toStdString(),message.get()); !status.ok())
+        {
+            throw std::runtime_error(std::string("Invalid JSON of the request of ").append(type.toStdString()).append(": ").append(status.message()));
+        }
+
+        data = provider->serializeAndGetData(QByteArray::fromStdString(message->SerializeAsString()));
+    }
+
     std::unique_ptr<google::protobuf::Message> message(google::protobuf::MessageFactory::generated_factory()->GetPrototype(descriptor)->New());
 
     if(!message->ParseFromArray(data.data(),static_cast<int>(data.size())))
@@ -862,6 +890,19 @@ QString DBusDataAdaptor::Get(const QString &type)
     try
     {
         return m_service->getJson(type);
+    }
+    catch(...)
+    {
+        m_service->sendErrorReply(QDBusError::InvalidArgs,errorText(std::current_exception()));
+        return {};
+    }
+}
+
+QString DBusDataAdaptor::GetWith(const QString &type, const QString &request)
+{
+    try
+    {
+        return m_service->getJson(type,request);
     }
     catch(...)
     {

@@ -47,6 +47,7 @@ pub trait Power {
         default_path = "/io/github/bolekjar/LenovoLegion")]
 pub trait Data {
     fn get(&self, data_type: &str) -> zbus::Result<String>;
+    fn get_with(&self, data_type: &str, request: &str) -> zbus::Result<String>;
     fn set(&self, data_type: &str, json: &str) -> zbus::Result<()>;
 
     #[zbus(property)]

@@ -37,13 +37,21 @@ pub enum Command {
 
     /// The data of a type as JSON, or one value by its path
     #[command(after_help = "Examples:\n  lenovo-legion-cli get CPU_POWER\n  lenovo-legion-cli get CPU_POWER cpu_ltp_limit.current_value\n  \
-lenovo-legion-cli get CPU_POWER cpu_ltp_limit.mode_descriptor_map.255.max_value\n  lenovo-legion-cli get KEYBOARD_FOUR_ZONE presets.1.effect")]
+lenovo-legion-cli get CPU_POWER cpu_ltp_limit.mode_descriptor_map.255.max_value\n  lenovo-legion-cli get KEYBOARD_FOUR_ZONE presets.1.effect\n\n\
+With a request (the data types HW_MONITORING, NVIDIA_NWML, RGB_CONTROLLER):\n  \
+lenovo-legion-cli get HW_MONITORING history --request '{\"history\":true}'                 the history of the charts\n  \
+lenovo-legion-cli get NVIDIA_NWML power_history --request '{\"power_history\":true}'     the history of the GPU power\n  \
+lenovo-legion-cli get RGB_CONTROLLER --request '{\"request_flags\":4095}'               also the state of every LED")]
     Get {
         /// Data type, e.g. CPU_POWER (lenovo-legion-cli types)
         data_type: String,
 
         /// Path of a value: fields separated by dots, a list element by its index (presets.1.effect)
         path: Option<String>,
+
+        /// The request of the data type as JSON (its request message), e.g. '{"history":true}'
+        #[arg(long)]
+        request: Option<String>,
     },
 
     /// Change only the given fields of a data type (the daemon checks them as a change in the application)

@@ -36,7 +36,7 @@ fn run(cli: Cli) -> Result<(), Error> {
             daemon.data()?.data_types()?.iter().for_each(|data_type| println!("{data_type}"));
             Ok(())
         }
-        Command::Get { data_type, path } => get(&daemon, &data_type, path.as_deref()),
+        Command::Get { data_type, path, request } => get(&daemon, &data_type, path.as_deref(), request.as_deref()),
         Command::Set { data_type, changes, json } => set(&daemon, &data_type, &changes, json.as_deref()),
         Command::Monitor => monitor(&daemon),
     }
@@ -97,9 +97,14 @@ fn data_type_name(data_type: &str) -> String {
     data_type.to_uppercase().replace('-', "_")
 }
 
-fn get(daemon: &Daemon, data_type: &str, path: Option<&str>) -> Result<(), Error> {
+fn get(daemon: &Daemon, data_type: &str, path: Option<&str>, request: Option<&str>) -> Result<(), Error> {
     let data_type = data_type_name(data_type);
-    let value: Value = serde_json::from_str(&daemon.data()?.get(&data_type)?)?;
+    let data = daemon.data()?;
+    let text = match request {
+        Some(request) => data.get_with(&data_type, request)?,
+        None => data.get(&data_type)?,
+    };
+    let value: Value = serde_json::from_str(&text)?;
 
     match path {
         None => println!("{}", json::display(&value)),

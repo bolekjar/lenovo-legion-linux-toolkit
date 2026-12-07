@@ -59,6 +59,12 @@ public:
     virtual ~DataProviderRGBController() override;
 
     virtual QByteArray serializeAndGetData(const QByteArray&)                                      override;
+
+    /*
+     * Without a request (D-Bus Data.Get, the diagnostics): everything except the state of every LED (large, changing
+     * all the time, REQUEST_STATE_FOR_ALL_LEDS)
+     */
+    virtual QByteArray serializeAndGetData()                                                       override;
     virtual QByteArray deserializeAndSetData(const QByteArray&)                                    override;
 
     virtual void init() override;

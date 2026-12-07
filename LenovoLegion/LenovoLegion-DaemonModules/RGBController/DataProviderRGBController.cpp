@@ -33,6 +33,15 @@ constexpr unsigned short LENOVO_USAGE_PER_KEY = 0x07;
     DataProviderRGBController::~DataProviderRGBController()
     {}
 
+    QByteArray DataProviderRGBController::serializeAndGetData()
+    {
+        legion::messages::RGBControllerRequest request;
+
+        request.set_request_flags(legion::messages::RGBControllerRequest::REQUEST_ALL & ~legion::messages::RGBControllerRequest::REQUEST_STATE_FOR_ALL_LEDS);
+
+        return serializeAndGetData(QByteArray::fromStdString(request.SerializeAsString()));
+    }
+
     QByteArray DataProviderRGBController::serializeAndGetData(const QByteArray& data)
     {
         legion::messages::RGBControllerResponse rgbController;

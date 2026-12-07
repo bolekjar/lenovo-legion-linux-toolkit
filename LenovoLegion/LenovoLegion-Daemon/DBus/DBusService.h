@@ -31,7 +31,8 @@ class DataProviderManager;
  *                      Windows key, logo light, power adapter); not the changes made by a client (the GUI, D-Bus, a
  *                      profile). Notify(kind, title, text) – the profile and the adapter only (compatibility),
  *  - ...Data:          every data type of the GUI as JSON (the protobuf message, the field names of the .proto): Get,
- *                      Set (only the fields to change, checked as a request of the GUI), Changed(type).
+ *                      GetWith (with a request message: histories, the state of the LEDs), Set (only the fields to
+ *                      change, checked as a request of the GUI, the skipped values are the error), Changed(type).
  * The methods go the same way as the requests of the socket (the data providers) and send the same notifications, so
  * the GUI shows a change made over D-Bus. Reading is allowed to everybody, the methods which change something only to
  * root and the members of the group legion (the same as the socket). The properties announce their changes by
@@ -104,7 +105,7 @@ public:
     /*
      * The data of a type as JSON / set from JSON (errors are thrown with a text for the reply)
      */
-    QString getJson(const QString& type) const;
+    QString getJson(const QString& type,const QString& request = {}) const;
     void    setJson(const QString& type,const QString& json);
 
 signals:
@@ -265,6 +266,12 @@ public slots:
      * The data of the type as JSON ("CPU_POWER")
      */
     QString Get(const QString& type);
+
+    /*
+     * The data of a type with a request (JSON of its request message, legion.ui.request of the data type), e.g.
+     * GetWith("HW_MONITORING", "{\"history\":true}"), GetWith("RGB_CONTROLLER", "{\"request_flags\":4095}")
+     */
+    QString GetWith(const QString& type,const QString& request);
 
     /*
      * Only the fields to change: Set("CPU_POWER", "{\"cpu_ltp_limit\":{\"current_value\":80}}")
