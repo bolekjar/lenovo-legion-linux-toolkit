@@ -10,6 +10,7 @@
 #include <Drivers/SysFsDriverLegionCpuGpu.h>
 #include <Drivers/SysFsDriverLegionOther.h>
 #include <CpuGpuLimits.h>
+#include <LimitSteps.h>
 
 #include <GPUPower.pb.h>
 
@@ -46,6 +47,8 @@ QByteArray SysFsDataProviderGPUPower::serializeAndGetData()
         CpuGpuLimits::read(gpu.m_gpu_temperature_limit,power.mutable_gpu_temperature_limit());
 
         power.set_ctgp_offset(true);
+
+        LimitSteps::fill<legion::messages::GPUPower::Limit>(power);
 
         return serializeMessage(power);
     }
@@ -185,6 +188,8 @@ QByteArray SysFsDataProviderGPUPower::serializeAndGetData()
 
         throw;
     }
+
+    LimitSteps::fill<legion::messages::GPUPower::Limit>(power);
 
     byteArray.resize(power.ByteSizeLong());
     if(!power.SerializeToArray(byteArray.data(),byteArray.size()))

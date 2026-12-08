@@ -39,6 +39,7 @@ HEADERS += \
     SysFsDataProvider.h \
     ProviderModule.h \
     CpuGpuLimits.h \
+    LimitSteps.h \
     LastRequest.h \
     Drivers/SysFsDriverLegion.h \
     Drivers/SysFsDriverCPU.h \

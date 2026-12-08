@@ -10,6 +10,7 @@
 #include <Drivers/SysFsDriverLegionCpuGpu.h>
 #include <Drivers/SysFsDriverLegionOther.h>
 #include <CpuGpuLimits.h>
+#include <LimitSteps.h>
 
 #include <KitLog.h>
 
@@ -48,6 +49,8 @@ QByteArray SysFsDataProviderCPUPower::serializeAndGetData()
         CpuGpuLimits::read(cpu.m_cpu_clp_limit,cpuPower.mutable_cpu_clp_limit());
         CpuGpuLimits::read(cpu.m_apus_pptp_limit,cpuPower.mutable_apus_pptp_limit());
         CpuGpuLimits::read(cpu.m_cpu_tmp_limit,cpuPower.mutable_cpu_tmp_limit());
+
+        LimitSteps::fill<legion::messages::CPUPower::Limit>(cpuPower);
 
         return serializeMessage(cpuPower);
     }
@@ -266,6 +269,8 @@ QByteArray SysFsDataProviderCPUPower::serializeAndGetData()
 
         throw;
     }
+
+    LimitSteps::fill<legion::messages::CPUPower::Limit>(cpuPower);
 
     byteArray.resize(cpuPower.ByteSizeLong());
     if(!cpuPower.SerializeToArray(byteArray.data(),byteArray.size()))
