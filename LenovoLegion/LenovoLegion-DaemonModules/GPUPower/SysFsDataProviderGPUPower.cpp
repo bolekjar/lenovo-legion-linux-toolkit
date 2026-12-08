@@ -216,7 +216,7 @@ QByteArray SysFsDataProviderGPUPower::deserializeAndSetData(const QByteArray &da
 
     /*
      * Older firmware: the order of Lenovo Legion Toolkit (power boost, configurable TGP, temperature), a failed
-     * write is logged and the next limits are written
+     * write does not stop the next limits, the failed ones are reported at the end
      */
     if(legacy())
     {
@@ -225,11 +225,15 @@ QByteArray SysFsDataProviderGPUPower::deserializeAndSetData(const QByteArray &da
         m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionGpu::DRIVER_NAME,true);
         auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionGpu::DRIVER_NAME,false); });
 
-        CpuGpuLimits::write(gpu.m_gpu_power_boost,power.has_gpu_power_boost(),power.gpu_power_boost());
-        CpuGpuLimits::write(gpu.m_gpu_configurable_tgp,power.has_gpu_configurable_tgp(),power.gpu_configurable_tgp());
-        CpuGpuLimits::write(gpu.m_gpu_temperature_limit,power.has_gpu_temperature_limit(),power.gpu_temperature_limit());
+        WriteBatch batch(*this);
+
+        CpuGpuLimits::write(batch,gpu.m_gpu_power_boost,power.has_gpu_power_boost(),power.gpu_power_boost(),"GPU Dynamic Boost","W");
+        CpuGpuLimits::write(batch,gpu.m_gpu_configurable_tgp,power.has_gpu_configurable_tgp(),power.gpu_configurable_tgp(),"GPU configurable TGP","W");
+        CpuGpuLimits::write(batch,gpu.m_gpu_temperature_limit,power.has_gpu_temperature_limit(),power.gpu_temperature_limit(),"GPU temperature limit","°C");
 
         m_sysFsDriverManager->processAllUdevEvents(100);
+
+        batch.finish();
         return {};
     }
 

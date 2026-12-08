@@ -297,7 +297,7 @@ QByteArray SysFsDataProviderCPUPower::deserializeAndSetData(const QByteArray &da
 
     /*
      * Older firmware: the order of Lenovo Legion Toolkit (long term, short term, peak, cross loading, APU sPPT,
-     * temperature), a failed write is logged and the next limits are written
+     * temperature), a failed write does not stop the next limits, the failed ones are reported at the end
      */
     if(legacy())
     {
@@ -306,14 +306,18 @@ QByteArray SysFsDataProviderCPUPower::deserializeAndSetData(const QByteArray &da
         m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionCpu::DRIVER_NAME,true);
         auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionCpu::DRIVER_NAME,false); });
 
-        CpuGpuLimits::write(cpu.m_cpu_ltp_limit,cpuPower.has_cpu_ltp_limit(),cpuPower.cpu_ltp_limit());
-        CpuGpuLimits::write(cpu.m_cpu_stp_limit,cpuPower.has_cpu_stp_limit(),cpuPower.cpu_stp_limit());
-        CpuGpuLimits::write(cpu.m_cpu_pp_limit,cpuPower.has_cpu_pp_limit(),cpuPower.cpu_pp_limit());
-        CpuGpuLimits::write(cpu.m_cpu_clp_limit,cpuPower.has_cpu_clp_limit(),cpuPower.cpu_clp_limit());
-        CpuGpuLimits::write(cpu.m_apus_pptp_limit,cpuPower.has_apus_pptp_limit(),cpuPower.apus_pptp_limit());
-        CpuGpuLimits::write(cpu.m_cpu_tmp_limit,cpuPower.has_cpu_tmp_limit(),cpuPower.cpu_tmp_limit());
+        WriteBatch batch(*this);
+
+        CpuGpuLimits::write(batch,cpu.m_cpu_ltp_limit,cpuPower.has_cpu_ltp_limit(),cpuPower.cpu_ltp_limit(),"CPU long term power limit","W");
+        CpuGpuLimits::write(batch,cpu.m_cpu_stp_limit,cpuPower.has_cpu_stp_limit(),cpuPower.cpu_stp_limit(),"CPU short term power limit","W");
+        CpuGpuLimits::write(batch,cpu.m_cpu_pp_limit,cpuPower.has_cpu_pp_limit(),cpuPower.cpu_pp_limit(),"CPU peak power limit","W");
+        CpuGpuLimits::write(batch,cpu.m_cpu_clp_limit,cpuPower.has_cpu_clp_limit(),cpuPower.cpu_clp_limit(),"CPU cross loading power limit","W");
+        CpuGpuLimits::write(batch,cpu.m_apus_pptp_limit,cpuPower.has_apus_pptp_limit(),cpuPower.apus_pptp_limit(),"APU sPPT power limit","W");
+        CpuGpuLimits::write(batch,cpu.m_cpu_tmp_limit,cpuPower.has_cpu_tmp_limit(),cpuPower.cpu_tmp_limit(),"CPU temperature limit","°C");
 
         m_sysFsDriverManager->processAllUdevEvents(100);
+
+        batch.finish();
         return {};
     }
 

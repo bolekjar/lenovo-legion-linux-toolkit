@@ -15,6 +15,8 @@
 #include "SysFsDataProvider.h"
 #include "Drivers/SysFsDriverLegionCpuGpu.h"
 
+#include <stdexcept>
+
 namespace LenovoLegionDaemon::Kit::CpuGpuLimits {
 
 /*
@@ -78,15 +80,48 @@ void read(const SysFsDriverLegionCpuGpu::CpuGpu::Limit& paths,Limit* limit)
 }
 
 /*
- * Write of a limit of the request (only a limit the firmware supports, the request was checked by settable)
+ * Write of a limit of the request (only a limit the firmware supports, the request was checked by settable), read back:
+ * the kernel driver verifies the write and logs a value the firmware did not apply, the user gets the reason by the
+ * batch (an error of the request, the summary of the saved settings). E.g. Legion 5 15ACH6H: the firmware takes the
+ * GPU limits of 0 W as not set and returns its default when they are read (ASL WMB4), a bug of the firmware.
  */
 template<class Limit>
-void write(const SysFsDriverLegionCpuGpu::CpuGpu::Limit& paths,bool has,const Limit& limit)
+void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionCpuGpu::CpuGpu::Limit& paths,bool has,const Limit& limit,
+           const QString& label,const QString& unit)
 {
-    if(has && paths.exists())
+    if(!has || !paths.exists())
     {
-        SysFsDataProvider::setData(paths.m_current_value,static_cast<quint32>(limit.current_value()));
+        return;
     }
+
+    const quint32 value = limit.current_value();
+
+    batch.run(label,[&paths,&unit,value] {
+        SysFsDataProvider::setData(paths.m_current_value,value);
+
+        const auto read = SysFsDataProvider::getOptionalData(paths.m_current_value);
+
+        if(!read.has_value() || read->trimmed().toUInt() == value)
+        {
+            return;
+        }
+
+        QString error = QString("%1 %2 was not applied, the firmware reads %3 %2").arg(value).arg(unit).arg(read->trimmed());
+
+        if(value == 0)
+        {
+            const auto step = SysFsDataProvider::getOptionalData(paths.m_scalar_increment);
+
+            error.append(". The firmware of this notebook takes 0 as not set and returns its default instead (a bug of the firmware)");
+
+            if(step.has_value() && step->trimmed().toUInt() > 0)
+            {
+                error.append(", the lowest value it keeps is ").append(step->trimmed()).append(' ').append(unit);
+            }
+        }
+
+        throw std::runtime_error(error.toStdString());
+    });
 }
 
 }
