@@ -452,7 +452,8 @@ SettingsPage {
             }
 
             notifications.notify("Profiles", "Preset '" + preset.name + "' applied"
-                                 + (skipped.length > 0 ? " (" + skipped.join(", ") + ")" : ""), "info")
+                                 + (skipped.length > 0 ? " in part\n" + skipped.map(reason => "- " + reason).join("\n") : ""),
+                                 skipped.length > 0 ? "warning" : "success")
             profiles.reloadAllSources()
         })
     }
@@ -467,11 +468,11 @@ SettingsPage {
     // Command to the daemon, the result in the notifications; true when done
     function command(action, name, description, done) {
         if (!profiles.sendCommand({ "action": action, "name": name, "description": description })) {
-            notifications.notify("Profile '" + name + "'", profiles.lastError.length > 0 ? profiles.lastError : "The daemon did not accept the command")
+            notifications.notify("Profiles", "Profile '" + name + "': " + (profiles.lastError.length > 0 ? profiles.lastError : "the daemon did not accept the command"))
             return false
         }
 
-        notifications.notify("Profiles", done, "info")
+        notifications.notify("Profiles", done, "success")
         return true
     }
 
@@ -500,7 +501,7 @@ SettingsPage {
                 loadedProfile = name
                 profiles.reloadAllSources()
             } else {
-                notifications.notify("Profile '" + name + "'", profiles.lastError.length > 0 ? profiles.lastError : "The daemon did not accept the command")
+                notifications.notify("Profiles", "Profile '" + name + "' not loaded: " + (profiles.lastError.length > 0 ? profiles.lastError : "the daemon did not accept the command"))
             }
         })
     }
@@ -516,8 +517,9 @@ SettingsPage {
             const skipped = profile !== undefined ? profile.skipped.length : 0
 
             notifications.notify("Profiles", skipped === 0 ? "Profile '" + page.loadedProfile + "' applied"
-                                 : "Profile '" + page.loadedProfile + "' applied, " + skipped + " settings not applied now (hover the warning of the card)",
-                                 skipped === 0 ? "info" : "warning")
+                                 : "Profile '" + page.loadedProfile + "' applied in part: " + skipped + (skipped === 1 ? " setting" : " settings")
+                                   + " not applied now\nThe warning on the card of the profile lists them.",
+                                 skipped === 0 ? "success" : "warning")
             page.loadedProfile = ""
         }
     }

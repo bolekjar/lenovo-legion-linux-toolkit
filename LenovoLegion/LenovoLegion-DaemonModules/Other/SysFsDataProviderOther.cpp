@@ -347,8 +347,9 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
         if(!ignored.isEmpty())
         {
             THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,
-                            ignored.join(", ").append(ignored.size() == 1 ? " is" : " are")
-                            .append(" not supported by the firmware of this notebook (the setting was ignored), the option is removed").toStdString());
+                            QString("Not applied\n- ").append(ignored.join(": ignored by the firmware\n- ")).append(": ignored by the firmware")
+                            .append("\nThe firmware of this notebook does not support ").append(ignored.size() == 1 ? "it" : "them")
+                            .append(", the option is removed.").toStdString());
         }
     }
 

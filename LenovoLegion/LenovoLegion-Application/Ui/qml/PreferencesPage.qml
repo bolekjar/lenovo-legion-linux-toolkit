@@ -44,7 +44,7 @@ SettingsPage {
         }
 
         if (done !== undefined)
-            notifications.notify("Daemon", done, "info")
+            notifications.notify("Daemon", done, "success")
     }
 
     // The categories of the desktop notifications are read again after a change of the application settings
@@ -747,7 +747,7 @@ SettingsPage {
                 text: "Reset Statistics"
                 onClicked: {
                     statistics.applyValues({ "reset": "all" })
-                    notifications.notify("Power Assistant", "The collected statistics were reset", "info")
+                    notifications.notify("Power Assistant", "The collected statistics were reset", "success")
                 }
             }
         }
@@ -801,7 +801,8 @@ SettingsPage {
                                           "debug_logging": false, "trace_logging": false })
 
                     notifications.notify("Settings", daemon.available ? "Settings reset to defaults"
-                                                                      : "Settings of the application reset to defaults (the daemon is not connected)", "info")
+                                                                      : "Settings of the application reset to defaults\nThe daemon is not connected, its settings were not reset.",
+                                         daemon.available ? "success" : "warning")
                 })
             }
         }

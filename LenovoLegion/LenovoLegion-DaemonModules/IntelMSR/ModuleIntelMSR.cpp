@@ -206,7 +206,11 @@ public:
 
         if(!errors.isEmpty())
         {
-            throw Error(errors.join("; ").toStdString());
+            /*
+             * The format of the messages for the client (the notifications of the GUI): the headline, the items ("- "),
+             * the explanation
+             */
+            throw Error(QString("Not applied\n- ").append(errors.join("\n- ")).append("\nUndervolting is probably disabled in the BIOS.").toStdString());
         }
 
         return {};
@@ -587,7 +591,7 @@ private:
                  * a failed write means that the CPU ignored it, usually undervolting disabled in the BIOS
                  */
                 errors.append(QString("CPU voltage offset ").append(plane.m_name).append(' ').append(QString::number(offset / 1000)).append(" mV was not applied (")
-                              .append(error).append("): undervolting is probably disabled in the BIOS"));
+                              .append(error).append(')'));
 
                 m_host.reportSkipped(QString(plane.m_name).append(" offset ").append(QString::number(offset / 1000)).append(" mV"),
                                      QString("write failed: ").append(error).append(", undervolting is probably disabled in the BIOS"));

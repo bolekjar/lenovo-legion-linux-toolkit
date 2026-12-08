@@ -113,15 +113,33 @@ void SysFsDataProvider::WriteBatch::finish()
         return;
     }
 
+    /*
+     * An error is its first line, the next lines explain it (e.g. a bug of the firmware): the items of the message for
+     * the client, the explanations once at its end (the format of the notifications of the GUI: the headline, the items
+     * "- ", the explanation); one line in the log and in the summary
+     */
     QStringList unreported;
+    QStringList explanations;
 
     for(const auto& [field,error] : std::as_const(m_failed))
     {
-        LOG_W(QString(field).append(" not set: ").append(error));
+        const QString oneLine = QString(error).replace('\n',' ');
 
-        if(!m_provider.reportSkipped(field,QString("write failed: ").append(error)))
+        LOG_W(QString(field).append(" not set: ").append(oneLine));
+
+        if(!m_provider.reportSkipped(field,QString("write failed: ").append(oneLine)))
         {
-            unreported.append(QString(field).append(": ").append(error));
+            const QStringList lines = error.split('\n',Qt::SkipEmptyParts);
+
+            unreported.append(QString(field).append(": ").append(lines.value(0)));
+
+            for(const QString& line : lines.mid(1))
+            {
+                if(!explanations.contains(line))
+                {
+                    explanations.append(line);
+                }
+            }
         }
     }
 
@@ -129,7 +147,14 @@ void SysFsDataProvider::WriteBatch::finish()
 
     if(!unreported.isEmpty())
     {
-        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,QString("Not set: ").append(unreported.join("; ")).toStdString().c_str());
+        QString message = QString("Not applied\n- ").append(unreported.join("\n- "));
+
+        if(!explanations.isEmpty())
+        {
+            message.append('\n').append(explanations.join('\n'));
+        }
+
+        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,message.toStdString().c_str());
     }
 }
 

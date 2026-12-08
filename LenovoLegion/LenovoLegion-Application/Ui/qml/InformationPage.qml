@@ -231,7 +231,7 @@ SettingsPage {
         clipboard.selectAll()
         clipboard.copy()
         clipboard.text = ""
-        notifications.notify("Copied", message, "info")
+        notifications.notify("Information", message, "success")
     }
 
     // The machine at a glance: model, maker and type, the main parts as chips, Copy All

@@ -106,17 +106,20 @@ void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionCpuGpu::C
             return;
         }
 
-        QString error = QString("%1 %2 was not applied, the firmware reads %3 %2").arg(value).arg(unit).arg(read->trimmed());
+        /*
+         * The first line is the error, the next one explains it (WriteBatch)
+         */
+        QString error = QString("the firmware keeps %3 %2 instead of %1 %2").arg(value).arg(unit).arg(read->trimmed());
 
         if(value == 0)
         {
             const auto step = SysFsDataProvider::getOptionalData(paths.m_scalar_increment);
 
-            error.append(". The firmware of this notebook takes 0 as not set and returns its default instead (a bug of the firmware)");
+            error.append("\nThe firmware of this notebook takes 0 as not set and uses its default instead (a bug of the firmware).");
 
             if(step.has_value() && step->trimmed().toUInt() > 0)
             {
-                error.append(", the lowest value it keeps is ").append(step->trimmed()).append(' ').append(unit);
+                error.append(" The lowest value it keeps is ").append(step->trimmed()).append(' ').append(unit).append('.');
             }
         }
 

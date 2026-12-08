@@ -55,14 +55,14 @@ Control {
         // a low wattage power adapter connected (the daemon tells it once, the battery indicator shows it as well)
         function onDaemonNotification(notification) {
             if (notification.action === "POWER_ADAPTER_LOW_WATTAGE") {
-                hardwareNotifications.notify("Power adapter", "Low wattage power adapter connected, the performance of the notebook is limited",
+                hardwareNotifications.notify("Power adapter", "Low wattage power adapter connected\nThe performance of the notebook is limited.",
                                              "warning", "power-adapter")
                 return
             }
 
             // The daemon loaded a profile by a rule of the automatic switching (the data are read again)
             if (notification.action === "PROFILE_LOADED_AUTOMATICALLY") {
-                hardwareNotifications.notify("Profiles", "Profile '" + notification.profile + "' loaded (" + notification.reason + ")",
+                hardwareNotifications.notify("Profiles", "Profile '" + notification.profile + "' loaded automatically\n" + shell.capitalized(notification.reason) + ".",
                                              "info", "automation")
                 return
             }
@@ -101,6 +101,11 @@ Control {
     readonly property bool perKeyKeyboard: keyboardState.available && keyboardState.value("britness.max", keyboardState.revision) > 0
 
     // Page of a navigation entry: the 4-zone keyboard page instead of the per-key one when only a 4-zone keyboard is found
+    function capitalized(text) {
+        const value = String(text ?? "")
+        return value.length > 0 ? value.charAt(0).toUpperCase() + value.slice(1) : value
+    }
+
     function pageUrl(page) {
         return page.name === "Keyboard" && !shell.perKeyKeyboard && keyboard4Zone.available ? "qrc:/ui/Keyboard4ZonePage.qml" : page.url
     }
