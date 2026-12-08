@@ -28,6 +28,10 @@ message OtherSettings
     EnableDisableValue instant_boot_usb_pd = 9  [(legion.ui.field) = { label: "Instant Boot (USB-C)",   tooltip: "The notebook turns on when a USB-C power delivery charger is connected", supported_from: "instant_boot_usb_pd.supported" }];
     EnableDisableValue flip_to_start       = 10 [(legion.ui.field) = { label: "Flip to Start",          tooltip: "The notebook turns on when the lid is opened", supported_from: "flip_to_start.supported" }];
     EnableDisableValue over_drive          = 11 [(legion.ui.field) = { label: "Display Overdrive",      tooltip: "Faster response of the display (less motion blur)", supported_from: "over_drive.supported" }];
+
+    // Lights of the firmware (lenovo_legion legion-wmi-lighting.c), only when the firmware controls them (not by USB)
+    EnableDisableValue logo_light  = 12 [(legion.ui.field) = { label: "Y Logo Light", tooltip: "The light of the Y logo on the lid", supported_from: "logo_light.supported" }];
+    EnableDisableValue ports_light = 13 [(legion.ui.field) = { label: "Ports Light",  tooltip: "The light of the ports on the back", supported_from: "ports_light.supported" }];
 }
 
 

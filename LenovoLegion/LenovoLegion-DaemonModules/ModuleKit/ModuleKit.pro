@@ -59,6 +59,7 @@ HEADERS += \
     Drivers/SysFsDriverLegionFanMode.h \
     Drivers/SysFsDriverLegionGameZone.h \
     Drivers/SysFsDriverLegionVpc.h \
+    Drivers/SysFsDriverLegionLighting.h \
     Drivers/SysFsDriverLegionHWMon.h \
     Drivers/SysFsDriverLegionCpuGpu.h \
     Drivers/SysFsDriverLegionMachineInformation.h \
@@ -90,6 +91,7 @@ SOURCES += \
     Drivers/SysFsDriverLegionFanMode.cpp \
     Drivers/SysFsDriverLegionGameZone.cpp \
     Drivers/SysFsDriverLegionVpc.cpp \
+    Drivers/SysFsDriverLegionLighting.cpp \
     Drivers/SysFsDriverLegionHWMon.cpp \
     Drivers/SysFsDriverLegionCpuGpu.cpp \
     Drivers/SysFsDriverLegionMachineInformation.cpp \

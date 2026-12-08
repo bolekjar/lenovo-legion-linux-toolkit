@@ -33,9 +33,12 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
     try {
         SysFsDriverLegionGameZone::GameZone gameZone(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
 
-        if(getData(gameZone.m_gsync.m_supported).toUShort() > 0 && getData(gameZone.m_igpuMode.m_supported).toUShort() > 0)
+        if(const Support parts = support(gameZone); parts.any())
         {
-            gpuSwitchMsg = unPackGPUSettings({static_cast<GSyncState>(getData(gameZone.m_gsync.m_current_value).toUShort()),static_cast<IGPUModeState>(getData(gameZone.m_igpuMode.m_current_value).toShort())});
+            const auto gSync    = parts.m_gSync    ? static_cast<GSyncState>(getData(gameZone.m_gsync.m_current_value).toUShort())     : GSYNC_DISABLED;
+            const auto iGPUMode = parts.m_iGPUMode ? static_cast<IGPUModeState>(getData(gameZone.m_igpuMode.m_current_value).toShort()) : IGPU_MODE_DEFAULT;
+
+            gpuSwitchMsg = unPackGPUSettings({gSync,iGPUMode});
             gpuSwitchMsg.set_supported(true);
 
             if(!m_requested.has_value() && gpuSwitchMsg.has_current())
@@ -45,9 +48,10 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
 
             /*
              * Modes shown, in the order of the radio buttons. The dGPU switched off in the BIOS: the firmware reads
-             * Hybrid (G-Sync off, iGPU mode default), the mode is Integrated Only (BIOS); only dGPU only can be set.
+             * Hybrid (G-Sync off, iGPU mode default), the mode is Integrated Only (BIOS); only dGPU only can be set
+             * (known with both parts only).
              */
-            const bool disabled = dgpuDisabled(gameZone);
+            const bool disabled = parts.m_gSync && parts.m_iGPUMode && dgpuDisabled(gameZone);
 
             gpuSwitchMsg.set_dgpu_disabled(disabled);
 
@@ -59,10 +63,7 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
             }
             else
             {
-                for(const auto mode : { legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ON,
-                                        legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ONAUTO,
-                                        legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ONIGPUONLY,
-                                        legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF })
+                for(const auto mode : modes(parts))
                 {
                     gpuSwitchMsg.add_settable_modes(mode);
                 }
@@ -136,14 +137,15 @@ QByteArray SysFsDataProviderOtherGpuSwitch::deserializeAndSetData(const QByteArr
      * since the start of the daemon both: G-Sync reads the active value until a restart, not the one written (dGPU only
      * -> iGPU only -> dGPU only would skip G-Sync on and stay in iGPU only).
      */
-    const bool pending = m_requested.has_value();
+    const bool    pending = m_requested.has_value();
+    const Support parts   = support(gameZone);
 
-    if(pending || getData(gameZone.m_gsync.m_current_value).toUShort() != packedSettings.m_gSyncState)
+    if(parts.m_gSync && (pending || getData(gameZone.m_gsync.m_current_value).toUShort() != packedSettings.m_gSyncState))
     {
         setData(gameZone.m_gsync.m_current_value,packedSettings.m_gSyncState);
     }
 
-    if(pending || getData(gameZone.m_igpuMode.m_current_value).toShort() != packedSettings.m_iGPUModeState)
+    if(parts.m_iGPUMode && (pending || getData(gameZone.m_igpuMode.m_current_value).toShort() != packedSettings.m_iGPUModeState))
     {
         setData(gameZone.m_igpuMode.m_current_value, packedSettings.m_iGPUModeState);
     }
@@ -181,7 +183,7 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
         skipField(origin,field,"unknown mode");
         gpuSwitch.clear_current();
     }
-    else if(getData(gameZone.m_gsync.m_supported).toUShort() == 0 || getData(gameZone.m_igpuMode.m_supported).toUShort() == 0)
+    else if(!support(gameZone).any())
     {
         skipField(origin,field,"not supported");
         gpuSwitch.clear_current();
@@ -191,7 +193,16 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
         skipField(origin,field,"set in the BIOS setup only");
         gpuSwitch.clear_current();
     }
-    else if(dgpuDisabled(gameZone) && gpuSwitch.current() != legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF)
+    else if(!modes(support(gameZone)).contains(gpuSwitch.current()))
+    {
+        /*
+         * A mode of the other part (e.g. iGPU only on the firmware with G-Sync only, a profile of another notebook)
+         */
+        skipField(origin,field,"not supported by the firmware of this notebook");
+        gpuSwitch.clear_current();
+    }
+    else if(const Support parts = support(gameZone); parts.m_gSync && parts.m_iGPUMode && dgpuDisabled(gameZone) &&
+            gpuSwitch.current() != legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF)
     {
         /*
          * The dGPU switched off in the BIOS: the hybrid modes have no effect (a saved setting or a profile is skipped)
@@ -199,6 +210,36 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
         skipField(origin,field,"the dGPU is switched off in the BIOS (GPU Working Mode: Integrated)");
         gpuSwitch.clear_current();
     }
+}
+
+SysFsDataProviderOtherGpuSwitch::Support SysFsDataProviderOtherGpuSwitch::support(const SysFsDriverLegionGameZone::GameZone& gameZone) const
+{
+    const auto supported = [](const std::filesystem::path& path) { return !path.empty() && getData(path).toUShort() > 0; };
+
+    return { supported(gameZone.m_gsync.m_supported), supported(gameZone.m_igpuMode.m_supported) };
+}
+
+QList<legion::messages::GpuSwitchValue_HybridModeState> SysFsDataProviderOtherGpuSwitch::modes(const Support& support)
+{
+    QList<legion::messages::GpuSwitchValue_HybridModeState> result;
+
+    if(support.any())
+    {
+        result.append(legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ON);
+    }
+
+    if(support.m_iGPUMode)
+    {
+        result.append(legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ONAUTO);
+        result.append(legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_ONIGPUONLY);
+    }
+
+    if(support.m_gSync)
+    {
+        result.append(legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF);
+    }
+
+    return result;
 }
 
 legion::messages::GpuSwitchValue SysFsDataProviderOtherGpuSwitch::unPackGPUSettings(const PackedGPUSettings &packedGPUSettings) const

@@ -55,6 +55,25 @@ private:
     legion::messages::GpuSwitchValue unPackGPUSettings(const PackedGPUSettings& packedGPUSettings) const;
 
     /*
+     * Parts of the switch the firmware has (the same as Lenovo Legion Toolkit): G-Sync (the MUX, dGPU only after a
+     * restart) and the iGPU mode (Hybrid, Auto, iGPU only at once); G-Sync only e.g. Legion 5 15ACH6H, the iGPU mode only
+     * the notebooks without the MUX
+     */
+    struct Support {
+        bool m_gSync    = false;
+        bool m_iGPUMode = false;
+
+        bool any() const { return m_gSync || m_iGPUMode; }
+    };
+
+    Support support(const SysFsDriverLegionGameZone::GameZone& gameZone) const;
+
+    /*
+     * Modes of the parts, in the order of the radio buttons
+     */
+    static QList<legion::messages::GpuSwitchValue_HybridModeState> modes(const Support& support);
+
+    /*
      * The dGPU of the firmware is not on the PCI bus (the game zone driver): switched off in the BIOS (GPU Working
      * Mode: Integrated)
      */

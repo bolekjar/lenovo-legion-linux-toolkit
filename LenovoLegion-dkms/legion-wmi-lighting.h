@@ -11,5 +11,7 @@
 
 int legion_wmi_lighting_data_driver_init(void);
 void legion_wmi_lighting_data_driver_exit(void);
+int legion_wmi_lighting_method_driver_init(void);
+void legion_wmi_lighting_method_driver_exit(void);
 
 #endif /* LEGION_WMI_LIGHTING_H_ */

@@ -18,6 +18,7 @@
 #include <QStringList>
 
 #include <optional>
+#include <tuple>
 
 
 #include <KitLog.h>
@@ -52,6 +53,25 @@ static const std::vector<std::pair<legion::messages::OtherSettings::EnableDisabl
     { &legion::messages::OtherSettings::mutable_rapid_charge,      &SysFsDriverLegionVpc::Vpc::m_rapidCharge      },
 };
 
+std::optional<SysFsDriverLegionLighting::Lighting> SysFsDataProviderOther::lighting() const
+{
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionLighting::DRIVER_NAME))
+    {
+        return std::nullopt;
+    }
+
+    return SysFsDriverLegionLighting::Lighting(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionLighting::DRIVER_NAME));
+}
+
+/*
+ * Fields of the lights of the firmware in the message
+ */
+static const std::vector<std::tuple<legion::messages::OtherSettings::EnableDisableValue* (legion::messages::OtherSettings::*)(),
+                                    const SysFsDriverLegionLighting::Lighting::Light SysFsDriverLegionLighting::Lighting::*,
+                                    const char*>> LIGHT_FIELDS = {
+    { &legion::messages::OtherSettings::mutable_logo_light,  &SysFsDriverLegionLighting::Lighting::m_logoLight,  "Y logo light" },
+    { &legion::messages::OtherSettings::mutable_ports_light, &SysFsDriverLegionLighting::Lighting::m_portsLight, "ports light"  },
+};
 
 std::optional<SysFsDriverLegionOther::Other> SysFsDataProviderOther::other() const
 {
@@ -148,6 +168,27 @@ QByteArray SysFsDataProviderOther::serializeAndGetData()
             }
         }
 
+        // Lights of the firmware: the directory of a light only when the firmware controls it
+        if(const auto lights = lighting())
+        {
+            for(const auto& [field,member,name] : LIGHT_FIELDS)
+            {
+                const auto& light = (*lights).*member;
+
+                if(light.exists())
+                {
+                    auto* value = (otherSettingsMsg.*field)();
+
+                    value->set_supported(getData(light.m_supported).toUShort() == 1);
+
+                    if(value->supported())
+                    {
+                        value->set_current(getData(light.m_current_value).toUShort() == 1);
+                    }
+                }
+            }
+        }
+
     } catch(SysFsDriver::exception_T& ex)
     {
         /*
@@ -222,6 +263,28 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
                 batch.set(feature.m_current_value, value->current(), QString::fromStdString(feature.m_current_value.parent_path().filename().string()));
                 LOG_D(QString("Setting other mode feature ").append(feature.m_current_value.parent_path().filename().c_str())
                       .append(" to: ").append(QString::number(value->current())));
+            }
+        }
+
+        m_sysFsDriverManager->processAllUdevEvents(100);
+    }
+
+    // Lights of the firmware (settable() removed the fields without the driver or the light), own uevents blocked
+    if(const auto lights = lighting())
+    {
+        m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionLighting::DRIVER_NAME,true);
+        auto cleanupLighting =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionLighting::DRIVER_NAME,false); });
+
+        for(const auto& [field,member,name] : LIGHT_FIELDS)
+        {
+            const auto* value = (otherSettingsMsg.*field)();
+
+            if(value->has_current())
+            {
+                const auto& light = (*lights).*member;
+
+                batch.set(light.m_current_value, value->current(), name);
+                LOG_D(QString("Setting the ").append(name).append(" to: ").append(QString::number(value->current())));
             }
         }
 
@@ -388,6 +451,44 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
            !checkOther(settings.mutable_over_drive(),&SysFsDriverLegionOther::Other::m_over_drive,"display overdrive"))
         {
             settings.clear_over_drive();
+        }
+    }
+
+    /*
+     * Lights of the firmware: without the driver or the light the field is skipped
+     */
+    if(settings.has_logo_light() || settings.has_ports_light())
+    {
+        const auto lights = lighting();
+
+        auto checkLight = [&](legion::messages::OtherSettings::EnableDisableValue* value,
+                              const SysFsDriverLegionLighting::Lighting::Light SysFsDriverLegionLighting::Lighting::* member,
+                              const char* field) {
+            if(!lights.has_value() || !((*lights).*member).exists())
+            {
+                value->clear_supported();
+
+                if(value->has_current())
+                {
+                    skipField(origin,QString(field).append('=').append(QString::number(value->current())),"not controlled by the firmware");
+                }
+
+                return false;
+            }
+
+            return check(true,value,((*lights).*member).m_supported,field);
+        };
+
+        if(settings.has_logo_light() &&
+           !checkLight(settings.mutable_logo_light(),&SysFsDriverLegionLighting::Lighting::m_logoLight,"Y logo light"))
+        {
+            settings.clear_logo_light();
+        }
+
+        if(settings.has_ports_light() &&
+           !checkLight(settings.mutable_ports_light(),&SysFsDriverLegionLighting::Lighting::m_portsLight,"ports light"))
+        {
+            settings.clear_ports_light();
         }
     }
 

@@ -108,7 +108,13 @@ enum legion_events_type {
 	LEGION_WMI_CPU_APU_SPPT = 4005,
 	LEGION_WMI_GPU_PB = 4010,
 	LEGION_WMI_GPU_TGP = 4011,
-	LEGION_WMI_GPU_TMP = 4012
+	LEGION_WMI_GPU_TMP = 4012,
+
+	/*
+	 * Reserve 5000 - 5999 for the lights of the firmware (legion-wmi-lighting.c, order of its lights)
+	 */
+	LEGION_WMI_LIGHTING_LOGO = 5000,
+	LEGION_WMI_LIGHTING_PORTS = 5001
 };
 
 #endif // LEGION_COMMON_H

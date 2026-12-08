@@ -7,7 +7,7 @@
  *
  * Lenovo Legion notebooks: WMI game zone (thermal mode, platform_profile), other mode (power limits and features),
  * capability data, fan curve, events (uevents), hwmon (under the other mode device),
- * lighting data (logged only).
+ * lights of the firmware (Y logo, ports).
  *
  * The module has no device of its own: module_init checks the model by DMI and registers the WMI drivers, the
  * component drivers (capability data, discrete data, fan table) before their masters (other mode, fan method).
@@ -123,6 +123,9 @@ static const struct legion_driver legion_drivers[] = {
 	  legion_wmi_cpu_gpu_driver_exit },
 	{ "lighting data", legion_wmi_lighting_data_driver_init,
 	  legion_wmi_lighting_data_driver_exit },
+	/* after the lighting data: its lights of the firmware */
+	{ "lighting method", legion_wmi_lighting_method_driver_init,
+	  legion_wmi_lighting_method_driver_exit },
 };
 
 static void legion_drivers_exit(size_t count)

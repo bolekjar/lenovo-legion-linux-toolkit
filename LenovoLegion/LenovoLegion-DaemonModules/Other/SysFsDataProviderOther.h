@@ -10,6 +10,7 @@
 #include <SysFsDataProvider.h>
 #include <Drivers/SysFsDriverLegionOther.h>
 #include <Drivers/SysFsDriverLegionVpc.h>
+#include <Drivers/SysFsDriverLegionLighting.h>
 
 #include <MessageRegistry.pb.h>
 #include <Other.pb.h>
@@ -44,6 +45,11 @@ private:
      * (the older firmware has no other mode)
      */
     std::optional<SysFsDriverLegionOther::Other> other() const;
+
+    /*
+     * Lights of the firmware (Y logo, ports), empty without the driver (the lights controlled by USB, no light)
+     */
+    std::optional<SysFsDriverLegionLighting::Lighting> lighting() const;
 
 public:
 

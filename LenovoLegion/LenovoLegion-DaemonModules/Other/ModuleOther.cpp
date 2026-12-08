@@ -14,6 +14,7 @@
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionOther.h>
 #include <Drivers/SysFsDriverLegionVpc.h>
+#include <Drivers/SysFsDriverLegionLighting.h>
 
 #include <Other.pb.h>
 
@@ -21,7 +22,8 @@ namespace LenovoLegionDaemon::Kit {
 
 /*
  * Other settings (touchpad, Win key, Legion WMI gamezone; conservation mode, rapid charge, USB charging, Fn lock, camera power,
- * ACPI device VPC2004; instant boot, flip to start, display overdrive, Legion WMI other mode). Owns notifications
+ * ACPI device VPC2004; instant boot, flip to start, display overdrive, Legion WMI other mode; Y logo and ports lights of
+ * the firmware, Legion WMI lighting method). Owns notifications
  * KEYLOCK_STATUS_CHANGE (Legion WMI event), VPC_FEATURE_CHANGED and OTHER_FEATURE_CHANGED.
  */
 class ModuleOther : public ProviderModule
@@ -35,6 +37,7 @@ public:
         drivers().addDriver(std::make_unique<SysFsDriverLegionGameZone>());
         drivers().addDriver(std::make_unique<SysFsDriverLegionVpc>());
         drivers().addDriver(std::make_unique<SysFsDriverLegionOther>());
+        drivers().addDriver(std::make_unique<SysFsDriverLegionLighting>());
 
         setProvider(std::make_unique<SysFsDataProviderOther>(&drivers()));
     }
@@ -64,6 +67,14 @@ protected:
         if(event.m_driverName == SysFsDriverLegionVpc::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::CHANGED)
         {
             return notification(legion::messages::Notification::VPC_FEATURE_CHANGED);
+        }
+
+        /*
+         * Lights of the firmware written by another client (no key of the firmware switches them)
+         */
+        if(event.m_driverName == SysFsDriverLegionLighting::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::CHANGED)
+        {
+            return notification(legion::messages::Notification::OTHER_FEATURE_CHANGED);
         }
 
         /*
@@ -105,6 +116,10 @@ protected:
         if (storage.contains("flip_to_start"))       otherSettings.mutable_flip_to_start()->set_current(storage.value("flip_to_start").toBool());
         if (storage.contains("over_drive"))          otherSettings.mutable_over_drive()->set_current(storage.value("over_drive").toBool());
 
+        // Lights of the firmware
+        if (storage.contains("logo_light"))  otherSettings.mutable_logo_light()->set_current(storage.value("logo_light").toBool());
+        if (storage.contains("ports_light")) otherSettings.mutable_ports_light()->set_current(storage.value("ports_light").toBool());
+
         return serialize(otherSettings);
     }
 
@@ -124,6 +139,9 @@ protected:
         if (otherSettings.has_instant_boot_usb_pd() && otherSettings.instant_boot_usb_pd().has_current()) storage.setValue("instant_boot_usb_pd", otherSettings.instant_boot_usb_pd().current());
         if (otherSettings.has_flip_to_start() && otherSettings.flip_to_start().has_current())             storage.setValue("flip_to_start", otherSettings.flip_to_start().current());
         if (otherSettings.has_over_drive() && otherSettings.over_drive().has_current())                   storage.setValue("over_drive", otherSettings.over_drive().current());
+
+        if (otherSettings.has_logo_light() && otherSettings.logo_light().has_current())   storage.setValue("logo_light", otherSettings.logo_light().current());
+        if (otherSettings.has_ports_light() && otherSettings.ports_light().has_current()) storage.setValue("ports_light", otherSettings.ports_light().current());
     }
 };
 
