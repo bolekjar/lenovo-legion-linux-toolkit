@@ -64,7 +64,7 @@
   throttles), when the kernel provides them.
 - Intel CPU voltage offsets (undervolt) – only the planes verified on the CPU model (the OC mailbox is specific to the
   model: an offset must measurably change the voltage) and allowed by the CPU (not locked in the BIOS). Verified so
-  far: Core Ultra 200HX (Arrow Lake, core and cache); other CPUs with `options legion_intel_msr allow_unverified=1`
+  far: Core Ultra 200HX (Arrow Lake, core, cache and integrated GPU); other CPUs with `options legion_intel_msr allow_unverified=1`
   at your own risk.
 
 **GPU (NVIDIA)**

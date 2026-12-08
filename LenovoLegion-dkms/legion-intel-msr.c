@@ -214,13 +214,18 @@ static const struct x86_cpu_id legion_intel_msr_no_uncore_write[] = {
 
 /*
  * Planes verified on a CPU model (driver_data: bits of enum legion_intel_msr_plane): at fixed frequencies under a
- * constant load an offset of -40 mV measurably changes the voltage of the core (MSR_IA32_PERF_STATUS) or the package
- * power (RAPL): tools/msr-undervolt-verify.py and tools/msr-undervolt-cache.py of the repository
+ * constant load an offset of -40 mV measurably changes the voltage of the core (MSR_IA32_PERF_STATUS), the package
+ * power or the GT power (RAPL): tools/msr-undervolt-verify.py, msr-undervolt-cache.py and msr-undervolt-planes.py of
+ * the repository
  */
 static const struct x86_cpu_id legion_intel_msr_verified[] = {
-	/* Core Ultra 9 275HX (Legion Pro 7 16IAX10H): core -35 mV, cache -1.5 W; GPU not measured */
+	/*
+	 * Core Ultra 9 275HX (Legion Pro 7 16IAX10H): core -35 mV, cache -1.5 W, GPU -0.72 W of 7.5 W (the planes 3 and
+	 * 5 do not exist, 4 refuses a write, 6 is locked)
+	 */
 	X86_MATCH_VFM(INTEL_ARROWLAKE,
-		      (BIT(LEGION_INTEL_MSR_CPU) | BIT(LEGION_INTEL_MSR_CACHE))),
+		      (BIT(LEGION_INTEL_MSR_CPU) | BIT(LEGION_INTEL_MSR_GPU) |
+		       BIT(LEGION_INTEL_MSR_CACHE))),
 	{}
 };
 
