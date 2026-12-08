@@ -63,14 +63,16 @@ SettingsPage {
         return nvml.available ? Number(nvml.value("hardware_monitor.power." + name, nvml.revision) ?? 0) / 1000 : 0
     }
 
-    // The base TGP of the card: the enforced power limit without the applied configurable TGP (the default limit of NVML
-    // includes the configurable TGP on some cards: 115 W = base 105 W + cTGP 10 W on Legion 5 15ACH6H), 0 not known
-    readonly property real enforcedTgp: nvmlPower("enforced_value")
-    readonly property real maxTgp:      nvmlPower("max_value")
+    // The base TGP of the card: the maximal power limit of NVML without the maxima of the configurable TGP and of
+    // Dynamic Boost of the firmware (Legion 5 15ACH6H: 130 - 10 - 15 = 105 W, Legion 5 15IAH7H: 140 - 35 - 25 = 80 W),
+    // 0 not known. Not the enforced limit: it includes Dynamic Boost while nvidia-powerd gives it (130 W on 15ACH6H),
+    // not the default limit: it includes the configurable TGP on some cards (115 W = 105 + 10 W on 15ACH6H).
+    readonly property real maxTgp: nvmlPower("max_value")
     readonly property real baseTgp: {
-        const applied = Number(gpuPower.daemonValue("gpu_configurable_tgp.current_value", gpuPower.revision) ?? 0)
+        const firmwareMax = limit => Number(gpuPower.value(limit + ".mode_descriptor_map[255].max_value", gpuPower.revision) ?? 0)
+        const base        = maxTgp - firmwareMax("gpu_configurable_tgp") - firmwareMax("gpu_power_boost")
 
-        return enforcedTgp > applied ? enforcedTgp - applied : 0
+        return maxTgp > 0 && base > 0 ? base : 0
     }
 
     // A limit as shown: edited in the custom mode, the default of the power profile otherwise (the same as LimitField)
@@ -94,8 +96,7 @@ SettingsPage {
         if (baseTgp <= 0)
             return "+" + ctgp + " W on top of the base TGP of the card (the base is shown when the NVIDIA GPU was awake)"
 
-        // The card does not go over the maximal power limit of NVML (Legion 5 15ACH6H: 105 + 10 + 15 W = 130 W)
-        const total = maxTgp > 0 ? Math.min(baseTgp + ctgp + boost, maxTgp) : baseTgp + ctgp + boost
+        const total = baseTgp + ctgp + boost
 
         return "Base TGP " + Math.round(baseTgp) + " W + " + ctgp + " W = " + Math.round(baseTgp + ctgp) + " W"
              + (boost > 0 ? ", up to " + Math.round(total) + " W with Dynamic Boost (+" + boost + " W)" : "")
