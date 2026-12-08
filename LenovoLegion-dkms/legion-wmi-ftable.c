@@ -28,6 +28,7 @@
 #include <linux/mutex_types.h>
 #include <linux/overflow.h>
 #include <linux/types.h>
+#include <linux/unaligned.h>
 #include <linux/wmi.h>
 
 #define LEGION_CAPABILITY_FTABLE_GUID "87fb2a6d-d802-48e7-9208-4576c5f5c8d8"
@@ -39,8 +40,29 @@ struct legion_wmi_ftable_priv {
 	struct legion_wmi_ftable_list *list;
 };
 
+/*
+ * Short row of the older firmware without the fan tables (Legion 5 15ACH6H, BIOS GKCN): a buffer of 0x22 bytes, both
+ * tables have the length 0 but the ASL keeps one point of each (Fan_Id u8, FanTable_Len u32, one u16 point, Sensor_ID
+ * u8, SensorTable_Len u32, one u16 point, DefaultFanMaxSpeed u16, CurrentFanMaxSpeed u16, ...). Only the maximal fan
+ * speed is taken, there is no fan curve.
+ */
+#define LEGION_WMI_FTABLE_SHORT_SIZE		 0x22
+#define LEGION_WMI_FTABLE_SHORT_FAN_LEN		 0x01
+#define LEGION_WMI_FTABLE_SHORT_SENSOR		 0x07
+#define LEGION_WMI_FTABLE_SHORT_SENSOR_LEN	 0x08
+#define LEGION_WMI_FTABLE_SHORT_DEFAULT_MAX_SPEED 0x0e
+#define LEGION_WMI_FTABLE_SHORT_CURRENT_MAX_SPEED 0x10
+
+struct legion_wmi_ftable_short {
+	u8 fanId;
+	u8 sensorId;
+	u16 maxSpeed;
+};
+
 struct legion_wmi_ftable_list {
 	struct mutex list_mutex; /* list R/W mutex */
+	u8 short_count;
+	struct legion_wmi_ftable_short short_rows[FAN_MAX];
 	u8 count;
 	struct legion_wmi_ftable data[];
 };
@@ -130,6 +152,17 @@ static int legion_wmi_ftable_component_bind(struct device *ftable_dev,
 				break;
 			}
 		}
+	}
+
+	/* Short rows: only without the full rows (the firmware has one layout), one per fan */
+	for (int idx = 0; !priv->list->count && idx < priv->list->short_count;
+	     idx++) {
+		const struct legion_wmi_ftable_short *row =
+			&priv->list->short_rows[idx];
+
+		(*fm_priv)->fan_max_speeds[idx].fan_id = row->fanId;
+		(*fm_priv)->fan_max_speeds[idx].sensor_id = row->sensorId;
+		(*fm_priv)->fan_max_speeds[idx].max_speed = row->maxSpeed;
 	}
 
 	return 0;
@@ -243,6 +276,21 @@ int legion_wmi_ftable_curve_limits(struct legion_wmi_ftable_list *list,
 }
 
 /**
+ * legion_wmi_ftable_count() - Number of the rows of the fan table
+ * @list: The fan table.
+ *
+ * Return: The number of the full rows (with both tables), 0 without the fan table.
+ */
+u8 legion_wmi_ftable_count(struct legion_wmi_ftable_list *list)
+{
+	if (!list)
+		return 0;
+
+	guard(mutex)(&list->list_mutex);
+	return list->count;
+}
+
+/**
  * legion_wmi_ftable_get_data_legacy() - Row of the fan table of the older firmware
  * @list: The fan table.
  * @fanId: The fan (low half of the uint32 Fan_Id, legion_wmi_ftable_fan_id()).
@@ -273,6 +321,35 @@ int legion_wmi_ftable_get_data_legacy(struct legion_wmi_ftable_list *list,
 	return -EINVAL;
 }
 
+/*
+ * Short row of the older firmware (LEGION_WMI_FTABLE_SHORT_SIZE): the fan, its sensor and the maximal speed (the
+ * current one, the default one without it); false for another object or a row without the speed
+ */
+static bool legion_wmi_ftable_read_short(const union acpi_object *obj,
+					 struct legion_wmi_ftable_short *row)
+{
+	const u8 *buffer;
+
+	if (!obj || obj->type != ACPI_TYPE_BUFFER ||
+	    obj->buffer.length != LEGION_WMI_FTABLE_SHORT_SIZE)
+		return false;
+
+	buffer = obj->buffer.pointer;
+	if (get_unaligned_le32(buffer + LEGION_WMI_FTABLE_SHORT_FAN_LEN) > 1 ||
+	    get_unaligned_le32(buffer + LEGION_WMI_FTABLE_SHORT_SENSOR_LEN) > 1)
+		return false;
+
+	row->fanId = buffer[0];
+	row->sensorId = buffer[LEGION_WMI_FTABLE_SHORT_SENSOR];
+	row->maxSpeed = get_unaligned_le16(buffer +
+					   LEGION_WMI_FTABLE_SHORT_CURRENT_MAX_SPEED);
+	if (!row->maxSpeed)
+		row->maxSpeed = get_unaligned_le16(buffer +
+						   LEGION_WMI_FTABLE_SHORT_DEFAULT_MAX_SPEED);
+
+	return row->maxSpeed != 0;
+}
+
 /**
  * legion_wmi_ftable_cache() - Cache all WMI data block information
  * @priv: lenovo-wmi-ftable driver data.
@@ -280,7 +357,8 @@ int legion_wmi_ftable_get_data_legacy(struct legion_wmi_ftable_list *list,
  *
  * Loop through each WMI data block and cache the data. Only the valid rows are
  * kept (a buffer of the row, MAX_FANCURVE_SIZE points of both tables), an
- * empty row would be taken for a fan with the ID 0.
+ * empty row would be taken for a fan with the ID 0. The short rows of the
+ * firmware without the fan tables give the maximal fan speeds only.
  *
  * Return: 0 on success, or an error.
  */
@@ -299,8 +377,28 @@ static int legion_wmi_ftable_cache(const struct legion_wmi_ftable_priv *priv,
 			return -ENODEV;
 
 		/* Arrays of the length of the row in the class (binary MOF): a buffer only */
-		if (legion_wmi_block_read(ret_obj, row, sizeof(*row), NULL, 0))
+		if (legion_wmi_block_read(ret_obj, row, sizeof(*row), NULL, 0)) {
+			struct legion_wmi_ftable_short *short_row =
+				&priv->list->short_rows[priv->list->short_count];
+
+			if (priv->list->short_count < FAN_MAX &&
+			    legion_wmi_ftable_read_short(ret_obj, short_row)) {
+				dev_dbg(&priv->wdev->dev,
+					"short row %d: fan %u, sensor %u, max speed %u\n",
+					idx, short_row->fanId,
+					short_row->sensorId,
+					short_row->maxSpeed);
+				priv->list->short_count++;
+			} else {
+				/* Another layout of the firmware: its length for a report */
+				dev_dbg(&priv->wdev->dev,
+					"row %d skipped, object type %u, buffer length %u\n",
+					idx, ret_obj->type,
+					ret_obj->type == ACPI_TYPE_BUFFER ?
+						ret_obj->buffer.length : 0);
+			}
 			continue;
+		}
 
 		if (row->lengthFanTable != MAX_FANCURVE_SIZE ||
 		    row->lengthSensorTable != MAX_FANCURVE_SIZE) {

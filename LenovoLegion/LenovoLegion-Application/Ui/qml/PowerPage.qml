@@ -52,15 +52,26 @@ SettingsPage {
 
     readonly property bool customMode: power.revision >= 0 && power.value("thermal_mode", power.revision) === 255
 
-    // The base TGP of the card: the default power limit of NVML (W), 0 not known (no NVIDIA driver, the GPU was not awake
-    // since the start of the daemon)
+    // The power limits of NVML (W), 0 not known (no NVIDIA driver, the GPU was not awake since the start of the daemon)
     DataSource {
         id: nvml
 
         dataType: "NVIDIA_NWML"
     }
 
-    readonly property real baseTgp: nvml.available ? Number(nvml.value("hardware_monitor.power.default_value", nvml.revision) ?? 0) / 1000 : 0
+    function nvmlPower(name) {
+        return nvml.available ? Number(nvml.value("hardware_monitor.power." + name, nvml.revision) ?? 0) / 1000 : 0
+    }
+
+    // The base TGP of the card: the enforced power limit without the applied configurable TGP (the default limit of NVML
+    // includes the configurable TGP on some cards: 115 W = base 105 W + cTGP 10 W on Legion 5 15ACH6H), 0 not known
+    readonly property real enforcedTgp: nvmlPower("enforced_value")
+    readonly property real maxTgp:      nvmlPower("max_value")
+    readonly property real baseTgp: {
+        const applied = Number(gpuPower.daemonValue("gpu_configurable_tgp.current_value", gpuPower.revision) ?? 0)
+
+        return enforcedTgp > applied ? enforcedTgp - applied : 0
+    }
 
     // A limit as shown: edited in the custom mode, the default of the power profile otherwise (the same as LimitField)
     function shownLimit(source,path) {
@@ -83,8 +94,11 @@ SettingsPage {
         if (baseTgp <= 0)
             return "+" + ctgp + " W on top of the base TGP of the card (the base is shown when the NVIDIA GPU was awake)"
 
+        // The card does not go over the maximal power limit of NVML (Legion 5 15ACH6H: 105 + 10 + 15 W = 130 W)
+        const total = maxTgp > 0 ? Math.min(baseTgp + ctgp + boost, maxTgp) : baseTgp + ctgp + boost
+
         return "Base TGP " + Math.round(baseTgp) + " W + " + ctgp + " W = " + Math.round(baseTgp + ctgp) + " W"
-             + (boost > 0 ? ", up to " + Math.round(baseTgp + ctgp + boost) + " W with Dynamic Boost (+" + boost + " W)" : "")
+             + (boost > 0 ? ", up to " + Math.round(total) + " W with Dynamic Boost (+" + boost + " W)" : "")
     }
 
     // Limits can be changed only in the custom thermal mode, order the same as PowerControl

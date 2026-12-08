@@ -41,6 +41,7 @@ struct legion_wmi_ftable {
 int legion_wmi_ftable_get_data(struct legion_wmi_ftable_list *list, u16 mode,
 			       u16 fanId, u16 sensorId,
 			       struct legion_wmi_ftable *output);
+u8 legion_wmi_ftable_count(struct legion_wmi_ftable_list *list);
 int legion_wmi_ftable_get_data_legacy(struct legion_wmi_ftable_list *list,
 				      u16 fanId, u16 sensorId,
 				      struct legion_wmi_ftable *output);

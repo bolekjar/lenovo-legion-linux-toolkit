@@ -377,6 +377,17 @@ static const struct attribute_group legion_sysfs_fm_group_legacy[] = {
 	{}
 };
 
+static const struct attribute_group legion_sysfs_fm_group_none[] = {
+	{}
+};
+
+/*
+ * Rows of the fan table of the older firmware with a fan curve: CPU, GPU and one more fan table (the rule of Lenovo
+ * Legion Toolkit, e.g. Legion 5 15IAH7H); the firmware without the fan tables (Legion 5 15ACH6H: Fan_Get_Table and
+ * Fan_Set_Table not implemented in the ASL) has the fan full speed only
+ */
+#define LEGION_WMI_FM_LEGACY_FAN_TABLE_ROWS 3
+
 /*
  * Groups of the fan curve of the firmware (terminated by an empty group)
  */
@@ -384,7 +395,10 @@ static const struct attribute_group *
 legion_wmi_fm_fan_curve_groups(const struct legion_wmi_fm_priv *priv)
 {
 	if (priv->legacy_platform)
-		return legion_sysfs_fm_group_legacy;
+		return legion_wmi_ftable_count(priv->ft_list) ==
+				       LEGION_WMI_FM_LEGACY_FAN_TABLE_ROWS ?
+			       legion_sysfs_fm_group_legacy :
+			       legion_sysfs_fm_group_none;
 
 	return priv->smart_fan_version == 8 ? legion_sysfs_fm_group_v2 :
 					      legion_sysfs_fm_group_v1;

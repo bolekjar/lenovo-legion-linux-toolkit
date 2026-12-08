@@ -42,6 +42,9 @@ RowLayout {
         return false
     }
 
+    // The combo box only with a preset of values: not with the preset without values alone (e.g. NONE of the power
+    // limits of a firmware without the defaults, Legion 5 15ACH6H)
+    readonly property bool fillShown: fillPresets.some(preset => Object.keys(preset.values).length > 0)
     readonly property bool fillEditable: fillPresets.some(preset => Object.keys(preset.values).length > 0 && editable(preset.values))
 
     // Preset of the shown values (after Cancel, a failed Apply or a change from elsewhere the combo box does not keep
@@ -93,12 +96,12 @@ RowLayout {
     }
 
     Label {
-        visible: bar.fillPresets.length > 0
+        visible: bar.fillShown
         text: bar.presetLabel
     }
 
     ThemedComboBox {
-        visible: bar.fillPresets.length > 0
+        visible: bar.fillShown
         implicitWidth: 180
 
         model: bar.fillPresets.map(preset => preset.text)

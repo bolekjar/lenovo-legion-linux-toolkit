@@ -32,6 +32,7 @@
 #include <linux/idr.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
+#include <linux/string.h>
 #include <linux/unaligned.h>
 #include <linux/wmi.h>
 
@@ -177,6 +178,13 @@ int legion_wmi_cpu_gpu_read(struct legion_wmi_cpu_gpu_priv *priv,
 		if (err)
 			return err;
 
+		/*
+		 * Only zeros: the firmware has no default method (Legion 5 Gen 6: the ASL does not implement it), not
+		 * defaults of 0 (a single default may be 0, e.g. the cTGP of Legion 5 15IAH7H)
+		 */
+		if (!memchr_inv(result, 0, length))
+			return -ENODATA;
+
 		return legion_wmi_cpu_gpu_value(result, length, sizeof(u32),
 					       limit->default_method_index,
 					       value) ?
@@ -313,20 +321,24 @@ int legion_wmi_cpu_gpu_write(struct legion_wmi_cpu_gpu_priv *priv,
  * @priv: The driver data.
  * @limit: The limit.
  *
+ * The firmware answers also a method it does not implement (Legion 5 Gen 6: the temperature limits), with zeros:
+ * a limit without a range (the maximum not above the minimum) can not be set and is not supported.
+ *
  * Context: Takes priv->lock.
- * Return: true when the firmware returns the current value, the minimum and the maximum.
+ * Return: true when the firmware returns the current value and a range (the maximum above the minimum).
  */
 bool legion_wmi_cpu_gpu_supported(struct legion_wmi_cpu_gpu_priv *priv,
 				 const struct legion_wmi_cpu_gpu_limit *limit)
 {
-	u32 value;
+	u32 value, min, max;
 
 	guard(mutex)(&priv->lock);
 
 	return !legion_wmi_cpu_gpu_read(priv, limit, CPU_GPU_FIELD_CURRENT,
 				       &value) &&
-	       !legion_wmi_cpu_gpu_read(priv, limit, CPU_GPU_FIELD_MIN, &value) &&
-	       !legion_wmi_cpu_gpu_read(priv, limit, CPU_GPU_FIELD_MAX, &value);
+	       !legion_wmi_cpu_gpu_read(priv, limit, CPU_GPU_FIELD_MIN, &min) &&
+	       !legion_wmi_cpu_gpu_read(priv, limit, CPU_GPU_FIELD_MAX, &max) &&
+	       max > min;
 }
 
 static int legion_wmi_cpu_gpu_probe(struct wmi_device *wdev, const void *context)
