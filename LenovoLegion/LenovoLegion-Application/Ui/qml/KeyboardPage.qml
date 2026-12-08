@@ -585,6 +585,13 @@ SettingsPage {
                     onClicked: keyboard.selected = effectRow.ledIndexes.slice()
                 }
 
+                // The row under the mouse removed (the effect removed, the effects read again): the mouse does not leave
+                // it, its LEDs would stay highlighted
+                Component.onDestruction: {
+                    if (rowMouse.containsMouse)
+                        keyboard.marked = []
+                }
+
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 8
