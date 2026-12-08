@@ -104,12 +104,19 @@ GroupBox {
         if (source.moduleError.length > 0)
             return source.moduleError
 
+        // Error of the daemon without the name of the module ("IntelMSR: kernel module ... is not loaded")
+        const error = source.lastError.replace(/^[A-Za-z]+:\s*/, "")
+        const reason = error.length > 0 ? error.charAt(0).toUpperCase() + error.slice(1) : ""
+
+        // Not available on this machine, the reason of the daemon (e.g. the firmware without the fan curve with the
+        // Lenovo Legion kernel driver loaded)
+        if (source.hardwareAbsent && reason.length > 0)
+            return reason
+
         if (source.platform === "lenovo")
             return "Requires the Lenovo Legion kernel driver (lenovo_legion)"
 
-        // Error of the daemon without the name of the module ("IntelMSR: kernel module ... is not loaded")
-        const error = source.lastError.replace(/^[A-Za-z]+:\s*/, "")
-        return error.length > 0 ? error.charAt(0).toUpperCase() + error.slice(1) : "The daemon provides no data for this group"
+        return reason.length > 0 ? reason : "The daemon provides no data for this group"
     }
 
     Component.onCompleted: {

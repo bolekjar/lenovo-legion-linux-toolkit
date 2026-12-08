@@ -35,6 +35,15 @@ QByteArray SysFsDataProviderFanCurve::serializeAndGetData()
     try {
         SysFsDriverLegionFanMode::FanMode::FanCurve fanCurve(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionFanMode::DRIVER_NAME));
 
+        /*
+         * The kernel driver without the fan curve: the firmware has none (Legion 5 15ACH6H, fan full speed only), not
+         * available with the reason, not an error
+         */
+        if(fanCurve.m_current_value.empty())
+        {
+            throw Module::NotAvailable(std::string("FanCurve: ").append(NO_FAN_CURVE));
+        }
+
         auto setValuesSteps = [](const std::filesystem::path& path,std::function<void (legion::messages::FanCurve::Default &defaultValues,const QList<QString>& values)> setter,auto map)
         {
 
@@ -208,7 +217,7 @@ void SysFsDataProviderFanCurve::writeLastAgain()
 
     const SysFsDriverLegionFanMode::FanMode::FanCurve fanCurve(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionFanMode::DRIVER_NAME));
 
-    if(!getData(fanCurve.m_current_value).isEmpty())
+    if(fanCurve.m_current_value.empty() || !getData(fanCurve.m_current_value).isEmpty())
     {
         return;
     }
@@ -315,6 +324,19 @@ SysFsDataProviderFanCurve::Limits SysFsDataProviderFanCurve::limits() const
     return result;
 }
 
+bool SysFsDataProviderFanCurve::hasFanCurve() const
+{
+    /*
+     * Kernel driver not loaded: the request fails as without the driver (not available)
+     */
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionFanMode::DRIVER_NAME))
+    {
+        return true;
+    }
+
+    return !SysFsDriverLegionFanMode::FanMode::FanCurve(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionFanMode::DRIVER_NAME)).m_current_value.empty();
+}
+
 void SysFsDataProviderFanCurve::settable(legion::messages::FanCurve &fanCurve, Origin origin) const
 {
     /*
@@ -330,6 +352,13 @@ void SysFsDataProviderFanCurve::settable(legion::messages::FanCurve &fanCurve, O
 
     if(!fanCurve.has_current_value())
     {
+        return;
+    }
+
+    if(!hasFanCurve())
+    {
+        skipField(origin,"fan curve",NO_FAN_CURVE);
+        fanCurve.clear_current_value();
         return;
     }
 

@@ -8,6 +8,7 @@
 #include "PageSources.h"
 #include "DataSource.h"
 
+#include <QRegularExpression>
 #include <QTimer>
 
 namespace LenovoLegionGui {
@@ -108,6 +109,22 @@ QString PageSources::reason() const
         if(source != nullptr && !source->moduleError().isEmpty())
         {
             return source->moduleError();
+        }
+    }
+
+    /*
+     * Not available on this machine, the reason of the daemon without the name of the module (e.g. "FanCurve: the
+     * firmware of this notebook has no fan curve ..." with the Lenovo Legion kernel driver loaded)
+     */
+    for(const auto& source : m_sources)
+    {
+        if(source != nullptr && source->hardwareAbsent() && !source->lastError().isEmpty())
+        {
+            QString reason = source->lastError();
+
+            reason.remove(QRegularExpression("^[A-Za-z]+:\\s*"));
+
+            return reason.isEmpty() ? source->lastError() : reason.left(1).toUpper() + reason.mid(1);
         }
     }
 

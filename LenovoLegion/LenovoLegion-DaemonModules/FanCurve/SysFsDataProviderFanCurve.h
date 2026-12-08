@@ -34,6 +34,13 @@ public:
 
 private:
 
+    static constexpr const char* NO_FAN_CURVE = "the firmware of this notebook has no fan curve, only the maximum fan speed";
+
+    /*
+     * The kernel driver has the fan curve (not on the firmware without the fan table, e.g. Legion 5 15ACH6H)
+     */
+    bool hasFanCurve() const;
+
     void settable(legion::messages::FanCurve& fanCurve,Origin origin) const;
 
     /*
