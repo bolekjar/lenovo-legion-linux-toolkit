@@ -82,6 +82,8 @@ package() {
   cp $srcdir/$pkgname/$srcname/$srcname-Application/LenovoLegion.desktop $pkgdir/usr/share/applications/
 
   #command line interface
-  cargo build --manifest-path $srcdir/$pkgname/lenovo-legion-cli/Cargo.toml -r
+  # debug symbols for the debug package (makepkg option debug): the release profile of cargo strips them, also the ones
+  # of DEBUG_RUSTFLAGS, without the debug info of the profile (gdb-add-index: "No debugging symbols")
+  CARGO_PROFILE_RELEASE_DEBUG=2 cargo build --manifest-path $srcdir/$pkgname/lenovo-legion-cli/Cargo.toml -r
   cp $srcdir/$pkgname/lenovo-legion-cli/target/release/lenovo-legion-cli $pkgdir/opt/$pkgname-$pkgver
 }
