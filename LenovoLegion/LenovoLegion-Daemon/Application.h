@@ -149,7 +149,7 @@ private:
     DataProviderManager*            m_dataProviderManager;
     DataProviderModules*            m_dataProviderModules;     // owned by m_dataProviderManager
     DataProviderAutomation*         m_dataProviderAutomation = nullptr;   // owned by m_dataProviderManager
-    DBusService*                    m_dbusService = nullptr;              // child
+    DBusService*                    m_dbusService;                        // child, registered on the bus by appInitImpl
 
 
     /*

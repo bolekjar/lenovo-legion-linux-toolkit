@@ -59,6 +59,7 @@ Application::Application(int &argc, char *argv[]) :
     m_sysFsDriverManager(new SysFsDriverManager(this)),
     m_dataProviderManager(new DataProviderManager(this)),
     m_dataProviderModules(nullptr),
+    m_dbusService(new DBusService(m_dataProviderManager,this)),
     m_protocolProcessor(nullptr),
     m_protocolProcessorNotification(nullptr)
 {
@@ -200,9 +201,9 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
     m_dataProviderAutomation->start();
 
     /*
-     * D-Bus facade on the system bus (optional: without the bus or its policy the daemon runs without it)
+     * D-Bus facade on the system bus, after the saved settings (optional: without the bus or its policy the daemon runs
+     * without it)
      */
-    m_dbusService = new DBusService(m_dataProviderManager,this);
     m_dbusService->start();
 }
 
