@@ -77,7 +77,8 @@
   again) and keeps the CPU frequency limits `nvidia-powerd` resets at its start.
 - Frequency of the integrated GPU: minimum, maximum and boost on Intel (i915, xe), minimum and maximum on AMD (amdgpu).
 - GPU Working Mode as in the BIOS: Dynamic with its modes Default, Auto and iGPU (set at once) and Dedicated (G-Sync,
-  after a restart, the application offers to restart); Integrated set in the BIOS is recognized.
+  after a restart, the application offers to restart); Integrated set in the BIOS is recognized. A firmware with
+  G-Sync only (e.g. Legion 5 15ACH6H) offers Hybrid and Dedicated, a firmware without G-Sync the hybrid modes only.
 
 **RGB keyboard**
 - Brightness, device profiles and the logo LED.
@@ -106,6 +107,7 @@
 
 **Other**
 - Disable the touchpad and the Windows key, Fn lock, camera power, display overdrive.
+- The Y logo and the ports lights when the firmware controls them (e.g. the Y logo of Legion 5 15ACH6H).
 - Keys reported only by the firmware work in the desktop: the camera switch (`KEY_CAMERA_ACCESS_ENABLE` /
   `DISABLE`, on-screen display of KDE / GNOME), Fn+R (`KEY_REFRESH_RATE_TOGGLE`), Fn+N and Fn+F9 (`KEY_PROG1` /
   `KEY_PROG2`, free for own shortcuts).
@@ -187,9 +189,13 @@ Tested:
 - Legion 5 15IAH7H (Gen 7, Intel Core i7-12700H, older firmware, BIOS J2CN): power profiles with Custom, CPU and GPU
   power limits (the configurable TGP on top of the base TGP of the card), fan curve, fan full speed, temperatures and
   fan speeds, 4-zone RGB keyboard, charge limit, Fn lock, camera power (Intel undervolt is locked by its BIOS)
+- Legion 5 15ACH6H (Gen 6, AMD Ryzen 5 5600H, RTX 3070 Laptop, older firmware, BIOS GKCN): power profiles with Custom,
+  CPU and GPU power limits (the configurable TGP on top of the base TGP of the card, by 5 W), fan full speed (the
+  firmware has no fan curve), temperatures and fan speeds, GPU mode (G-Sync: Hybrid / Dedicated), the Y logo light.
+  The firmware does not keep the GPU limits of 0 W (it returns its default), the application tells it.
 
 Other notebooks of Gen 8 and newer (Intel and AMD) have the same firmware interface and should work as well. Other
-notebooks of Gen 7 with the older firmware are supported experimentally, feedback is welcome.
+notebooks of Gen 6 and 7 with the older firmware are supported experimentally, feedback is welcome.
 
 The kernel module is loaded on the Legion models of its DMI table (the product family contains e.g. `16IRX9`,
 `16IAX10`, `16ARX8`, `17ACH`, …, see `legion_models` in
