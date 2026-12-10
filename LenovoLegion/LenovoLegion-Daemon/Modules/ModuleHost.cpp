@@ -64,6 +64,18 @@ bool ModuleHost::callModule(const QString &what, const std::function<void ()> &c
         call();
         return true;
     }
+    catch(const Module::NotAvailable& ex)
+    {
+        /*
+         * An expected state of the machine (e.g. the firmware without the fan curve, the settings are not saved):
+         * debug only, the same as the requests (ProtocolProcessor)
+         */
+        m_lastError = QString(what).append(" failed: ").append(ex.what());
+
+        LOG_D(QString("Module ").append(m_moduleName).append(" ").append(what).append(": not available: ").append(ex.what()));
+
+        return false;
+    }
     catch(const bj::framework::exception::Exception& ex)
     {
         error = bj::framework::exception::ExceptionBuilder::print(ex).c_str();

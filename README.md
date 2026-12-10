@@ -326,8 +326,12 @@ Run the commands from the root of the repository.
 ### What the installation changes in the system
 
 - `/etc/modprobe.d/blacklist-lenovo-legion.conf` blacklists `ideapad_laptop` and the kernel `lenovo_wmi_*` drivers.
-  Only one driver can bind a WMI device and these drivers use the same firmware interfaces as `lenovo_legion`.
-  Features of `ideapad_laptop` (e.g. battery conservation mode) are therefore not available.
+  Only one driver can bind a WMI device and these drivers use the same firmware interfaces as `lenovo_legion`. The
+  features of `ideapad_laptop` (battery conservation mode, rapid charge, USB charging, Fn lock, camera power) are
+  provided by `lenovo_legion` (ACPI device VPC2004).
+- It blacklists also `legion_laptop` of [LenovoLegionLinux](https://github.com/johnfanv2/LenovoLegionLinux) (e.g. in
+  the CachyOS kernels): it controls the same hardware (power mode, `platform_profile`, the lights, the fans, the
+  embedded controller directly) and the two drivers would change it against each other. Use one of the projects.
 - `/etc/modules-load.d/lenovo-legion.conf` loads `legion_intel_msr` and the Intel power and thermal drivers at boot.
 - `/etc/udev/rules.d/99-rapl-readonly.rules` makes the RAPL powercap files readable only by root and the group
   `legion` (`energy_uj`, CVE-2020-8694) and the power limits read-only for other tools; the daemon writes them.
@@ -443,7 +447,8 @@ grep -l '^legion$' /sys/class/hwmon/hwmon*/name
 - Not loaded on your model: the model is not in the DMI table (see [Supported notebooks](#supported-notebooks)).
 - Not built: check the kernel version (`uname -r`, 6.12+) and that the headers of the running kernel are installed.
 - Secure Boot: the DKMS modules must be signed by a key enrolled with `mokutil`, or Secure Boot disabled.
-- `ideapad_laptop` or `lenovo_wmi_*` loaded: the blacklist is missing, reboot after the installation.
+- `ideapad_laptop`, `lenovo_wmi_*` or `legion_laptop` loaded: the blacklist is missing, reboot after the installation.
+  A package of LenovoLegionLinux may load `legion_laptop` by its own configuration: remove the package.
 
 **CPU voltage offsets are not available**
 The page shows why: *locked by the BIOS* (the CPU reports that it does not allow voltage offsets, e.g. Legion 5
