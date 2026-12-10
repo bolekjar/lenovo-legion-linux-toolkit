@@ -105,11 +105,9 @@ protected:
             return;
         }
 
-        applyRaplPowerLimits(*mode);
-
         /*
          * Older firmware: the limits of the custom mode are written again (the same as God mode of Lenovo Legion
-         * Toolkit)
+         * Toolkit), before the RAPL limits take them
          */
         if(*mode == SysFsDriverLegionEvents::THERMAL_MODE_CUSTOM && legacy() && !m_lastRequest.value().isEmpty())
         {
@@ -121,6 +119,8 @@ protected:
                 LOG_W(QString("CPU power limits of the custom mode not written again: ").append(ex.what()));
             }
         }
+
+        applyRaplPowerLimits(*mode);
     }
 
     bool legacy()
@@ -160,7 +160,11 @@ protected:
     void applyRaplPowerLimits(int thermalMode = -1,bool customOnly = false)
     {
         try {
-            if(!drivers().isLoaded(SysFsDriverLegionOther::DRIVER_NAME))
+            /*
+             * The limits of the firmware: the other mode, on the older firmware the CPU method (the defaults of the
+             * modes from the default values in the different modes, the values of the custom mode)
+             */
+            if(!drivers().isLoaded(SysFsDriverLegionOther::DRIVER_NAME) && !drivers().isLoaded(SysFsDriverLegionCpu::DRIVER_NAME))
             {
                 return;
             }
