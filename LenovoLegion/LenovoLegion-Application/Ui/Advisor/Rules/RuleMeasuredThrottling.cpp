@@ -59,7 +59,7 @@ private:
     {
         const auto share = throttledShare(snapshot,window);
         const auto power = snapshot.number("POWER_STATISTICS",statisticsPath(window,"cpu_power_avg"));
-        const auto limit = snapshot.number("CPU_POWER","cpu_ltp_limit.current_value");
+        const auto limit = limitInMode(snapshot,"CPU_POWER","cpu_ltp_limit");
 
         if(!share || *share <= 10 || !power || !limit || *power >= *limit * 0.9)
         {

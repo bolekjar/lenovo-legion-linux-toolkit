@@ -6,9 +6,12 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "../Metric.h"
+#include "../Rules/Common.h"
 #include "Common.h"
 
 namespace LenovoLegionGui::Advisor::Metrics {
+
+using namespace Rules;
 
 /*
  * Highest power of the discrete GPU: the configurable TGP and the Dynamic Boost (power moved from the CPU)
@@ -23,11 +26,11 @@ public:
     int         order() const override    { return 110; }
     bool        headline() const override { return true; }
     QString     headlineText(const MetricValue& value) const override { return "GPU " + value.text; }
-    QStringList dataTypes() const override { return { "GPU_POWER", "BATTERY" }; }
+    QStringList dataTypes() const override { return { "GPU_POWER", "BATTERY", "POWER_PROFILE" }; }
 
     std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
     {
-        const auto tgp = snapshot.number("GPU_POWER","gpu_configurable_tgp.current_value");
+        const auto tgp = limitInMode(snapshot,"GPU_POWER","gpu_configurable_tgp");
 
         if(!tgp)
         {
@@ -35,7 +38,7 @@ public:
         }
 
         MetricValue value;
-        const auto  boost = snapshot.number("GPU_POWER","gpu_power_boost.current_value");
+        const auto  boost = limitInMode(snapshot,"GPU_POWER","gpu_power_boost");
 
         value.text      = watts(*tgp + boost.value_or(0));
         value.limitedBy = powerSourceLimit(snapshot);
@@ -60,11 +63,11 @@ public:
     QString     group() const override    { return "GPU"; }
     QString     label() const override    { return "Temperature limit"; }
     int         order() const override    { return 120; }
-    QStringList dataTypes() const override { return { "GPU_POWER" }; }
+    QStringList dataTypes() const override { return { "GPU_POWER", "POWER_PROFILE" }; }
 
     std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
     {
-        const auto limit = snapshot.number("GPU_POWER","gpu_temperature_limit.current_value");
+        const auto limit = limitInMode(snapshot,"GPU_POWER","gpu_temperature_limit");
 
         if(!limit)
         {

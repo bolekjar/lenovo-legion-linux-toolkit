@@ -42,6 +42,24 @@ inline int powerMode(const Snapshot& snapshot)
     return snapshot.present("POWER_PROFILE","thermal_mode") ? snapshot.value("POWER_PROFILE","thermal_mode").toInt() : MODE_UNKNOWN;
 }
 
+/*
+ * Power limit in the mode the notebook runs: the default of the mode of the firmware, the value set by the user only
+ * in the Custom mode (the other modes do not use it, the same as the daemon writes RAPL); the set value when the mode
+ * or its default is not known
+ */
+inline std::optional<double> limitInMode(const Snapshot& snapshot,const QString& dataType,const QString& limit)
+{
+    if(const int mode = powerMode(snapshot); mode != MODE_CUSTOM && mode != MODE_UNKNOWN)
+    {
+        if(const auto value = snapshot.number(dataType,QString("%1.mode_descriptor_map[%2].default_value").arg(limit).arg(mode)))
+        {
+            return value;
+        }
+    }
+
+    return snapshot.number(dataType,limit + ".current_value");
+}
+
 inline QString powerModeName(int mode)
 {
     switch(mode)

@@ -48,7 +48,7 @@ public:
     QString     group() const override    { return "Measured"; }
     QString     label() const override    { return "CPU power, last minute"; }
     int         order() const override    { return 200; }
-    QStringList dataTypes() const override { return { "POWER_STATISTICS", "CPU_POWER" }; }
+    QStringList dataTypes() const override { return { "POWER_STATISTICS", "CPU_POWER", "POWER_PROFILE" }; }
     QString     resetPart() const override { return "cpu_power"; }
 
     std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
@@ -76,7 +76,7 @@ public:
             value.text.append(", max " + watts(*max));
         }
 
-        if(const auto limit = snapshot.number("CPU_POWER","cpu_ltp_limit.current_value"))
+        if(const auto limit = limitInMode(snapshot,"CPU_POWER","cpu_ltp_limit"))
         {
             value.detail = "Sustained limit " + watts(*limit);
         }

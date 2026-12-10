@@ -74,7 +74,7 @@ std::optional<double> current(const Snapshot& snapshot,const QString& dataType,c
 
     for(const QString& limit : limits)
     {
-        const auto value = snapshot.number(dataType,limit + ".current_value");
+        const auto value = limitInMode(snapshot,dataType,limit);
 
         if(!value)
         {
@@ -174,7 +174,7 @@ QString useCase(int cpu,int gpu)
 
 QStringList assessmentDataTypes()
 {
-    return { "CPU_POWER", "GPU_POWER", "BATTERY", "CPU_PSTATE", "CPU_AMD_PSTATE", "CPU_OPTIONS" };
+    return { "CPU_POWER", "GPU_POWER", "POWER_PROFILE", "BATTERY", "CPU_PSTATE", "CPU_AMD_PSTATE", "CPU_OPTIONS" };
 }
 
 std::optional<Assessment> assess(const Snapshot& snapshot)

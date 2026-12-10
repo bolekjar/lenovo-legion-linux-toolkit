@@ -22,7 +22,7 @@ public:
 
     QString id() const override { return "measured-gpu"; }
 
-    QStringList dataTypes() const override { return { "POWER_STATISTICS", "NVIDIA_NWML", "BATTERY", "GPU_POWER" }; }
+    QStringList dataTypes() const override { return { "POWER_STATISTICS", "NVIDIA_NWML", "BATTERY", "GPU_POWER", "POWER_PROFILE" }; }
 
     QList<Finding> evaluate(const Snapshot& snapshot) const override
     {
@@ -87,7 +87,7 @@ private:
                 return;
             }
 
-            const auto tgp = snapshot.number("GPU_POWER","gpu_configurable_tgp.current_value");
+            const auto tgp = limitInMode(snapshot,"GPU_POWER","gpu_configurable_tgp");
 
             findings.append(makeFinding(QString(id()).append(":power-cap"),Severity::Info,
                                         "The discrete GPU runs at its power limit",

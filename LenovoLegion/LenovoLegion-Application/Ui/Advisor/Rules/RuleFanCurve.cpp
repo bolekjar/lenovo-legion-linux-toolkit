@@ -107,7 +107,7 @@ private:
 
     void lowForLimits(const Snapshot& snapshot,QList<Finding>& findings,const int* points) const
     {
-        const auto longTerm    = snapshot.number("CPU_POWER","cpu_ltp_limit.current_value");
+        const auto longTerm    = limitInMode(snapshot,"CPU_POWER","cpu_ltp_limit");
         const auto performance = snapshot.number("CPU_POWER",QString("cpu_ltp_limit.mode_descriptor_map[%1].default_value").arg(MODE_PERFORMANCE));
 
         if(!longTerm || !performance || *longTerm < *performance)

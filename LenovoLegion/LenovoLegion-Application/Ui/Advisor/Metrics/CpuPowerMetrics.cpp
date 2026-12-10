@@ -6,9 +6,12 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "../Metric.h"
+#include "../Rules/Common.h"
 #include "Common.h"
 
 namespace LenovoLegionGui::Advisor::Metrics {
+
+using namespace Rules;
 
 /*
  * Sustained power of the CPU: the long term limit (Intel PL1, AMD SPL) of the mode the notebook runs. The value of the
@@ -28,7 +31,7 @@ public:
 
     std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
     {
-        const auto longTerm = snapshot.number("CPU_POWER","cpu_ltp_limit.current_value");
+        const auto longTerm = limitInMode(snapshot,"CPU_POWER","cpu_ltp_limit");
 
         if(!longTerm)
         {
@@ -39,7 +42,7 @@ public:
         double      effective = *longTerm;
         QStringList limits;
 
-        if(const auto shortTerm = snapshot.number("CPU_POWER","cpu_stp_limit.current_value"); shortTerm && *shortTerm < effective)
+        if(const auto shortTerm = limitInMode(snapshot,"CPU_POWER","cpu_stp_limit"); shortTerm && *shortTerm < effective)
         {
             effective = *shortTerm;
             limits.append("the Short Term power limit");
@@ -53,7 +56,7 @@ public:
         value.text      = watts(effective);
         value.limitedBy = limits.join(", ");
 
-        if(const auto crossLoading = snapshot.number("CPU_POWER","cpu_clp_limit.current_value"); crossLoading && *crossLoading < effective)
+        if(const auto crossLoading = limitInMode(snapshot,"CPU_POWER","cpu_clp_limit"); crossLoading && *crossLoading < effective)
         {
             value.detail = "While the GPU is loaded as well: " + watts(*crossLoading) + " (Cross Loading limit)";
         }
@@ -73,11 +76,11 @@ public:
     QString     group() const override    { return "CPU"; }
     QString     label() const override    { return "Short term power"; }
     int         order() const override    { return 20; }
-    QStringList dataTypes() const override { return { "CPU_POWER", "BATTERY" }; }
+    QStringList dataTypes() const override { return { "CPU_POWER", "BATTERY", "POWER_PROFILE" }; }
 
     std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
     {
-        const auto shortTerm = snapshot.number("CPU_POWER","cpu_stp_limit.current_value");
+        const auto shortTerm = limitInMode(snapshot,"CPU_POWER","cpu_stp_limit");
 
         if(!shortTerm)
         {
@@ -88,7 +91,7 @@ public:
         double      effective = *shortTerm;
         QStringList limits;
 
-        if(const auto peak = snapshot.number("CPU_POWER","cpu_pp_limit.current_value"); peak && *peak < effective)
+        if(const auto peak = limitInMode(snapshot,"CPU_POWER","cpu_pp_limit"); peak && *peak < effective)
         {
             effective = *peak;
             limits.append("the Peak power limit");
@@ -117,11 +120,11 @@ public:
     QString     group() const override    { return "CPU"; }
     QString     label() const override    { return "Throttling temperature"; }
     int         order() const override    { return 40; }
-    QStringList dataTypes() const override { return { "CPU_POWER", "CPU_TCC" }; }
+    QStringList dataTypes() const override { return { "CPU_POWER", "CPU_TCC", "POWER_PROFILE" }; }
 
     std::optional<MetricValue> evaluate(const Snapshot& snapshot) const override
     {
-        const auto limit  = snapshot.number("CPU_POWER","cpu_tmp_limit.current_value");
+        const auto limit  = limitInMode(snapshot,"CPU_POWER","cpu_tmp_limit");
         const auto tjmax  = snapshot.number("CPU_TCC","tjmax");
         const auto offset = snapshot.number("CPU_TCC","offset");
 
