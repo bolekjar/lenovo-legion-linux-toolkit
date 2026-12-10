@@ -15,6 +15,7 @@
 #include "legion-common.h"
 #include "legion-wmi-fm.h"
 #include "legion-wmi-platform.h"
+#include "legion-debugfs.h"
 
 #include <linux/acpi.h>
 #include <linux/cleanup.h>
@@ -38,6 +39,7 @@ static_assert(sizeof(struct legion_wmi_ftable) == 0x3e);
 struct legion_wmi_ftable_priv {
 	struct wmi_device *wdev;
 	struct legion_wmi_ftable_list *list;
+	struct legion_firmware_data firmware; /* the rows for the diagnostics (debugfs) */
 };
 
 /*
@@ -362,9 +364,11 @@ static bool legion_wmi_ftable_read_short(const union acpi_object *obj,
  *
  * Return: 0 on success, or an error.
  */
-static int legion_wmi_ftable_cache(const struct legion_wmi_ftable_priv *priv,
+static int legion_wmi_ftable_cache(struct legion_wmi_ftable_priv *priv,
 				   int instances)
 {
+	struct legion_firmware_data *firmware = &priv->firmware;
+
 	guard(mutex)
 		(&priv->list->list_mutex);
 	for (int idx = 0; idx < instances; idx++) {
@@ -373,6 +377,7 @@ static int legion_wmi_ftable_cache(const struct legion_wmi_ftable_priv *priv,
 		union acpi_object *ret_obj __free(kfree) = NULL;
 
 		ret_obj = wmidev_block_query(priv->wdev, idx);
+		legion_firmware_data_add_block(firmware, idx, ret_obj);
 		if (!ret_obj)
 			return -ENODEV;
 
@@ -383,31 +388,42 @@ static int legion_wmi_ftable_cache(const struct legion_wmi_ftable_priv *priv,
 
 			if (priv->list->short_count < FAN_MAX &&
 			    legion_wmi_ftable_read_short(ret_obj, short_row)) {
-				dev_dbg(&priv->wdev->dev,
-					"short row %d: fan %u, sensor %u, max speed %u\n",
-					idx, short_row->fanId,
-					short_row->sensorId,
-					short_row->maxSpeed);
+				legion_firmware_data_printf(firmware,
+							    "  short row: fan %u, sensor %u, max speed %u\n",
+							    short_row->fanId,
+							    short_row->sensorId,
+							    short_row->maxSpeed);
 				priv->list->short_count++;
 			} else {
-				/* Another layout of the firmware: its length for a report */
-				dev_dbg(&priv->wdev->dev,
-					"row %d skipped, object type %u, buffer length %u\n",
-					idx, ret_obj->type,
-					ret_obj->type == ACPI_TYPE_BUFFER ?
-						ret_obj->buffer.length : 0);
+				/* Another layout of the firmware */
+				legion_firmware_data_printf(firmware,
+							    "  skipped: another layout\n");
 			}
 			continue;
 		}
 
 		if (row->lengthFanTable != MAX_FANCURVE_SIZE ||
 		    row->lengthSensorTable != MAX_FANCURVE_SIZE) {
-			dev_dbg(&priv->wdev->dev,
-				"row %d skipped, table lengths %u / %u\n", idx,
-				row->lengthFanTable, row->lengthSensorTable);
+			legion_firmware_data_printf(firmware,
+						    "  skipped: table lengths %u / %u\n",
+						    row->lengthFanTable,
+						    row->lengthSensorTable);
 			continue;
 		}
 
+		legion_firmware_data_printf(firmware,
+					    "  row: mode %u, fan %u, sensor %u, upward %u..%u, downward %u..%u\n  fan table:",
+					    row->mode, row->fanId, row->sensorId,
+					    row->startUpward, row->endUpward,
+					    row->startDownward, row->endDownward);
+		for (int point = 0; point < MAX_FANCURVE_SIZE; point++)
+			legion_firmware_data_printf(firmware, " %u",
+						    row->fanTableData[point]);
+		legion_firmware_data_printf(firmware, "\n  sensor table:");
+		for (int point = 0; point < MAX_FANCURVE_SIZE; point++)
+			legion_firmware_data_printf(firmware, " %u",
+						    row->sensorTableData[point]);
+		legion_firmware_data_printf(firmware, "\n");
 		priv->list->count++;
 	}
 
@@ -475,17 +491,28 @@ static int legion_wmi_ftable_probe(struct wmi_device *wdev, const void *context)
 	priv->wdev = wdev;
 	dev_set_drvdata(&wdev->dev, priv);
 
-	const int ret = legion_wmi_ftable_setup(priv);
+	int ret = legion_firmware_data_init(&wdev->dev, &priv->firmware);
 
 	if (ret)
 		return ret;
 
-	return component_add(&wdev->dev, &legion_wmi_ftable_component_ops);
+	ret = legion_wmi_ftable_setup(priv);
+	if (ret)
+		return ret;
+
+	legion_firmware_data_publish(&wdev->dev, &priv->firmware);
+
+	ret = component_add(&wdev->dev, &legion_wmi_ftable_component_ops);
+	if (ret)
+		legion_firmware_data_remove(&wdev->dev);
+
+	return ret;
 }
 
 static void legion_wmi_ftable_remove(struct wmi_device *wdev)
 {
 	component_del(&wdev->dev, &legion_wmi_ftable_component_ops);
+	legion_firmware_data_remove(&wdev->dev);
 }
 
 static const struct wmi_device_id legion_wmi_ftable_id_table[] = {

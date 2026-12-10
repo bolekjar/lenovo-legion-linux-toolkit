@@ -205,7 +205,7 @@ Popup {
                 ThemedToolTip {
                     visible: parent.hovered
                     delay: 500
-                    text: "Export Diagnostics\nOne archive (.tar.gz) to attach to a bug report: the logs of the application and of the daemon, the settings and the profiles, the state of all settings, dmesg, the journal, the kernel modules, the PCI devices and the CPU frequencies.\n\nThe serial numbers, the UUID, the host name and the user name are replaced by ***."
+                    text: "Export Diagnostics\nOne archive (.tar.gz) to attach to a bug report: the logs of the application and of the daemon, the settings and the profiles, the state of all settings, the data the kernel module read from the firmware, dmesg, the journal, the kernel modules, the PCI devices and the CPU frequencies.\n\nThe serial numbers, the UUID, the host name and the user name are replaced by ***."
                 }
             }
 

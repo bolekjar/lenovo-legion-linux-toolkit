@@ -12,7 +12,7 @@
  * (Get / Set_Lighting_Current_Status). A light of the control interface 0 is
  * controlled by USB (RGB keyboard, Lenovo Spectrum), not by the firmware.
  *
- * The instances are logged (dynamic debug). The Y logo and the ports are offered
+ * The instances are in debugfs (legion-debugfs.c). The Y logo and the ports are offered
  * when the firmware has their instance with the control interface 1 and the
  * type 0 (the rule of Lenovo Legion Toolkit, e.g. the Y logo of Legion 5
  * 15ACH6H): firmware attributes
@@ -22,6 +22,7 @@
  */
 #include "legion-wmi-lighting.h"
 #include "legion-wmi-lighting-sysfs.h"
+#include "legion-debugfs.h"
 #include "legion-wmi-helpers.h"
 
 #include <linux/acpi.h>
@@ -74,9 +75,11 @@ static_assert(sizeof(struct legion_wmi_lighting_data) == 7);
 static const u8 legion_wmi_lighting_fields[] = { 1, 1, 1, 1, 1, 1, 1 };
 
 /*
- * Read and log the instances of the data block
+ * Read the instances of the data block, for the diagnostics as the firmware
+ * returned them and as the driver took them (debugfs firmware_data)
  */
-static int legion_wmi_lighting_data_read(struct wmi_device *wdev)
+static int legion_wmi_lighting_data_read(struct wmi_device *wdev,
+					 struct legion_firmware_data *firmware)
 {
 	const int count = wmidev_instance_count(wdev);
 	struct legion_wmi_lighting_data data;
@@ -88,23 +91,27 @@ static int legion_wmi_lighting_data_read(struct wmi_device *wdev)
 		union acpi_object *obj __free(kfree) =
 			wmidev_block_query(wdev, idx);
 
+		legion_firmware_data_add_block(firmware, idx, obj);
+
 		if (legion_wmi_block_read(obj, &data, sizeof(data),
 					  legion_wmi_lighting_fields,
 					  ARRAY_SIZE(legion_wmi_lighting_fields))) {
-			dev_dbg(&wdev->dev, "light %d: no data\n", idx);
+			legion_firmware_data_printf(firmware, "  light: no data\n");
 			continue;
 		}
 
 		if (data.id == LEGION_WMI_LIGHTING_ID_NONE) {
-			dev_dbg(&wdev->dev, "light %d: not present\n", idx);
+			legion_firmware_data_printf(firmware, "  light: not present\n");
 			continue;
 		}
 
-		dev_dbg(&wdev->dev,
-			"light %d: ID %u, control interface %u, type %u, states %u, default state %u, brightness levels %u, default brightness %u\n",
-			idx, data.id, data.control_interface, data.type,
-			data.state_type_num, data.default_state,
-			data.brightness_level, data.default_brightness_level);
+		legion_firmware_data_printf(firmware,
+					    "  light: ID %u, control interface %u, type %u, states %u, default state %u, brightness levels %u, default brightness %u\n",
+					    data.id, data.control_interface,
+					    data.type, data.state_type_num,
+					    data.default_state,
+					    data.brightness_level,
+					    data.default_brightness_level);
 
 		if (data.control_interface != LEGION_WMI_LIGHTING_INTERFACE_FIRMWARE ||
 		    data.type != LEGION_WMI_LIGHTING_TYPE_SWITCH)
@@ -121,7 +128,28 @@ static int legion_wmi_lighting_data_read(struct wmi_device *wdev)
 static int legion_wmi_lighting_data_probe(struct wmi_device *wdev,
 					  const void *context)
 {
-	return legion_wmi_lighting_data_read(wdev);
+	struct legion_firmware_data *firmware;
+	int err;
+
+	firmware = devm_kzalloc(&wdev->dev, sizeof(*firmware), GFP_KERNEL);
+	if (!firmware)
+		return -ENOMEM;
+
+	err = legion_firmware_data_init(&wdev->dev, firmware);
+	if (err)
+		return err;
+
+	err = legion_wmi_lighting_data_read(wdev, firmware);
+	if (err)
+		return err;
+
+	legion_firmware_data_publish(&wdev->dev, firmware);
+	return 0;
+}
+
+static void legion_wmi_lighting_data_remove(struct wmi_device *wdev)
+{
+	legion_firmware_data_remove(&wdev->dev);
 }
 
 static const struct wmi_device_id legion_wmi_lighting_data_id_table[] = {
@@ -136,6 +164,7 @@ static struct wmi_driver legion_wmi_lighting_data_driver = {
 	},
 	.id_table = legion_wmi_lighting_data_id_table,
 	.probe = legion_wmi_lighting_data_probe,
+	.remove = legion_wmi_lighting_data_remove,
 	.no_singleton = true,
 };
 

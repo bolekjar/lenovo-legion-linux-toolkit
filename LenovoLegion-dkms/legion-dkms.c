@@ -17,6 +17,7 @@
  */
 #include "legion-kernel-version.h"
 #include "legion-acpi-vpc.h"
+#include "legion-debugfs.h"
 #include "legion-wmi-cpu-gpu.h"
 #include "legion-firmware-attributes-class.h"
 #include "legion-wmi-capdata00.h"
@@ -146,6 +147,8 @@ static int __init legion_init(void)
 	if (err)
 		return err;
 
+	legion_debugfs_init();
+
 	for (i = 0; i < ARRAY_SIZE(legion_drivers); i++) {
 		err = legion_drivers[i].init();
 		if (err) {
@@ -159,6 +162,7 @@ static int __init legion_init(void)
 
 err_drivers:
 	legion_drivers_exit(i);
+	legion_debugfs_exit();
 	legion_firmware_attributes_class_exit();
 	return err;
 }
@@ -166,6 +170,7 @@ err_drivers:
 static void __exit legion_exit(void)
 {
 	legion_drivers_exit(ARRAY_SIZE(legion_drivers));
+	legion_debugfs_exit();
 	legion_firmware_attributes_class_exit();
 }
 

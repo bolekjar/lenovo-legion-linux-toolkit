@@ -41,6 +41,11 @@ const QStringList ACPI_TABLES = { "DSDT", "SSDT", "FACP", "APIC", "MCFG", "HPET"
 
 const QStringList DMI_PRIVATE = { "product_serial", "board_serial", "chassis_serial", "product_uuid" };
 
+/*
+ * Firmware data of the kernel module lenovo_legion (legion-debugfs.c): a directory per device with firmware_data
+ */
+constexpr const char* FIRMWARE_DATA_DIR = "/sys/kernel/debug/lenovo_legion";
+
 QByteArray readAll(const QString& path)
 {
     QFile file(path);
@@ -160,6 +165,17 @@ void DataProviderDiagnostics::collect(bool includeFirmware)
 
     addText("system/dmi.txt",&DataProviderDiagnostics::dmi);
     addText("system/firmware-attributes.txt",&DataProviderDiagnostics::firmwareAttributes);
+
+    /*
+     * The data the kernel module read from the firmware (WMI data blocks as the firmware returned them and as the
+     * driver took them, e.g. the lights and the fan table), debugfs of lenovo_legion
+     */
+    const QDir firmwareData(FIRMWARE_DATA_DIR);
+
+    for(const QString& device : firmwareData.entryList(QDir::Dirs | QDir::NoDotAndDotDot,QDir::Name))
+    {
+        addFile(QString("system/firmware-data/").append(device).append(".txt"),QDir(firmwareData.filePath(device)).filePath("firmware_data"),true);
+    }
 
     if(includeFirmware)
     {
