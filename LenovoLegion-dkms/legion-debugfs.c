@@ -20,6 +20,7 @@
 
 #define LEGION_DEBUGFS_ROOT "lenovo_legion"
 #define LEGION_FIRMWARE_DATA_NAME "firmware_data"
+/* First size of the text, doubled when the text needs more (e.g. 15 rows of the fan table of 16IAX10H) */
 #define LEGION_FIRMWARE_DATA_SIZE PAGE_SIZE
 
 /* Bytes of a line of the hex dump of a buffer */
@@ -54,7 +55,32 @@ int legion_firmware_data_init(struct device *dev,
 
 	data->blob.size = 0;
 	data->capacity = LEGION_FIRMWARE_DATA_SIZE;
+	data->dev = dev;
 	return 0;
+}
+
+/*
+ * Room for a text of the length in the buffer (with its terminating zero), false when the buffer can not grow
+ */
+static bool legion_firmware_data_reserve(struct legion_firmware_data *data,
+					 size_t length)
+{
+	size_t capacity = data->capacity;
+	void *text;
+
+	if (data->blob.size + length < capacity)
+		return true;
+
+	while (data->blob.size + length >= capacity)
+		capacity *= 2;
+
+	text = devm_krealloc(data->dev, data->blob.data, capacity, GFP_KERNEL);
+	if (!text)
+		return false;
+
+	data->blob.data = text;
+	data->capacity = capacity;
+	return true;
 }
 
 /**
@@ -62,15 +88,25 @@ int legion_firmware_data_init(struct device *dev,
  * @data: The firmware data (without the text: nothing).
  * @fmt: The format.
  *
- * A text over the size of the buffer is cut.
+ * The buffer grows with the text; only when it can not grow, the text is cut.
  */
 void legion_firmware_data_printf(struct legion_firmware_data *data,
 				 const char *fmt, ...)
 {
 	va_list args;
+	int length;
 
 	if (!data->blob.data)
 		return;
+
+	va_start(args, fmt);
+	length = vsnprintf(NULL, 0, fmt, args);
+	va_end(args);
+
+	if (length <= 0)
+		return;
+
+	legion_firmware_data_reserve(data, length);
 
 	va_start(args, fmt);
 	data->blob.size += vscnprintf((char *)data->blob.data + data->blob.size,

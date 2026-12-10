@@ -19,11 +19,13 @@ union acpi_object;
 /**
  * struct legion_firmware_data - Text of the data a driver read from the firmware
  * @blob: The text for debugfs (data, size: its length).
- * @capacity: Size of the text buffer.
+ * @capacity: Size of the text buffer, it grows with the text.
+ * @dev: The device of the buffer (devm).
  */
 struct legion_firmware_data {
 	struct debugfs_blob_wrapper blob;
 	size_t capacity;
+	struct device *dev;
 };
 
 void legion_debugfs_init(void);
