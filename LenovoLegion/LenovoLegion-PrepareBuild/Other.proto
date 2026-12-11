@@ -32,6 +32,24 @@ message OtherSettings
     // Lights of the firmware (lenovo_legion legion-wmi-lighting.c), only when the firmware controls them (not by USB)
     EnableDisableValue logo_light  = 12 [(legion.ui.field) = { label: "Y Logo Light", tooltip: "The light of the Y logo on the lid", supported_from: "logo_light.supported" }];
     EnableDisableValue ports_light = 13 [(legion.ui.field) = { label: "Ports Light",  tooltip: "The light of the ports on the back", supported_from: "ports_light.supported" }];
+
+    // White keyboard backlight of the firmware (an RGB keyboard is controlled by USB, the pages Keyboard)
+    message KeyboardBacklightValue
+    {
+        enum Level {
+            KEYBOARD_BACKLIGHT_OFF  = 0 [(legion.ui.value_label) = "Off"];
+            KEYBOARD_BACKLIGHT_LOW  = 1 [(legion.ui.value_label) = "Low"];
+            KEYBOARD_BACKLIGHT_HIGH = 2 [(legion.ui.value_label) = "High"];
+        }
+
+        Level          current         = 1 [(legion.ui.field) = { label: "Keyboard Backlight", tooltip: "The white backlight of the keyboard, the same as Fn+Space", supported_from: "supported", choices_from: "settable_levels" }];
+        bool           supported       = 2 [(legion.ui.field) = { widget: HIDDEN }];
+
+        // Read only: the levels of the firmware (Off up to its highest level)
+        repeated Level settable_levels = 3 [(legion.ui.field) = { widget: HIDDEN }];
+    }
+
+    KeyboardBacklightValue keyboard_backlight = 14;
 }
 
 

@@ -28,7 +28,7 @@ static DEFINE_IDA(legion_wmi_lighting_ida);
 
 /*
  * Notify user space about a changed light (EVENT_TYPE: legion_events_type,
- * EVENT_VALUE: state)
+ * EVENT_VALUE: the value)
  */
 static void legion_wmi_lighting_send_event(struct legion_wmi_lighting_priv *priv,
 					   enum legion_wmi_lighting_light light,
@@ -59,17 +59,17 @@ static ssize_t legion_wmi_lighting_current_show(struct kobject *kobj,
 						enum legion_wmi_lighting_light light)
 {
 	struct legion_wmi_lighting_priv *priv = legion_wmi_lighting_priv(kobj);
-	u8 state;
+	unsigned int value;
 	int err;
 
 	if (!priv)
 		return -ENODEV;
 
-	err = legion_wmi_lighting_get(priv, light, &state);
+	err = legion_wmi_lighting_get(priv, light, &value);
 	if (err)
 		return err;
 
-	return sysfs_emit(buf, "%u\n", state);
+	return sysfs_emit(buf, "%u\n", value);
 }
 
 static ssize_t legion_wmi_lighting_current_store(struct kobject *kobj,
@@ -86,9 +86,6 @@ static ssize_t legion_wmi_lighting_current_store(struct kobject *kobj,
 	err = kstrtouint(buf, 10, &value);
 	if (err)
 		return err;
-
-	if (value > 1)
-		return -EINVAL;
 
 	err = legion_wmi_lighting_set(priv, light, value);
 	if (err)
@@ -135,12 +132,64 @@ LEGION_WMI_LIGHTING_LIGHT(logo_light, LEGION_WMI_LIGHT_LOGO, "Y logo light");
 LEGION_WMI_LIGHTING_LIGHT(ports_light, LEGION_WMI_LIGHT_PORTS,
 			  "Ports light");
 
+/*
+ * Keyboard backlight: current_value 0 (off) .. max_value (the brightness
+ * levels of the firmware - 1), min_value, max_value, supported, type,
+ * display_name
+ */
+static ssize_t func_keyboard_backlight_current_get(struct kobject *kobj,
+						   struct kobj_attribute *kattr,
+						   char *buf)
+{
+	return legion_wmi_lighting_current_show(kobj, buf,
+						LEGION_WMI_LIGHT_KEYBOARD);
+}
+
+static ssize_t func_keyboard_backlight_current_set(struct kobject *kobj,
+						   struct kobj_attribute *kattr,
+						   const char *buf, size_t count)
+{
+	return legion_wmi_lighting_current_store(kobj, buf, count,
+						 LEGION_WMI_LIGHT_KEYBOARD);
+}
+
+static ssize_t func_keyboard_backlight_max_show(struct kobject *kobj,
+						struct kobj_attribute *kattr,
+						char *buf)
+{
+	return sysfs_emit(buf, "%u\n",
+			  legion_wmi_lighting_max(LEGION_WMI_LIGHT_KEYBOARD));
+}
+
+static struct kobj_attribute kobj_attr_keyboard_backlight_current =
+	LEGION_WMI_ATTR_RW(current_value, keyboard_backlight_current);
+static struct kobj_attribute kobj_attr_keyboard_backlight_max =
+	LEGION_WMI_ATTR_RO(max_value, keyboard_backlight_max);
+LEGION_WMI_KOBJ_ATTR_RO_STATIC_STRING(min_value, "0", keyboard_backlight_min);
+LEGION_WMI_KOBJ_ATTR_RO_STATIC_STRING(supported, "1",
+				      keyboard_backlight_supported);
+LEGION_WMI_KOBJ_ATTR_RO_STATIC_STRING(type, "integer", keyboard_backlight_type);
+LEGION_WMI_KOBJ_ATTR_RO_STATIC_STRING(display_name, "Keyboard backlight",
+				      keyboard_backlight_display_name);
+
+static struct attribute *legion_wmi_lighting_keyboard_backlight_attrs[] = {
+	&kobj_attr_keyboard_backlight_current.attr,
+	&kobj_attr_keyboard_backlight_min.attr,
+	&kobj_attr_keyboard_backlight_max.attr,
+	&kobj_attr_keyboard_backlight_supported.attr,
+	&kobj_attr_keyboard_backlight_type.attr,
+	&kobj_attr_keyboard_backlight_display_name.attr,
+	NULL
+};
+
 static const struct attribute_group
 	legion_wmi_lighting_groups[LEGION_WMI_LIGHTS_COUNT] = {
 		{ .name = "logo_light",
 		  .attrs = legion_wmi_lighting_logo_light_attrs },
 		{ .name = "ports_light",
 		  .attrs = legion_wmi_lighting_ports_light_attrs },
+		{ .name = "keyboard_backlight",
+		  .attrs = legion_wmi_lighting_keyboard_backlight_attrs },
 	};
 
 /**

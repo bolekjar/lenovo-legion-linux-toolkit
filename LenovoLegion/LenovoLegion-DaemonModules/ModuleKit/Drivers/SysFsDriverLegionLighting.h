@@ -13,8 +13,9 @@
 namespace LenovoLegionDaemon::Kit {
 
 /*
- * Lights of the firmware (lenovo_legion legion-wmi-lighting.c, LENOVO_LIGHTING_METHOD): Y logo, ports. Every light is
- * optional (the directory of the light exists only when the firmware controls it, e.g. the Y logo of Legion 5 15ACH6H).
+ * Lights of the firmware (lenovo_legion legion-wmi-lighting.c, LENOVO_LIGHTING_METHOD): Y logo, ports, the white
+ * keyboard backlight. Every light is optional (the directory of the light exists only when the firmware controls it,
+ * e.g. the Y logo and the white keyboard backlight of Legion 5 15ACH6H).
  */
 class SysFsDriverLegionLighting : public SysFsDriver
 {
@@ -37,19 +38,28 @@ public:
 
         explicit Lighting(const SysFsDriver::DescriptorType& descriptor) :
             m_logoLight(descriptor,"logo_light"),
-            m_portsLight(descriptor,"ports_light")
+            m_portsLight(descriptor,"ports_light"),
+            m_keyboardBacklight(descriptor,"keyboard_backlight"),
+            m_keyboardBacklightMax(descriptor.value("keyboard_backlight_max_value"))
         {}
 
         const Light m_logoLight;
         const Light m_portsLight;
+
+        /*
+         * The keyboard backlight: 0 off .. its maximal level
+         */
+        const Light                 m_keyboardBacklight;
+        const std::filesystem::path m_keyboardBacklightMax;
     };
 
     /*
      * EVENT_TYPE of the uevents of the class device (legion-common.h, order of the lights)
      */
     enum class EventType : int {
-        LOGO_LIGHT  = 5000,
-        PORTS_LIGHT = 5001
+        LOGO_LIGHT         = 5000,
+        PORTS_LIGHT        = 5001,
+        KEYBOARD_BACKLIGHT = 5002
     };
 
 public:

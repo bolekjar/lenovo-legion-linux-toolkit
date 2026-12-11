@@ -22,8 +22,8 @@ namespace LenovoLegionDaemon::Kit {
 
 /*
  * Other settings (touchpad, Win key, Legion WMI gamezone; conservation mode, rapid charge, USB charging, Fn lock, camera power,
- * ACPI device VPC2004; instant boot, flip to start, display overdrive, Legion WMI other mode; Y logo and ports lights of
- * the firmware, Legion WMI lighting method). Owns notifications
+ * ACPI device VPC2004; instant boot, flip to start, display overdrive, Legion WMI other mode; Y logo, ports lights and the
+ * white keyboard backlight of the firmware, Legion WMI lighting method). Owns notifications
  * KEYLOCK_STATUS_CHANGE (Legion WMI event), VPC_FEATURE_CHANGED and OTHER_FEATURE_CHANGED.
  */
 class ModuleOther : public ProviderModule
@@ -119,6 +119,11 @@ protected:
         // Lights of the firmware
         if (storage.contains("logo_light"))  otherSettings.mutable_logo_light()->set_current(storage.value("logo_light").toBool());
         if (storage.contains("ports_light")) otherSettings.mutable_ports_light()->set_current(storage.value("ports_light").toBool());
+        if (storage.contains("keyboard_backlight"))
+        {
+            otherSettings.mutable_keyboard_backlight()->set_current(
+                static_cast<legion::messages::OtherSettings::KeyboardBacklightValue::Level>(storage.value("keyboard_backlight").toUInt()));
+        }
 
         return serialize(otherSettings);
     }
@@ -142,6 +147,10 @@ protected:
 
         if (otherSettings.has_logo_light() && otherSettings.logo_light().has_current())   storage.setValue("logo_light", otherSettings.logo_light().current());
         if (otherSettings.has_ports_light() && otherSettings.ports_light().has_current()) storage.setValue("ports_light", otherSettings.ports_light().current());
+        if (otherSettings.has_keyboard_backlight() && otherSettings.keyboard_backlight().has_current())
+        {
+            storage.setValue("keyboard_backlight", static_cast<uint>(otherSettings.keyboard_backlight().current()));
+        }
     }
 };
 

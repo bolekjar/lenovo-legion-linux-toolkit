@@ -107,7 +107,8 @@
 
 **Other**
 - Disable the touchpad and the Windows key, Fn lock, camera power, display overdrive.
-- The Y logo and the ports lights when the firmware controls them (e.g. the Y logo of Legion 5 15ACH6H).
+- The Y logo, the ports lights and the white keyboard backlight (Off, Low, High) when the firmware controls them
+  (e.g. the Y logo and the white keyboard backlight of Legion 5 15ACH6H).
 - Keys reported only by the firmware work in the desktop: the camera switch (`KEY_CAMERA_ACCESS_ENABLE` /
   `DISABLE`, on-screen display of KDE / GNOME), Fn+R (`KEY_REFRESH_RATE_TOGGLE`), Fn+N and Fn+F9 (`KEY_PROG1` /
   `KEY_PROG2`, free for own shortcuts).

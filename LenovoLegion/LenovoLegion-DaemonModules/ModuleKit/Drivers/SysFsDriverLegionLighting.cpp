@@ -22,7 +22,7 @@ void SysFsDriverLegionLighting::init()
 
     clean();
 
-    for(const char* feature : {"logo_light","ports_light"})
+    for(const char* feature : {"logo_light","ports_light","keyboard_backlight"})
     {
         const std::filesystem::path path = std::filesystem::path(m_path).append(feature);
 
@@ -32,6 +32,11 @@ void SysFsDriverLegionLighting::init()
 
             m_descriptor[QString(feature) + "_current_value"] = std::filesystem::path(path).append("current_value");
             m_descriptor[QString(feature) + "_supported"]     = std::filesystem::path(path).append("supported");
+
+            if(std::filesystem::exists(std::filesystem::path(path).append("max_value")))
+            {
+                m_descriptor[QString(feature) + "_max_value"] = std::filesystem::path(path).append("max_value");
+            }
         }
     }
 }

@@ -123,6 +123,7 @@ SettingsPage {
         // Lights of the firmware (hidden when the firmware does not control them, e.g. the lights by USB)
         Field { source: other; path: "logo_light.current" }
         Field { source: other; path: "ports_light.current" }
+        Field { source: other; path: "keyboard_backlight.current" }
     }
 
     // Turning the notebook on (Legion WMI other mode, the firmware keeps the settings)

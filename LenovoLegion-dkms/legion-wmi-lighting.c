@@ -12,13 +12,19 @@
  * (Get / Set_Lighting_Current_Status). A light of the control interface 0 is
  * controlled by USB (RGB keyboard, Lenovo Spectrum), not by the firmware.
  *
- * The instances are in debugfs (legion-debugfs.c). The Y logo and the ports are offered
- * when the firmware has their instance with the control interface 1 and the
- * type 0 (the rule of Lenovo Legion Toolkit, e.g. the Y logo of Legion 5
- * 15ACH6H): firmware attributes
+ * The instances are in debugfs (legion-debugfs.c). The Y logo, the ports and the
+ * keyboard backlight are offered when the firmware has their instance with the
+ * control interface 1 and the type 0 (the rule of Lenovo Legion Toolkit for the
+ * Y logo and the ports, e.g. the Y logo of Legion 5 15ACH6H; the white keyboard
+ * backlight of the same notebook, ASL WQA4 with the keyboard type STYP 2, an
+ * RGB keyboard has the control interface 0): firmware attributes
  * /sys/class/legion-firmware-attributes/legion-wmi-lighting-0/attributes/
- * {logo_light, ports_light}/{current_value, supported, type, display_name},
- * a write is read back (legion-wmi-lighting-sysfs.c).
+ * {logo_light, ports_light, keyboard_backlight}/{current_value, ...}, a write is
+ * read back (legion-wmi-lighting-sysfs.c).
+ *
+ * The keyboard backlight is set by the brightness level, 1 off, 2 low, 3 high
+ * with the state 1 (LenovoLegionLinux on BIOS GKCN, Lenovo Legion Toolkit;
+ * Fn+Space reports off, 1, 2); its value is the level - 1 (0 off).
  */
 #include "legion-wmi-lighting.h"
 #include "legion-wmi-lighting-sysfs.h"
@@ -29,6 +35,7 @@
 #include <linux/build_bug.h>
 #include <linux/cleanup.h>
 #include <linux/device.h>
+#include <linux/minmax.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/slab.h>
@@ -48,14 +55,19 @@
 #define LEGION_WMI_LIGHTING_GET_CURRENT_STATUS 1
 #define LEGION_WMI_LIGHTING_SET_CURRENT_STATUS 2
 
-/* Lighting_Id of the lights (Lenovo Legion Toolkit: Y logo 3, ports 5) */
-static const u8 legion_wmi_lighting_ids[LEGION_WMI_LIGHTS_COUNT] = { 3, 5 };
+/* Lighting_Id of the lights (Lenovo Legion Toolkit: Y logo 3, ports 5, keyboard 0) */
+static const u8 legion_wmi_lighting_ids[LEGION_WMI_LIGHTS_COUNT] = { 3, 5, 0 };
 
 /*
- * Lights of the firmware found in the data block: set by the probe of the data
- * driver, registered before the method driver (legion_drivers[])
+ * Lights of the firmware found in the data block and the brightness levels of
+ * the keyboard backlight: set by the probe of the data driver, registered
+ * before the method driver (legion_drivers[])
  */
 static bool legion_wmi_lighting_present[LEGION_WMI_LIGHTS_COUNT];
+static u8 legion_wmi_lighting_levels[LEGION_WMI_LIGHTS_COUNT];
+
+/* Brightness level of the keyboard backlight switched off */
+#define LEGION_WMI_LIGHTING_LEVEL_OFF 1
 
 /*
  * Instance of the data block (binary MOF and ASL LTDA)
@@ -117,9 +129,19 @@ static int legion_wmi_lighting_data_read(struct wmi_device *wdev,
 		    data.type != LEGION_WMI_LIGHTING_TYPE_SWITCH)
 			continue;
 
-		for (int light = 0; light < LEGION_WMI_LIGHTS_COUNT; light++)
-			if (data.id == legion_wmi_lighting_ids[light])
-				WRITE_ONCE(legion_wmi_lighting_present[light], true);
+		for (int light = 0; light < LEGION_WMI_LIGHTS_COUNT; light++) {
+			if (data.id != legion_wmi_lighting_ids[light])
+				continue;
+
+			/* The keyboard backlight: off and at least one level */
+			if (light == LEGION_WMI_LIGHT_KEYBOARD &&
+			    data.brightness_level < 2)
+				continue;
+
+			WRITE_ONCE(legion_wmi_lighting_levels[light],
+				   data.brightness_level);
+			WRITE_ONCE(legion_wmi_lighting_present[light], true);
+		}
 	}
 
 	return 0;
@@ -178,19 +200,13 @@ void legion_wmi_lighting_data_driver_exit(void)
 	wmi_driver_unregister(&legion_wmi_lighting_data_driver);
 }
 
-/**
- * legion_wmi_lighting_get() - Current state of a light
- * @priv: The driver data.
- * @light: The light.
- * @state: Receives Current_State_Type (0 off, 1 on).
- *
- * Get_Lighting_Current_Status returns the state and the brightness level, an
- * integer for an unknown light.
- *
- * Return: 0, -ENXIO for another answer, or an error of the WMI method.
+/*
+ * Get_Lighting_Current_Status: the state and the brightness level of a light
+ * (an integer for an unknown light)
  */
-int legion_wmi_lighting_get(struct legion_wmi_lighting_priv *priv,
-			    enum legion_wmi_lighting_light light, u8 *state)
+static int legion_wmi_lighting_read(struct legion_wmi_lighting_priv *priv,
+				    enum legion_wmi_lighting_light light,
+				    u8 *state, u8 *level)
 {
 	u8 id = legion_wmi_lighting_ids[light];
 	u8 result[8] = {};
@@ -208,27 +224,85 @@ int legion_wmi_lighting_get(struct legion_wmi_lighting_priv *priv,
 		return -ENXIO;
 
 	*state = result[0];
+	*level = result[1];
 	return 0;
 }
 
 /**
- * legion_wmi_lighting_set() - Set the state of a light
+ * legion_wmi_lighting_max() - Maximal value of a light
+ * @light: The light.
+ *
+ * Return: 1 for a light switched on / off, the brightness levels - 1 of the
+ * keyboard backlight (0 off).
+ */
+unsigned int legion_wmi_lighting_max(enum legion_wmi_lighting_light light)
+{
+	if (light == LEGION_WMI_LIGHT_KEYBOARD)
+		return READ_ONCE(legion_wmi_lighting_levels[light]) - 1;
+
+	return 1;
+}
+
+/**
+ * legion_wmi_lighting_get() - Current value of a light
  * @priv: The driver data.
  * @light: The light.
- * @state: Current_State_Type (0 off, 1 on).
+ * @value: Receives the value: the state (0 off, 1 on), of the keyboard
+ *         backlight the brightness level - 1 (0 also when its state is off).
  *
- * Set_Lighting_Current_Status with the brightness level 0 (the same as Lenovo
- * Legion Toolkit), the state is read back.
+ * Return: 0, -ENXIO for another answer, or an error of the WMI method.
+ */
+int legion_wmi_lighting_get(struct legion_wmi_lighting_priv *priv,
+			    enum legion_wmi_lighting_light light,
+			    unsigned int *value)
+{
+	u8 state, level;
+	int err;
+
+	err = legion_wmi_lighting_read(priv, light, &state, &level);
+	if (err)
+		return err;
+
+	if (light != LEGION_WMI_LIGHT_KEYBOARD) {
+		*value = state;
+		return 0;
+	}
+
+	*value = state && level > LEGION_WMI_LIGHTING_LEVEL_OFF ?
+			 min_t(unsigned int, level - LEGION_WMI_LIGHTING_LEVEL_OFF,
+			       legion_wmi_lighting_max(light)) :
+			 0;
+	return 0;
+}
+
+/**
+ * legion_wmi_lighting_set() - Set the value of a light
+ * @priv: The driver data.
+ * @light: The light.
+ * @value: The value (legion_wmi_lighting_get()), at most
+ *         legion_wmi_lighting_max().
  *
- * Return: 0, -EIO when the firmware did not apply it, or an error of the WMI
- * method.
+ * Set_Lighting_Current_Status: the state with the brightness level 0 (the same
+ * as Lenovo Legion Toolkit), the keyboard backlight with the state 1 and the
+ * brightness level value + 1; the value is read back.
+ *
+ * Return: 0, -EINVAL over the maximum, -EIO when the firmware did not apply it,
+ * or an error of the WMI method.
  */
 int legion_wmi_lighting_set(struct legion_wmi_lighting_priv *priv,
-			    enum legion_wmi_lighting_light light, u8 state)
+			    enum legion_wmi_lighting_light light,
+			    unsigned int value)
 {
-	u8 args[3] = { legion_wmi_lighting_ids[light], state, 0 };
-	u8 current_state;
+	const bool keyboard = light == LEGION_WMI_LIGHT_KEYBOARD;
+	u8 args[3] = { legion_wmi_lighting_ids[light] };
+	unsigned int current_value;
 	int err;
+
+	if (value > legion_wmi_lighting_max(light))
+		return -EINVAL;
+
+	args[1] = keyboard ? 1 : value;
+	args[2] = keyboard ? value + LEGION_WMI_LIGHTING_LEVEL_OFF : 0;
 
 	guard(mutex)(&priv->mutex);
 
@@ -238,11 +312,11 @@ int legion_wmi_lighting_set(struct legion_wmi_lighting_priv *priv,
 	if (err)
 		return err;
 
-	err = legion_wmi_lighting_get(priv, light, &current_state);
+	err = legion_wmi_lighting_get(priv, light, &current_value);
 	if (err)
 		return err;
 
-	return current_state == state ? 0 : -EIO;
+	return current_value == value ? 0 : -EIO;
 }
 
 /**
@@ -256,13 +330,13 @@ int legion_wmi_lighting_set(struct legion_wmi_lighting_priv *priv,
 bool legion_wmi_lighting_offered(struct legion_wmi_lighting_priv *priv,
 				 enum legion_wmi_lighting_light light)
 {
-	u8 state;
+	unsigned int value;
 	int err;
 
 	if (!READ_ONCE(legion_wmi_lighting_present[light]))
 		return false;
 
-	err = legion_wmi_lighting_get(priv, light, &state);
+	err = legion_wmi_lighting_get(priv, light, &value);
 	if (err) {
 		dev_dbg(&priv->wdev->dev,
 			"light ID %u not offered, its state can not be read: %d\n",

@@ -93,7 +93,8 @@ SettingsPage {
         case "power-mode":
             return powerProfile.available
         case "keyboard":
-            return fourZone.available || rgbLogo.available
+            // RGB keyboards, the white keyboard backlight of the firmware (Fn+Space reports its levels)
+            return fourZone.available || rgbLogo.available || otherSupported("keyboard_backlight")
         case "camera":
             return otherSupported("camera_power")
         case "fn-lock":

@@ -51,6 +51,11 @@ private:
      */
     std::optional<SysFsDriverLegionLighting::Lighting> lighting() const;
 
+    /*
+     * Highest level of the white keyboard backlight: the maximum of the firmware, at most High of the message
+     */
+    static uint keyboardBacklightHighest(const SysFsDriverLegionLighting::Lighting& lights);
+
 public:
 
     static constexpr quint8  dataType = legion::messages::DataType::OTHER;

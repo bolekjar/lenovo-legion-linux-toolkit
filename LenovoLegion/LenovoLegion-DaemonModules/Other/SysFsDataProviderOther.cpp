@@ -17,6 +17,7 @@
 #include <QMap>
 #include <QStringList>
 
+#include <algorithm>
 #include <optional>
 #include <tuple>
 
@@ -52,6 +53,17 @@ static const std::vector<std::pair<legion::messages::OtherSettings::EnableDisabl
     { &legion::messages::OtherSettings::mutable_camera_power,      &SysFsDriverLegionVpc::Vpc::m_cameraPower      },
     { &legion::messages::OtherSettings::mutable_rapid_charge,      &SysFsDriverLegionVpc::Vpc::m_rapidCharge      },
 };
+
+uint SysFsDataProviderOther::keyboardBacklightHighest(const SysFsDriverLegionLighting::Lighting& lights)
+{
+    using Backlight = legion::messages::OtherSettings::KeyboardBacklightValue;
+
+    const auto max = lights.m_keyboardBacklightMax.empty() ? std::nullopt : getOptionalData(lights.m_keyboardBacklightMax);
+
+    constexpr uint HIGH = Backlight::KEYBOARD_BACKLIGHT_HIGH;
+
+    return std::min(max.has_value() ? max->trimmed().toUInt() : HIGH,HIGH);
+}
 
 std::optional<SysFsDriverLegionLighting::Lighting> SysFsDataProviderOther::lighting() const
 {
@@ -187,6 +199,28 @@ QByteArray SysFsDataProviderOther::serializeAndGetData()
                     }
                 }
             }
+
+            // The white keyboard backlight: its levels up to the highest one of the firmware (Off, Low, High)
+            if(const auto& keyboard = (*lights).m_keyboardBacklight; keyboard.exists())
+            {
+                using Backlight = legion::messages::OtherSettings::KeyboardBacklightValue;
+
+                auto* value = otherSettingsMsg.mutable_keyboard_backlight();
+
+                value->set_supported(getData(keyboard.m_supported).toUShort() == 1);
+
+                if(value->supported())
+                {
+                    const uint highest = keyboardBacklightHighest(*lights);
+
+                    for(uint level = Backlight::KEYBOARD_BACKLIGHT_OFF; level <= highest; ++level)
+                    {
+                        value->add_settable_levels(static_cast<Backlight::Level>(level));
+                    }
+
+                    value->set_current(static_cast<Backlight::Level>(std::min(getData(keyboard.m_current_value).toUInt(),highest)));
+                }
+            }
         }
 
     } catch(SysFsDriver::exception_T& ex)
@@ -286,6 +320,14 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
                 batch.set(light.m_current_value, value->current(), name);
                 LOG_D(QString("Setting the ").append(name).append(" to: ").append(QString::number(value->current())));
             }
+        }
+
+        if(otherSettingsMsg.has_keyboard_backlight() && otherSettingsMsg.keyboard_backlight().has_current())
+        {
+            const auto level = static_cast<quint32>(otherSettingsMsg.keyboard_backlight().current());
+
+            batch.set(lights->m_keyboardBacklight.m_current_value, level, "keyboard backlight");
+            LOG_D(QString("Setting the keyboard backlight to: ").append(QString::number(level)));
         }
 
         m_sysFsDriverManager->processAllUdevEvents(100);
@@ -490,6 +532,40 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
            !checkLight(settings.mutable_ports_light(),&SysFsDriverLegionLighting::Lighting::m_portsLight,"ports light"))
         {
             settings.clear_ports_light();
+        }
+    }
+
+    /*
+     * The white keyboard backlight: without the driver or the light the field is skipped, a level over the highest
+     * one of the firmware as well
+     */
+    if(settings.has_keyboard_backlight())
+    {
+        auto*         value = settings.mutable_keyboard_backlight();
+        const auto    lights = lighting();
+        const QString field = QString("keyboard backlight=").append(QString::number(value->current()));
+
+        value->clear_supported();
+        value->clear_settable_levels();
+
+        if(!value->has_current())
+        {
+            settings.clear_keyboard_backlight();
+        }
+        else if(!lights.has_value() || !lights->m_keyboardBacklight.exists())
+        {
+            skipField(origin,field,"not controlled by the firmware");
+            settings.clear_keyboard_backlight();
+        }
+        else if(getData(lights->m_keyboardBacklight.m_supported).toUShort() != 1)
+        {
+            skipField(origin,field,"not supported");
+            settings.clear_keyboard_backlight();
+        }
+        else if(static_cast<uint>(value->current()) > keyboardBacklightHighest(*lights))
+        {
+            skipField(origin,field,QString("the highest level of the firmware is ").append(QString::number(keyboardBacklightHighest(*lights))));
+            settings.clear_keyboard_backlight();
         }
     }
 

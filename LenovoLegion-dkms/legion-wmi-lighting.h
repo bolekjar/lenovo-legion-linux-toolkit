@@ -22,6 +22,7 @@ struct wmi_device;
 enum legion_wmi_lighting_light {
 	LEGION_WMI_LIGHT_LOGO,
 	LEGION_WMI_LIGHT_PORTS,
+	LEGION_WMI_LIGHT_KEYBOARD,
 	LEGION_WMI_LIGHTS_COUNT
 };
 
@@ -46,9 +47,12 @@ struct legion_wmi_lighting_priv {
 };
 
 int legion_wmi_lighting_get(struct legion_wmi_lighting_priv *priv,
-			    enum legion_wmi_lighting_light light, u8 *state);
+			    enum legion_wmi_lighting_light light,
+			    unsigned int *value);
 int legion_wmi_lighting_set(struct legion_wmi_lighting_priv *priv,
-			    enum legion_wmi_lighting_light light, u8 state);
+			    enum legion_wmi_lighting_light light,
+			    unsigned int value);
+unsigned int legion_wmi_lighting_max(enum legion_wmi_lighting_light light);
 bool legion_wmi_lighting_offered(struct legion_wmi_lighting_priv *priv,
 				 enum legion_wmi_lighting_light light);
 
