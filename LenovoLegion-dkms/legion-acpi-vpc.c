@@ -18,6 +18,10 @@
  * settings of the desktops. A write is verified by
  * reading the state back: a feature whose write the firmware ignores (camera power of Legion Pro 7 16IAX10H, reported
  * by _CFG) is marked as not supported.
+ *
+ * Keys of the events of the device (Notify 0x80, the event bits VPC1 / VPC2 of the EC, the same as ideapad_laptop): the
+ * input device "Lenovo Legion VPC hotkeys" reports the keys only the firmware sends (Fn+F4 microphone mute, Fn+F8
+ * airplane mode); the other bits are left to the other drivers (brightness, touchpad) or not used on the Legion notebooks.
  */
 #include "legion-acpi-vpc.h"
 #include "legion-common.h"
@@ -26,9 +30,11 @@
 
 #include <linux/acpi.h>
 #include <linux/bitops.h>
+#include <linux/cleanup.h>
 #include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/idr.h>
+#include <linux/input.h>
 #include <linux/jiffies.h>
 #include <linux/kobject.h>
 #include <linux/module.h>
@@ -84,6 +90,8 @@
 #define VPC_SALS_FNLOCK_OFF 0xf
 
 /* EC commands (VPCR/VPCW) */
+#define VPC_CMD_R_VPC1 0x10
+#define VPC_CMD_R_VPC2 0x1a
 #define VPC_CMD_R_CAMERA 0x1d
 #define VPC_CMD_W_CAMERA 0x1e
 
@@ -102,6 +110,7 @@ enum legion_acpi_vpc_feature {
 
 struct legion_acpi_vpc_priv {
 	struct acpi_device *adev;
+	struct input_dev *input; /* keys of the events (devm) */
 	struct device *fw_attr_dev;
 	struct kset *fw_attr_kset;
 	struct mutex mutex; /* serializes the ACPI methods and the EC handshake */
@@ -219,6 +228,87 @@ static int vpc_ec_read(acpi_handle handle, unsigned long cmd,
 		return err;
 
 	return vpc_eval_vpcr(handle, 0, data);
+}
+
+/*
+ * Keys of the event bits of the EC (VPC1, VPC2 << 8), handled by ideapad_laptop before it was blacklisted (verified by
+ * a user on a Gen 10 Legion: Fn+F4, Fn+F8). Fn+F8 is the airplane mode key: KEY_RFKILL (all radios), ideapad_laptop
+ * reports KEY_WLAN; the keyboard of Legion Pro 7 16IAX10H sends none of them itself.
+ */
+static const struct {
+	unsigned int bit;
+	unsigned int code;
+} legion_acpi_vpc_keys[] = {
+	{ 8, KEY_MICMUTE }, /* Fn+F4 */
+	{ 13, KEY_RFKILL }, /* Fn+F8 */
+};
+
+/*
+ * Event of the device: its bits (read and cleared by the EC), a key for the bits of the keys
+ */
+static void legion_acpi_vpc_notify(acpi_handle handle, u32 event, void *data)
+{
+	struct legion_acpi_vpc_priv *priv = data;
+	unsigned long vpc1, vpc2, events, bit;
+	int err;
+
+	scoped_guard(mutex, &priv->mutex) {
+		err = vpc_ec_read(handle, VPC_CMD_R_VPC1, &vpc1);
+		if (!err)
+			err = vpc_ec_read(handle, VPC_CMD_R_VPC2, &vpc2);
+	}
+
+	if (err) {
+		dev_dbg(&priv->adev->dev, "event 0x%x: event bits not read: %d\n",
+			event, err);
+		return;
+	}
+
+	events = (vpc2 << 8) | vpc1;
+
+	for_each_set_bit(bit, &events, 16) {
+		size_t i;
+
+		for (i = 0; i < ARRAY_SIZE(legion_acpi_vpc_keys); i++)
+			if (legion_acpi_vpc_keys[i].bit == bit)
+				break;
+
+		if (i == ARRAY_SIZE(legion_acpi_vpc_keys)) {
+			dev_dbg(&priv->adev->dev, "event bit %lu not used\n",
+				bit);
+			continue;
+		}
+
+		input_event(priv->input, EV_MSC, MSC_SCAN, bit);
+		input_report_key(priv->input, legion_acpi_vpc_keys[i].code, 1);
+		input_sync(priv->input);
+		input_report_key(priv->input, legion_acpi_vpc_keys[i].code, 0);
+		input_sync(priv->input);
+	}
+}
+
+/*
+ * Input device of the keys of the events
+ */
+static int legion_acpi_vpc_input(struct legion_acpi_vpc_priv *priv,
+				 struct device *dev)
+{
+	struct input_dev *input = devm_input_allocate_device(dev);
+
+	if (!input)
+		return -ENOMEM;
+
+	input->name = "Lenovo Legion VPC hotkeys";
+	input->phys = "legion_acpi_vpc/input0";
+	input->id.bustype = BUS_HOST;
+
+	input_set_capability(input, EV_MSC, MSC_SCAN);
+	for (size_t i = 0; i < ARRAY_SIZE(legion_acpi_vpc_keys); i++)
+		input_set_capability(input, EV_KEY, legion_acpi_vpc_keys[i].code);
+
+	priv->input = input;
+
+	return input_register_device(input);
 }
 
 static int vpc_ec_write(acpi_handle handle, unsigned long cmd,
@@ -845,11 +935,24 @@ static int legion_acpi_vpc_probe(struct platform_device *pdev)
 
 	platform_set_drvdata(pdev, priv);
 
+	err = legion_acpi_vpc_input(priv, &pdev->dev);
+	if (err)
+		return err;
+
 	err = legion_acpi_vpc_fw_attr_add(priv);
 	if (err)
 		return err;
 
 	legion_acpi_vpc_battery_register(priv);
+
+	/* The events last: the input device and the EC handshake are ready */
+	err = acpi_dev_install_notify_handler(adev, ACPI_DEVICE_NOTIFY,
+					      legion_acpi_vpc_notify, priv);
+	if (err) {
+		legion_acpi_vpc_battery_unregister(priv);
+		legion_acpi_vpc_fw_attr_remove(priv);
+		return err;
+	}
 
 	return 0;
 }
@@ -858,6 +961,9 @@ static void legion_acpi_vpc_remove(struct platform_device *pdev)
 {
 	struct legion_acpi_vpc_priv *priv = platform_get_drvdata(pdev);
 
+	/* Waits for a running handler */
+	acpi_dev_remove_notify_handler(priv->adev, ACPI_DEVICE_NOTIFY,
+				       legion_acpi_vpc_notify);
 	legion_acpi_vpc_battery_unregister(priv);
 	legion_acpi_vpc_fw_attr_remove(priv);
 }
