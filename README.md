@@ -372,6 +372,7 @@ The window can be closed to the tray, the daemon keeps the settings applied also
 /opt/LenovoLegion/lenovo-legion-cli get CPU_POWER cpu_ltp_limit.current_value
 /opt/LenovoLegion/lenovo-legion-cli set CPU_POWER cpu_ltp_limit.current_value=80 cpu_stp_limit.current_value=100
 /opt/LenovoLegion/lenovo-legion-cli set CPU_INTEL_MSR cpu.offset=-50000   # CPU voltage offset in uV
+/opt/LenovoLegion/lenovo-legion-cli set KEYBOARD_FOUR_ZONE presets.1.zone1_color=#ff8000   # a color #RRGGBB
 /opt/LenovoLegion/lenovo-legion-cli monitor                     # the events of the daemon, one line each
 ```
 

@@ -125,7 +125,7 @@ fn get(daemon: &Daemon, data_type: &str, path: Option<&str>, request: Option<&st
 fn set(daemon: &Daemon, data_type: &str, changes: &[String], json_text: Option<&str>) -> Result<(), Error> {
     let change = match json_text {
         Some(text) => serde_json::from_str::<Value>(text)?,
-        None => json::change(changes)?,
+        None => json::change(changes, json::ColorOrder::of(&data_type_name(data_type)))?,
     };
 
     if !change.is_object() {
