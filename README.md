@@ -373,6 +373,7 @@ The window can be closed to the tray, the daemon keeps the settings applied also
 /opt/LenovoLegion/lenovo-legion-cli set CPU_POWER cpu_ltp_limit.current_value=80 cpu_stp_limit.current_value=100
 /opt/LenovoLegion/lenovo-legion-cli set CPU_INTEL_MSR cpu.offset=-50000   # CPU voltage offset in uV
 /opt/LenovoLegion/lenovo-legion-cli set KEYBOARD_FOUR_ZONE presets.1.zone1_color=#ff8000   # a color #RRGGBB
+/opt/LenovoLegion/lenovo-legion-cli set RGB_CONTROLLER profile.current=2   # profile of the per-key RGB keyboard
 /opt/LenovoLegion/lenovo-legion-cli monitor                     # the events of the daemon, one line each
 ```
 
@@ -392,7 +393,7 @@ the group `legion`. A change made over D-Bus is shown by the GUI at once.
 | `….Profiles` | properties `ActiveProfile`, `Profiles`; methods `Load(name)`, `Save(name, description)`; signals `ProfileLoaded(name, reason, skipped)`, `ActiveProfileChanged(name)` |
 | `….Power` | properties `PowerProfile`, `SupportedPowerProfiles`, `OnBattery`, `LowWattageAdapter`; method `SetPowerProfile(name)` (`quiet`, `balanced`, `performance`, `extreme`, `custom`); signal `PowerProfileChanged(name)` |
 | `….Notifications` | signal `Event(category, kind, title, text)`: what the user should see, shown by the notification agent – the changes made by the keys or the firmware (`power-mode`, `keyboard`, `camera`, `fn-lock`, `key-lock`, `logo`, `charger`), `profile` (loaded automatically), `adapter` (low wattage); `Notify(kind, title, text)` only the profile and the adapter (older clients) |
-| `….Data` | every setting and value of the GUI by its data type: property `DataTypes`; methods `Get(type)` (JSON), `GetWith(type, request)` (with the request message of HW_MONITORING, NVIDIA_NWML, RGB_CONTROLLER: the histories, the state of the LEDs), `Set(type, json)` (only the fields to change, checked as a change in the GUI; the values skipped by the daemon are the error of the reply); signal `Changed(type)` |
+| `….Data` | every setting and value of the GUI by its data type: property `DataTypes`; methods `Get(type)` (JSON), `GetWith(type, request)` (with the request message of HW_MONITORING, NVIDIA_NWML, RGB_CONTROLLER: the histories, the state of the LEDs), `Set(type, json)` (only the fields to change, checked as a change in the GUI; the values skipped by the daemon are the error of the reply; RGB_CONTROLLER takes the fields of `RGBControllerSetRequest`, e.g. `profile.current`, `britness.current`); signal `Changed(type)` |
 
 ```bash
 busctl get-property io.github.bolekjar.LenovoLegion /io/github/bolekjar/LenovoLegion io.github.bolekjar.LenovoLegion.Power PowerProfile

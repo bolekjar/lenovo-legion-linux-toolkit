@@ -267,28 +267,49 @@ constexpr unsigned short LENOVO_USAGE_PER_KEY = 0x07;
         }
 
         /*
-         * Validate request before anything is applied to the device.
-         * Invalid request is only logged and nothing is applied (no exception, it would disconnect the client).
+         * Without the flags (a client of D-Bus, the command line tool: only the fields to change) the parts given
          */
-        if(rgbController.set_request_flags() & legion::messages::RGBControllerSetRequest::SetRequestFlags::RGBControllerSetRequest_SetRequestFlags_SET_REQUEST_PROFILE)
+        if(rgbController.set_request_flags() == legion::messages::RGBControllerSetRequest::SET_REQUEST_NONE)
+        {
+            using Request = legion::messages::RGBControllerSetRequest;
+
+            uint32_t flags = Request::SET_REQUEST_NONE;
+
+            if(rgbController.has_profile())               flags |= Request::SET_REQUEST_PROFILE;
+            if(rgbController.has_britness())              flags |= Request::SET_REQUEST_BRITNESS;
+            if(rgbController.led_group_effects_size() > 0) flags |= Request::SET_REQUEST_LED_GROUP_EFFECTS;
+            if(rgbController.has_logo_status())           flags |= Request::SET_REQUEST_LOGO_STATUS;
+
+            rgbController.set_set_request_flags(flags);
+        }
+
+        /*
+         * Validate the request before anything is applied to the device: a profile or a brightness out of its range
+         * is skipped (reported to the client, the summary of the saved settings), the other parts are applied
+         */
+        using Request = legion::messages::RGBControllerSetRequest;
+
+        if(rgbController.set_request_flags() & Request::SET_REQUEST_PROFILE)
         {
             const auto profiles = m_rgbController->GetProfiles();
 
             if(rgbController.profile().current() < profiles.min || rgbController.profile().current() > profiles.max)
             {
-                LOG_E(QString(__PRETTY_FUNCTION__) + QString(" - Profile %1 is out of range <%2,%3>, request is ignored !").arg(rgbController.profile().current()).arg(profiles.min).arg(profiles.max));
-                return {};
+                skipField(Origin::REQUEST,QString("RGB keyboard profile=").append(QString::number(rgbController.profile().current())),
+                          QString("range <%1,%2>").arg(profiles.min).arg(profiles.max));
+                rgbController.set_set_request_flags(rgbController.set_request_flags() & ~static_cast<uint32_t>(Request::SET_REQUEST_PROFILE));
             }
         }
 
-        if(rgbController.set_request_flags() & legion::messages::RGBControllerSetRequest::SetRequestFlags::RGBControllerSetRequest_SetRequestFlags_SET_REQUEST_BRITNESS)
+        if(rgbController.set_request_flags() & Request::SET_REQUEST_BRITNESS)
         {
             const auto brightnesses = m_rgbController->GetBrightness();
 
             if(rgbController.britness().current() < brightnesses.min || rgbController.britness().current() > brightnesses.max)
             {
-                LOG_E(QString(__PRETTY_FUNCTION__) + QString(" - Brightness %1 is out of range <%2,%3>, request is ignored !").arg(rgbController.britness().current()).arg(brightnesses.min).arg(brightnesses.max));
-                return {};
+                skipField(Origin::REQUEST,QString("RGB keyboard brightness=").append(QString::number(rgbController.britness().current())),
+                          QString("range <%1,%2>").arg(brightnesses.min).arg(brightnesses.max));
+                rgbController.set_set_request_flags(rgbController.set_request_flags() & ~static_cast<uint32_t>(Request::SET_REQUEST_BRITNESS));
             }
         }
 

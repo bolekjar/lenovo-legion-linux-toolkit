@@ -619,7 +619,22 @@ QString DBusService::getJson(const QString &type,const QString &request) const
 
 void DBusService::setJson(const QString &type, const QString &json)
 {
-    const auto [provider,descriptor] = dataOf(m_dataProviderManager,dataTypes(),type);
+    auto [provider,descriptor] = dataOf(m_dataProviderManager,dataTypes(),type);
+
+    /*
+     * A data type with a command message is set by it, the same as the GUI (RGB_CONTROLLER: RGBControllerSetRequest,
+     * another message than the one Get returns)
+     */
+    if(const auto* value = legion::messages::DataType_descriptor()->FindValueByName(type.toStdString()); value != nullptr)
+    {
+        if(const std::string command = value->options().GetExtension(legion::ui::command); !command.empty())
+        {
+            if(const auto* commandType = google::protobuf::DescriptorPool::generated_pool()->FindMessageTypeByName(command))
+            {
+                descriptor = commandType;
+            }
+        }
+    }
 
     std::unique_ptr<google::protobuf::Message> message(google::protobuf::MessageFactory::generated_factory()->GetPrototype(descriptor)->New());
 

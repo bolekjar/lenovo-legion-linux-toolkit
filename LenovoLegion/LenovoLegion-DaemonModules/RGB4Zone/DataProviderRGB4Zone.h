@@ -67,7 +67,10 @@ private:
     /*
      * Writes the active preset to the keyboard (off for 0), false on an error (logged)
      */
-    bool write(uint32_t active,const legion::messages::Keyboard4Zone::Preset& preset);
+    /*
+     * The preset to the keyboard, false when it was not written (error: why, also logged)
+     */
+    bool write(uint32_t active,const legion::messages::Keyboard4Zone::Preset& preset,QString* error = nullptr);
 
     /*
      * Path of the HID device of the 4-zone keyboard, empty without one

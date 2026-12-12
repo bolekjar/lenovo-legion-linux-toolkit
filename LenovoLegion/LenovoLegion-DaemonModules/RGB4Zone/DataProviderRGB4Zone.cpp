@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <stdexcept>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -253,11 +254,24 @@ QByteArray DataProviderRGB4Zone::deserializeAndSetData(const QByteArray &data)
 
     const uint32_t active = state.active_preset();
 
-    if(write(active,active == 0 ? Keyboard::Preset() : state.presets(static_cast<int>(active) - 1)))
-    {
-        m_state = state;
-    }
+    /*
+     * A write the keyboard did not take: reported (an error of the request of a client, the summary of the saved
+     * settings or a profile), the state stays
+     */
+    WriteBatch batch(*this);
 
+    batch.run(QString("4-zone keyboard preset ").append(QString::number(active)),[&] {
+        QString error;
+
+        if(!write(active,active == 0 ? Keyboard::Preset() : state.presets(static_cast<int>(active) - 1),&error))
+        {
+            throw std::runtime_error(error.toStdString());
+        }
+
+        m_state = state;
+    });
+
+    batch.finish();
     return {};
 }
 
@@ -356,8 +370,19 @@ void DataProviderRGB4Zone::settable(Keyboard &keyboard, Origin origin) const
     }
 }
 
-bool DataProviderRGB4Zone::write(uint32_t active,const Keyboard::Preset& preset)
+bool DataProviderRGB4Zone::write(uint32_t active,const Keyboard::Preset& preset,QString* error)
 {
+    const auto fail = [error](const QString& reason) {
+        LOG_W(QString("4-zone RGB keyboard: ").append(reason));
+
+        if(error != nullptr)
+        {
+            *error = reason;
+        }
+
+        return false;
+    };
+
     /*
      * The lights set by the application, not by the keyboard (Lenovo Legion Toolkit does the same before a write)
      */
@@ -380,21 +405,16 @@ bool DataProviderRGB4Zone::write(uint32_t active,const Keyboard::Preset& preset)
 
     if(device == nullptr)
     {
-        LOG_W(QString("4-zone RGB keyboard: ").append(m_path.c_str()).append(" can not be opened"));
-        return false;
+        return fail(QString(m_path.c_str()).append(" can not be opened"));
     }
 
     const auto data   = report(active,preset);
     const int  result = hid_send_feature_report(device,data.data(),data.size());
-
-    if(result < 0)
-    {
-        LOG_W(QString("4-zone RGB keyboard: write failed: ").append(QString::fromWCharArray(hid_error(device))));
-    }
+    const QString reason = result < 0 ? QString("the keyboard refused the write: ").append(QString::fromWCharArray(hid_error(device))) : QString();
 
     hid_close(device);
 
-    return result >= 0;
+    return result >= 0 ? true : fail(reason);
 }
 
 }
