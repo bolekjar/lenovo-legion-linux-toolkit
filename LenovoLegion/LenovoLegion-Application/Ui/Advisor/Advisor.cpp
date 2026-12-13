@@ -286,17 +286,44 @@ void Advisor::navigate(const QString &target)
     }
 }
 
-DataSource *Advisor::pageSource(const QString &dataType) const
+DataSource *Advisor::pageSource(const QString &dataType, const QString &target) const
 {
+    /*
+     * The page of a data source: its parent (QML) with the property advisorId
+     */
+    const auto onPage = [&target](const QObject* source) {
+        for(const QObject* object = source->parent(); object != nullptr; object = object->parent())
+        {
+            if(const QVariant id = object->property("advisorId"); id.isValid())
+            {
+                return id.toString() == target;
+            }
+        }
+
+        return false;
+    };
+
+    DataSource* other = nullptr;
+
     for(auto* source : DataSource::sources())
     {
-        if(source->dataType() == dataType && source->parent() != this && source->available())
+        if(source->dataType() != dataType || source->parent() == this || !source->available())
+        {
+            continue;
+        }
+
+        if(target.isEmpty() || onPage(source))
         {
             return source;
         }
+
+        if(other == nullptr)
+        {
+            other = source;
+        }
     }
 
-    return nullptr;
+    return other;
 }
 
 DataSource *Advisor::shownSource(const QString &dataType, const QString &path) const
@@ -380,7 +407,7 @@ bool Advisor::canFillFix(const QString &id) const
 
     for(const FixChange& change : finding->fix.changes)
     {
-        if(pageSource(change.dataType) == nullptr)
+        if(pageSource(change.dataType,finding->target) == nullptr)
         {
             return false;
         }
@@ -401,7 +428,8 @@ void Advisor::applyFix(const QString &id, bool now)
     /*
      * A copy: the model changes when the data are read again after the write
      */
-    const Fix fix = found->fix;
+    const Fix     fix    = found->fix;
+    const QString target = found->target;
 
     QHash<QString,QVariantMap> values;
 
@@ -433,10 +461,18 @@ void Advisor::applyFix(const QString &id, bool now)
                 own->applyValues(it.value());
             }
         }
-        else if(DataSource* page = pageSource(it.key()))
+        else if(DataSource* page = pageSource(it.key(),target))
         {
             page->setValues(it.value());
         }
+    }
+
+    /*
+     * Fill In: the page of the finding with the values filled in (its Apply sends them)
+     */
+    if(!now)
+    {
+        navigate(target);
     }
 
     schedule();

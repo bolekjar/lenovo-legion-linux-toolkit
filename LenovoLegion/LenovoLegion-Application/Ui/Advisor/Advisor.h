@@ -135,9 +135,10 @@ private:
     int  count(AdvisorModel::State state) const;
 
     /*
-     * Data source of a page of the data type (not an own one), nullptr without an open page
+     * Data source of a page of the data type (not an own one): of the page of the target (advisorId of the page the
+     * finding shows), another page with it without one; nullptr without an open page
      */
-    DataSource* pageSource(const QString& dataType) const;
+    DataSource* pageSource(const QString& dataType,const QString& target = {}) const;
 
     /*
      * Data source showing the value of the field: the one with a change of the user not applied yet, otherwise the own one
