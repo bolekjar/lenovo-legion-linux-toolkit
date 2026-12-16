@@ -188,6 +188,8 @@ Tested:
 - Legion Slim 5 16APH8 (Gen 8, AMD Ryzen 5 7640HS, BIOS M3CN): power profiles with Custom, CPU and GPU power limits,
   temperatures, battery, CPU frequencies, AMD P-State, 4-zone RGB keyboard, Flip to Start (Intel undervolt and Intel
   P-State are not available on AMD)
+- Legion Pro 5 16ARX8 (Gen 8, AMD, type 82WM, model 82WM00DPHV): everything tested works, reported by a user
+  ([#7](https://github.com/bolekjar/lenovo-legion-linux-toolkit/issues/7), thanks to bidzapfc)
 - Legion 5 15IAH7H (Gen 7, Intel Core i7-12700H, older firmware, BIOS J2CN): power profiles with Custom, CPU and GPU
   power limits (the configurable TGP on top of the base TGP of the card), fan curve, fan full speed, temperatures and
   fan speeds, 4-zone RGB keyboard, charge limit, Fn lock, camera power (Intel undervolt is locked by its BIOS)
