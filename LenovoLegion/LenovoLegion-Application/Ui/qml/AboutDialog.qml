@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 // About the application (replaces AboutWindow): logo, name, version; sections What it does (the features), Tested on
-// (the notebooks: tested, should work, experimental) and License; links to the project and its issues
+// (the notebooks: tested, should work, experimental), Support the project (PayPal in the browser) and License; links to
+// the project and its issues
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -9,6 +10,9 @@ Popup {
     id: dialog
 
     readonly property string projectUrl: "https://github.com/bolekjar/lenovo-legion-linux-toolkit"
+
+    // PayPal.me of the author: an amount in EUR is filled in by the link, without it the donor enters it
+    readonly property string donateUrl: "https://paypal.me/JaroslavBolek"
 
     parent: Overlay.overlay
     x: parent !== null ? Math.round((parent.width - width) / 2) : 0
@@ -251,6 +255,86 @@ Popup {
                 visible: statusHover.hovered
                 delay: 300
                 text: "Open the folder"
+            }
+        }
+
+        // Donations by PayPal in the browser (the application does not contact PayPal itself)
+        Separator {}
+
+        SectionTitle {
+            text: "Support the project"
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: "The toolkit is developed in my free time. If it helps you, a small donation helps me to test new notebooks "
+                + "and keep it going. Thank you!"
+            wrapMode: Text.Wrap
+            color: theme.text
+        }
+
+        // The amount: a preset (highlighted when it is the amount) or any amount in whole euros
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            spacing: 8
+
+            Repeater {
+                model: [5, 10, 15, 20]
+
+                delegate: ThemedButton {
+                    required property int modelData
+
+                    implicitWidth: 64
+                    text: modelData + " €"
+                    checked: donationAmount.value === modelData
+                    onClicked: donationAmount.value = modelData
+                }
+            }
+
+            Item {
+                Layout.fillWidth: true
+            }
+
+            ThemedSpinBox {
+                id: donationAmount
+
+                implicitWidth: 110
+                from: 1
+                to: 1000
+                value: 10
+                editable: true
+                textFromValue: (value, locale) => value + " €"
+                valueFromText: (text, locale) => parseInt(text) || 1
+            }
+        }
+
+        // One action: PayPal in the browser with the amount (PayPal.me fills it in, without it the field is not shown at
+        // once; the application does not contact PayPal itself)
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                text: "Donations are voluntary, the toolkit stays free (GPL-2.0)."
+                font.pixelSize: theme.fontPixelSize - 1
+                wrapMode: Text.Wrap
+                color: theme.disabledText
+            }
+
+            ThemedButton {
+                primary: true
+                leftPadding: 16
+                rightPadding: 16
+                text: "Donate " + donationAmount.value + " € with PayPal"
+                onClicked: Qt.openUrlExternally(dialog.donateUrl + "/" + donationAmount.value + "EUR")
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: "Opens PayPal in the browser with the amount"
+                }
             }
         }
 

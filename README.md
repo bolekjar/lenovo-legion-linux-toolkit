@@ -34,6 +34,7 @@
 - [Usage](#usage)
 - [Troubleshooting](#troubleshooting)
 - [Uninstallation](#uninstallation)
+- [Support the project](#support-the-project)
 - [Credits](#credits)
 
 ## Features
@@ -511,6 +512,15 @@ Every package version has its own directory `/opt/lenovo-legion-linux-toolkit-*-
 removal the settings (`data`) and logs (`log`) of the previous version stay there and are not used by a new version
 (settings of another version may be incompatible). The package lists these directories, remove them with
 `sudo rm -r <directory>` when they are not needed.
+
+## Support the project
+
+The toolkit is developed in my free time. If it helps you, a small donation helps me to test new notebooks and keep
+it going – thank you! Donations are voluntary, the toolkit stays free (GPL-2.0).
+
+[5 €](https://paypal.me/JaroslavBolek/5EUR) · [10 €](https://paypal.me/JaroslavBolek/10EUR) ·
+[15 €](https://paypal.me/JaroslavBolek/15EUR) · [20 €](https://paypal.me/JaroslavBolek/20EUR) ·
+[custom amount](https://paypal.me/JaroslavBolek) (PayPal), also in the application: **About** (the logo in the header).
 
 ## Credits
 

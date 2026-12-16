@@ -6,6 +6,16 @@ import QtQuick.Controls
 SpinBox {
     id: spin
 
+    // The colors of the theme also outside of the pages (a popup in the overlay of the window does not inherit the
+    // palette of Shell): the text, the selection and the arrows
+    palette.text:            theme.text
+    palette.base:            theme.base
+    palette.button:          theme.base
+    palette.buttonText:      theme.text
+    palette.highlight:       theme.accent
+    palette.highlightedText: theme.accentText
+    palette.windowText:      theme.text
+
     background: Rectangle {
         implicitWidth: 120
         implicitHeight: 28
