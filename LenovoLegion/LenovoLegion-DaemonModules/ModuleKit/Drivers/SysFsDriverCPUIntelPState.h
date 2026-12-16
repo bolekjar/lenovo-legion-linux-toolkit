@@ -25,8 +25,7 @@ public:
             m_max_perf_pct(descriptor.find("max_perf_pct") == descriptor.end() ? std::optional<std::filesystem::path>() : descriptor["max_perf_pct"]),
             m_min_perf_pct(descriptor.find("min_perf_pct") == descriptor.end() ? std::optional<std::filesystem::path>() : descriptor["min_perf_pct"]),
             m_no_turbo(descriptor.find("no_turbo") == descriptor.end() ? std::optional<std::filesystem::path>() : descriptor["no_turbo"]),
-            m_status(descriptor.find("status") == descriptor.end() ? std::optional<std::filesystem::path>() : descriptor["status"]),
-            m_eppAvailable(descriptor.value("epp_available"))
+            m_status(descriptor.find("status") == descriptor.end() ? std::optional<std::filesystem::path>() : descriptor["status"])
         {
             for(auto it = descriptor.cbegin(); it != descriptor.cend(); ++it)
             {
@@ -34,6 +33,7 @@ public:
                 {
                     m_epp.push_back(it.value());
                     m_eppGovernor.push_back(descriptor.value(QString("governor/").append(it.key().mid(4))));
+                    m_eppAvailable.push_back(descriptor.value(QString("epp_available/").append(it.key().mid(4))));
                 }
             }
         }
@@ -43,9 +43,9 @@ public:
         const std::optional<std::filesystem::path> m_min_perf_pct;
         const std::optional<std::filesystem::path> m_no_turbo;
         const std::optional<std::filesystem::path> m_status;
-        const std::filesystem::path                m_eppAvailable;   // EPP values of the first policy, empty path without EPP
         std::vector<std::filesystem::path>         m_epp;            // energy_performance_preference of every policy (active mode)
         std::vector<std::filesystem::path>         m_eppGovernor;    // scaling_governor of the same policy (the same index)
+        std::vector<std::filesystem::path>         m_eppAvailable;   // its energy_performance_available_preferences (the same index, empty path without it)
      };
 
 public:

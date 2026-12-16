@@ -7,11 +7,13 @@
  */
 #include "SysFsDataProviderCPUPState.h"
 #include <Drivers/SysFsDriverCPUIntelPState.h>
+#include <EppPolicies.h>
 #include <Drivers/SysFsDriverCPUXList.h>
 
 #include <KitLog.h>
 
 #include <algorithm>
+#include <optional>
 
 #include <QTimerEvent>
 
@@ -80,32 +82,32 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
      * EPP after the status (it exists only in the active mode), checked against the values of the (new) mode
      */
     if(cpuPState.has_energy_performance_preference() && !intePState.m_epp.empty()) {
-        const QStringList available = intePState.m_eppAvailable.empty() ? QStringList() : getData(intePState.m_eppAvailable).split(' ',Qt::SkipEmptyParts);
+        const QStringList available = EppPolicies::offered(intePState.m_eppAvailable);
         const QString     epp       = QString::fromStdString(std::string(cpuPState.energy_performance_preference()));
 
         if(available.contains(epp))
         {
             /*
-             * The governor performance keeps EPP at performance, intel_pstate refuses to write it (-EBUSY): those
-             * policies are skipped
+             * Only the policies which offer the value (EppPolicies): the governor performance keeps EPP at performance,
+             * intel_pstate refuses to write it (-EBUSY, skipped quietly), another policy without the value is reported
              */
-            int performance = 0;
+            const auto plan = EppPolicies::plan(intePState.m_epp,intePState.m_eppGovernor,intePState.m_eppAvailable,epp);
 
-            for(size_t i = 0; i < intePState.m_epp.size(); ++i)
+            for(const size_t i : plan.write)
             {
-                if(getOptionalData(intePState.m_eppGovernor[i]).value_or(QString()).trimmed() == "performance")
-                {
-                    ++performance;
-                    continue;
-                }
-
                 batch.set(intePState.m_epp[i],std::string_view(cpuPState.energy_performance_preference()),
                           QString("intel_pstate energy_performance_preference (") + QString::fromStdString(intePState.m_epp[i].parent_path().filename().string()) + ")");
             }
 
-            if(performance > 0)
+            if(plan.performance > 0)
             {
-                LOG_D(QString("intel_pstate energy_performance_preference=").append(epp).append(QString(": %1 policies with the governor performance skipped (EPP fixed to performance)").arg(performance)));
+                LOG_D(QString("intel_pstate energy_performance_preference=").append(epp).append(QString(": %1 policies with the governor performance skipped (EPP fixed to performance)").arg(plan.performance)));
+            }
+
+            if(!plan.notOffered.isEmpty())
+            {
+                skipField(Origin::REQUEST,QString("intel_pstate energy_performance_preference=").append(epp).append(" (").append(plan.notOffered.join(',')).append(')'),
+                          "the value is not offered by these policies");
             }
 
             m_lastCpuPState.set_energy_performance_preference(cpuPState.energy_performance_preference());
@@ -338,23 +340,20 @@ legion::messages::CPUPState SysFsDataProviderCPUPState::readCPPPState() const
 
         /*
          * The first policy which can be read (a CPU going offline makes its policy inactive before the driver is
-         * initialized again)
+         * initialized again), a policy without the governor performance first (mixed governors: a policy with
+         * performance keeps performance, the others show what was set); the values: the union of all policies
          */
-        for(const auto& path : intePState.m_epp)
+        if(const int shown = EppPolicies::shown(intePState.m_epp,intePState.m_eppGovernor); shown >= 0)
         {
-            if(const auto epp = getOptionalData(path); epp.has_value())
+            if(const auto epp = getOptionalData(intePState.m_epp[shown]); epp.has_value())
             {
                 cpuPState.set_energy_performance_preference(epp->trimmed().toStdString());
-                break;
             }
         }
 
-        if(!intePState.m_eppAvailable.empty())
+        for(const auto& epp : EppPolicies::offered(intePState.m_eppAvailable))
         {
-            for(const auto& epp : getData(intePState.m_eppAvailable).split(' ',Qt::SkipEmptyParts))
-            {
-                cpuPState.add_available_energy_performance_preferences(epp.trimmed().toStdString());
-            }
+            cpuPState.add_available_energy_performance_preferences(epp.toStdString());
         }
 
         /*

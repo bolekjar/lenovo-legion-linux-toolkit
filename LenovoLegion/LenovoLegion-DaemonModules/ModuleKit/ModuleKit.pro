@@ -40,6 +40,7 @@ HEADERS += \
     ProviderModule.h \
     CpuGpuLimits.h \
     LimitSteps.h \
+    EppPolicies.h \
     LastRequest.h \
     Drivers/SysFsDriverLegion.h \
     Drivers/SysFsDriverCPU.h \

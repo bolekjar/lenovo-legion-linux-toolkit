@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "SysFsDataProviderCPUAmdPState.h"
+#include <EppPolicies.h>
 
 #include <Drivers/SysFsDriverCPUAmdPState.h>
 
@@ -85,26 +86,26 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
         if(available.contains(epp))
         {
             /*
-             * The governor performance keeps EPP at performance, amd-pstate refuses other values (-EBUSY): those
-             * policies are skipped
+             * Only the policies which offer the value (EppPolicies): the governor performance keeps EPP at performance
+             * (skipped quietly), another policy without the value is reported
              */
-            int performance = 0;
+            const auto plan = EppPolicies::plan(amd.m_epp,amd.m_eppGovernor,amd.m_eppAvailable,epp);
 
-            for(size_t i = 0; i < amd.m_epp.size(); ++i)
+            for(const size_t i : plan.write)
             {
-                if(getOptionalData(amd.m_eppGovernor[i]).value_or(QString()).trimmed() == "performance")
-                {
-                    ++performance;
-                    continue;
-                }
-
                 batch.set(amd.m_epp[i],std::string_view(pstate.energy_performance_preference()),
                           QString("amd_pstate energy_performance_preference (") + QString::fromStdString(amd.m_epp[i].parent_path().filename().string()) + ")");
             }
 
-            if(performance > 0)
+            if(plan.performance > 0)
             {
-                LOG_D(QString("amd_pstate energy_performance_preference=").append(epp).append(QString(": %1 policies with the governor performance skipped (EPP fixed to performance)").arg(performance)));
+                LOG_D(QString("amd_pstate energy_performance_preference=").append(epp).append(QString(": %1 policies with the governor performance skipped (EPP fixed to performance)").arg(plan.performance)));
+            }
+
+            if(!plan.notOffered.isEmpty())
+            {
+                skipField(Origin::REQUEST,QString("amd_pstate energy_performance_preference=").append(epp).append(" (").append(plan.notOffered.join(',')).append(')'),
+                          "the value is not offered by these policies");
             }
         }
         else
@@ -122,19 +123,10 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
 
 QStringList SysFsDataProviderCPUAmdPState::settableEpp(const SysFsDriverCPUAmdPState::AmdPState& amd) const
 {
-    if(amd.m_eppAvailable.empty())
-    {
-        return {};
-    }
-
     /*
-     * "custom" only marks a raw EPP number, the kernel rejects it (EINVAL)
+     * The union of the values of all policies (a value is written to the policies which offer it)
      */
-    QStringList available = getData(amd.m_eppAvailable).split(' ',Qt::SkipEmptyParts);
-
-    available.removeAll("custom");
-
-    return available;
+    return EppPolicies::offered(amd.m_eppAvailable);
 }
 
 void SysFsDataProviderCPUAmdPState::init()
@@ -231,9 +223,12 @@ legion::messages::CPUAmdPState SysFsDataProviderCPUAmdPState::read() const
     if(!amd.m_epp.empty())
     {
         /*
-         * Dynamic EPP (by the platform profile) is read as "dynamic(profile:<name>)", written as "dynamic"
+         * The EPP of the first policy without the governor performance (EppPolicies::shown, mixed governors: a policy
+         * with performance keeps performance). Dynamic EPP (by the platform profile) is read as
+         * "dynamic(profile:<name>)", written as "dynamic"
          */
-        QString epp = getData(amd.m_epp.front()).trimmed();
+        const int shown = EppPolicies::shown(amd.m_epp,amd.m_eppGovernor);
+        QString   epp   = shown >= 0 ? getData(amd.m_epp[shown]).trimmed() : QString();
 
         if(epp.startsWith("dynamic("))
         {
