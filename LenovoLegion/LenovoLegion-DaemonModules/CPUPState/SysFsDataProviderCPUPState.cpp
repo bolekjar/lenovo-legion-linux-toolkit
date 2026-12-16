@@ -88,8 +88,8 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
         if(available.contains(epp))
         {
             /*
-             * Only the policies which offer the value (EppPolicies): the governor performance keeps EPP at performance,
-             * intel_pstate refuses to write it (-EBUSY, skipped quietly), another policy without the value is reported
+             * Only the policies which offer the value (EppPolicies), the others keep their EPP (skipped quietly): the
+             * governor performance keeps EPP at performance, intel_pstate refuses to write it (-EBUSY)
              */
             const auto plan = EppPolicies::plan(intePState.m_epp,intePState.m_eppGovernor,intePState.m_eppAvailable,epp);
 
@@ -106,8 +106,8 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
 
             if(!plan.notOffered.isEmpty())
             {
-                skipField(Origin::REQUEST,QString("intel_pstate energy_performance_preference=").append(epp).append(" (").append(plan.notOffered.join(',')).append(')'),
-                          "the value is not offered by these policies");
+                LOG_D(QString("intel_pstate energy_performance_preference=").append(epp).append(": policies without the value skipped (they keep their EPP): ")
+                      .append(plan.notOffered.join(',')));
             }
 
             m_lastCpuPState.set_energy_performance_preference(cpuPState.energy_performance_preference());

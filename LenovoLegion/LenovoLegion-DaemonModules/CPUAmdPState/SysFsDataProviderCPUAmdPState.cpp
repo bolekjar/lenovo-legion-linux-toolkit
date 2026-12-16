@@ -86,8 +86,8 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
         if(available.contains(epp))
         {
             /*
-             * Only the policies which offer the value (EppPolicies): the governor performance keeps EPP at performance
-             * (skipped quietly), another policy without the value is reported
+             * Only the policies which offer the value (EppPolicies), the others keep their EPP (skipped quietly): the
+             * governor performance keeps EPP at performance
              */
             const auto plan = EppPolicies::plan(amd.m_epp,amd.m_eppGovernor,amd.m_eppAvailable,epp);
 
@@ -104,8 +104,8 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
 
             if(!plan.notOffered.isEmpty())
             {
-                skipField(Origin::REQUEST,QString("amd_pstate energy_performance_preference=").append(epp).append(" (").append(plan.notOffered.join(',')).append(')'),
-                          "the value is not offered by these policies");
+                LOG_D(QString("amd_pstate energy_performance_preference=").append(epp).append(": policies without the value skipped (they keep their EPP): ")
+                      .append(plan.notOffered.join(',')));
             }
         }
         else

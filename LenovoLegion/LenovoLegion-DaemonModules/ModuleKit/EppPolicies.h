@@ -9,11 +9,11 @@
 /*
  * Energy performance preference (EPP) of the cpufreq policies (amd-pstate, intel_pstate in the active mode), by the
  * paths of their sysfs drivers (the same index for a policy): every policy (on the modern CPUs one per logical CPU)
- * has its own values (energy_performance_available_preferences, a
- * policy with the governor performance offers only performance on amd-pstate). The values offered are the union of
- * all policies, a value is written to the policies which offer it; a policy with the governor performance keeps EPP
- * at performance (the drivers refuse other values, -EBUSY) and is skipped quietly, another policy without the value
- * is reported (e.g. policy0 with performance and the other policies with powersave: issue #6).
+ * has its own values (energy_performance_available_preferences, a policy with the governor performance offers only
+ * performance on amd-pstate). The values offered are the union of all policies, a value is written to the policies
+ * which offer it, the others keep their EPP and are skipped quietly (logged): a policy with the governor performance
+ * keeps EPP at performance (the drivers refuse other values, -EBUSY), e.g. policy0 with performance and the other
+ * policies with powersave (issue #6). A value no policy offers is refused (not offered at all).
  */
 #include "SysFsDataProvider.h"
 
@@ -79,8 +79,8 @@ inline bool performanceGovernor(const std::vector<std::filesystem::path>& govern
 }
 
 /*
- * Policies of a write of the value: written (offer it), skipped quietly (the governor performance), not offered
- * (reported, the names of the policies)
+ * Policies of a write of the value: written (offer it), skipped quietly (the governor performance; another policy
+ * which does not offer it, the names of the policies for the log)
  */
 struct Plan {
     std::vector<size_t> write;
