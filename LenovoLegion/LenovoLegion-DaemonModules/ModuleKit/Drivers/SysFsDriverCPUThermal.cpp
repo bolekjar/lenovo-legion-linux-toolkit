@@ -142,6 +142,37 @@ void SysFsDriverCPUThermal::init()
         }
     }
 
+    /*
+     * Temperature of the core of every online thread (coretemp, also without the throttling counters): the threads of
+     * a core have the same temperature
+     */
+    int threads = 0;
+
+    for(const auto& entry : std::filesystem::directory_iterator(m_path,error))
+    {
+        const std::string name = entry.path().filename().string();
+
+        if(name.size() <= 3 || !name.starts_with("cpu") || !std::all_of(name.begin() + 3,name.end(),[](char c) { return std::isdigit(static_cast<unsigned char>(c)); }))
+        {
+            continue;
+        }
+
+        const auto coreId = Module::SysFs::readOptional(entry.path() / "topology" / "core_id");
+
+        if(!coreId)
+        {
+            continue;       // offline thread: no topology
+        }
+
+        const QString core = Module::SysFs::readOptional(entry.path() / "topology" / "physical_package_id").value_or("0") + ':' + *coreId;
+
+        if(coreTemperatures.contains(core))
+        {
+            m_descriptor["thread_temp/" + QString(name.c_str()).mid(3)] = coreTemperatures.value(core);
+            ++threads;
+        }
+    }
+
     QSet<QString> packages;
     QSet<QString> cores;
 
@@ -175,7 +206,8 @@ void SysFsDriverCPUThermal::init()
 
     LOG_D(QString("CPU thermal: temperature ").append(m_descriptor.contains("temperature") ? "found" : "not found")
           .append(", throttling counters of ").append(QString::number(packages.size())).append(" packages and ")
-          .append(QString::number(cores.size())).append(" cores"));
+          .append(QString::number(cores.size())).append(" cores, core temperature of ").append(QString::number(threads))
+          .append(" threads"));
 }
 
 }

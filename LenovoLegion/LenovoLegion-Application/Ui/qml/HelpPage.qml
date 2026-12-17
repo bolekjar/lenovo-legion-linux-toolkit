@@ -183,7 +183,8 @@ values are the defaults. The tool tips of the values say their default." },
 "## Home
 
 **HW Monitoring** at the top shows temperatures, frequencies, power and utilization of the CPU and the GPU and the fan \
-speeds. The check box in the title of the CPU and GPU groups opens a window with the details (frequency of every CPU, \
+speeds. The check box in the title of the CPU and GPU groups opens a window with the details (frequency of every CPU \
+and the temperature of its core on Intel, \
 GPU clocks and memory). The load of the integrated GPU is the share of the time it works: it sleeps between the frames, \
 the display is shown also then. The NVIDIA chart is hidden without the NVIDIA GPU (iGPU only). \
 **Time window** (1 min live, 10 min, 30 min): the daemon keeps the history of the charts (a sample every second while \

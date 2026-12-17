@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0
 // Detail window of the HW monitor (CPU Details):
 //  - live tiles: average frequency of all / P / E threads, the fastest and the slowest thread, CPU power and
-//    temperature (values of the page),
-//  - frequency chart of every active thread, P- and E-threads in their own groups (columns by the width), next to
+//    temperature (values of the page), the hottest core (coretemp, Intel only),
+//  - frequency chart of every active thread with the temperature of its core, P- and E-threads in their own groups
+//    (columns by the width), next to
 //    them the processor and cache information (CPU_INFO, CPU_TOPOLOGY), frequency ranges of the P- and E-threads.
 import QtQuick
 import QtQuick.Controls
@@ -43,6 +44,8 @@ DetailWindow {
     property int fastest: -1
     property int slowest: -1
     property real temperature: NaN
+    property var  coreTemps: ({})       // CPU number -> °C of its core (coretemp), without the value no entry
+    property int  hottest: -1           // thread of the hottest core, -1 = no core temperatures (AMD)
 
     function info(path)     { return window.infoSource.value(path, window.infoSource.revision) }
     function text(path)     { const value = info(path); return value === undefined || value === null ? "" : String(value).trim() }
@@ -82,7 +85,23 @@ DetailWindow {
                 slow = cpu
         }
 
+        const temps = {}
+        let hot = -1
+
+        for (const cpu of threads) {
+            const millis = window.hwSource.value("cpux_freq[" + cpu + "].cpu_core_temp", window.hwSource.revision)
+
+            if (millis > 0) {
+                temps[cpu] = millis / 1000
+
+                if (hot < 0 || temps[cpu] > temps[hot])
+                    hot = cpu
+            }
+        }
+
         current = values
+        coreTemps = temps
+        hottest = hot
         averageAll = average(threads)
         averageP = average(performance)
         averageE = average(efficient)
@@ -220,6 +239,18 @@ DetailWindow {
 
             StatTile {
                 Layout.fillWidth: true
+                visible: window.hottest >= 0
+                label: "Hottest core"
+                value: window.hottest >= 0 ? Math.round(window.coreTemps[window.hottest]) : 0
+                unit: "°C"
+                detail: window.hottest >= 0 ? "core of " + window.kindName(window.hottest) + " " + window.hottest : ""
+                fraction: window.hottest >= 0 ? (window.coreTemps[window.hottest] - 30) / 80 : NaN
+                level: window.hottest < 0 ? "normal" : window.coreTemps[window.hottest] >= 90 ? "critical" : window.coreTemps[window.hottest] >= 75 ? "warning" : "normal"
+                tooltip: "Temperature of the hottest CPU core (coretemp; warning from 75 °C, critical from 90 °C)"
+            }
+
+            StatTile {
+                Layout.fillWidth: true
                 visible: !isNaN(window.temperature)
                 label: "Temperature"
                 value: Math.round(window.temperature)
@@ -266,8 +297,10 @@ DetailWindow {
                     property int scalingMin: 0
                     property int scalingMax: 0
                     property int base: 0
+                    property real coreTemp: NaN     // °C of the core of the thread, NaN without it
 
                     function sample() {
+                        coreTemp = window.coreTemps[modelData] ?? NaN
                         scalingMin = window.hw(modelData, "cpu_scaling_min_freq")
                         scalingMax = window.hw(modelData, "cpu_scaling_max_freq")
                         base = window.hw(modelData, "cpu_base_freq")
@@ -277,7 +310,7 @@ DetailWindow {
                     Layout.fillWidth: true
                     Layout.preferredWidth: window.chartWidth
                     implicitHeight: 104
-                    title: "CPU " + modelData + " [%1 MHz]"
+                    title: "CPU " + modelData + " [%1 MHz]" + (isNaN(coreTemp) ? "" : " " + Math.round(coreTemp) + " °C")
                     fieldWidth: 4
                     minimum: window.hw(modelData, "cpu_info_min_freq")
                     maximum: window.hw(modelData, "cpu_info_max_freq")
@@ -286,6 +319,7 @@ DetailWindow {
                            + "Limits: " + scalingMin + " – " + scalingMax + " MHz\n"
                            + "Base frequency: " + base + " MHz\n"
                            + "Hardware range: " + minimum + " – " + maximum + " MHz"
+                           + (isNaN(coreTemp) ? "" : "\nCore temperature: " + Math.round(coreTemp) + " °C (shared by the threads of the core)")
                 }
             }
         }

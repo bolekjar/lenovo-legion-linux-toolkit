@@ -36,6 +36,8 @@ message HardwareMonitor
         uint32 cpu_scaling_cur_freq = 5;
         uint32 cpu_scaling_min_freq = 6;
         uint32 cpu_scaling_max_freq = 7;
+        uint32 cpu_core_temp        = 8;    // temperature of the core of the thread (coretemp, m°C), the threads of a
+                                            // core have the same; 0 = unknown (AMD, offline thread)
     };
 
 

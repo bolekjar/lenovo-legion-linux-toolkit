@@ -13,11 +13,14 @@
 #include <Drivers/SysFsDriverCPUCore.h>
 #include <Drivers/SysFsDriverCPUAtom.h>
 #include <Drivers/SysFsDriverIGpuFrequency.h>
+#include <Drivers/SysFsDriverCPUThermal.h>
 
 #include <HWMonitoring.pb.h>
 
 
 #include <KitLog.h>
+
+#include <QHash>
 
 #include <algorithm>
 #include <chrono>
@@ -29,7 +32,7 @@ SysFsDataProviderHWMon::SysFsDataProviderHWMon(SysFsDriverManager* sysFsDriverMa
 
 
 
-legion::messages::HardwareMonitor SysFsDataProviderHWMon::read()
+legion::messages::HardwareMonitor SysFsDataProviderHWMon::read(bool coreTemperatures)
 {
     legion::messages::HardwareMonitor hardwareMonitoring;
 
@@ -135,12 +138,39 @@ legion::messages::HardwareMonitor SysFsDataProviderHWMon::read()
         }
     }
 
+    if(coreTemperatures && hardwareMonitoring.cpux_freq_size() > 0 && m_sysFsDriverManager->isLoaded(SysFsDriverCPUThermal::DRIVER_NAME))
+    {
+        const SysFsDriverCPUThermal::Thermal thermal(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME));
+
+        /*
+         * Every core read once, its threads share the value; a core not readable now (switched off) stays 0
+         */
+        QHash<QString,uint32_t> cores;
+
+        for(const auto& [cpu,path] : thermal.m_threadTemperatures)
+        {
+            if(cpu >= hardwareMonitoring.cpux_freq_size() || !hardwareMonitoring.cpux_freq(cpu).cpu_online())
+            {
+                continue;
+            }
+
+            const QString key = QString::fromStdString(path.string());
+
+            if(!cores.contains(key))
+            {
+                cores.insert(key,getOptionalData(path).value_or(QString()).trimmed().toUInt());
+            }
+
+            hardwareMonitoring.mutable_cpux_freq(cpu)->set_cpu_core_temp(cores.value(key));
+        }
+    }
+
     return hardwareMonitoring;
 }
 
 QByteArray SysFsDataProviderHWMon::serializeAndGetData()
 {
-    legion::messages::HardwareMonitor data = read();
+    legion::messages::HardwareMonitor data = read(true);
 
     data.set_history_enabled(m_historyEnabled);
     data.set_history_minutes(m_historyMinutes);
@@ -152,7 +182,7 @@ QByteArray SysFsDataProviderHWMon::serializeAndGetData(const QByteArray &request
 {
     const auto request = parseMessage<legion::messages::HardwareMonitorRequest>(requestData);
 
-    legion::messages::HardwareMonitor data = read();
+    legion::messages::HardwareMonitor data = read(true);
 
     data.set_history_enabled(m_historyEnabled);
     data.set_history_minutes(m_historyMinutes);
@@ -311,7 +341,7 @@ void SysFsDataProviderHWMon::sample()
 
     try
     {
-        data = read();
+        data = read(false);
     }
     catch(const std::exception& ex)
     {

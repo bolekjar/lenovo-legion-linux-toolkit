@@ -16,13 +16,14 @@
 #include <Drivers/SysFsDriverCPUCore.h>
 #include <Drivers/SysFsDriverCPUAtom.h>
 #include <Drivers/SysFsDriverIGpuFrequency.h>
+#include <Drivers/SysFsDriverCPUThermal.h>
 
 #include <HWMonitoring.pb.h>
 
 namespace LenovoLegionDaemon::Kit {
 
 /*
- * Hardware monitoring (temperatures, fans, CPU frequencies, RAPL power) and the history of its charts; the switch and the
+ * Hardware monitoring (temperatures, fans, CPU frequencies and core temperatures, RAPL power) and the history of its charts; the switch and the
  * length of the history are saved with the settings
  */
 class ModuleHWMon : public ProviderModule
@@ -38,6 +39,7 @@ public:
         drivers().addDriver(std::make_unique<SysFsDriverCPUCore>());     // P-cores and E-cores of the history
         drivers().addDriver(std::make_unique<SysFsDriverCPUAtom>());
         drivers().addDriver(std::make_unique<SysFsDriverIGpuFrequency>());   // load of the iGPU of the history
+        drivers().addDriver(std::make_unique<SysFsDriverCPUThermal>());      // temperatures of the cores
 
         setProvider(std::make_unique<SysFsDataProviderHWMon>(&drivers()));
     }

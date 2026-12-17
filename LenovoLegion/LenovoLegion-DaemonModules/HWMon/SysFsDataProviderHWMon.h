@@ -22,7 +22,8 @@
 namespace LenovoLegionDaemon::Kit {
 
 /*
- * Hardware monitoring: temperatures and fans of the Legion driver, RAPL energy, CPU frequencies (read on every GET).
+ * Hardware monitoring: temperatures and fans of the Legion driver, RAPL energy, CPU frequencies and the temperatures of
+ * the cores (coretemp, Intel) of the threads (read on every GET).
  *
  * History of the charts of the HW monitor: while history_enabled (the switch "Collect power statistics" of the GUI) a
  * sample every second in memory (history_minutes: 10 or 30): the CPU power from the RAPL energy, the average frequency
@@ -68,7 +69,10 @@ private:
         std::vector<float> fans;
     };
 
-    legion::messages::HardwareMonitor read();
+    /*
+     * coreTemperatures: also the temperature of the core of every thread (the GET; the history does not keep them)
+     */
+    legion::messages::HardwareMonitor read(bool coreTemperatures);
 
     void sample();
     void setHistory(bool enabled,uint32_t minutes);

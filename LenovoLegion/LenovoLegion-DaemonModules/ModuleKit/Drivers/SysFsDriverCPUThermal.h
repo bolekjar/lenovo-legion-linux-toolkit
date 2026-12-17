@@ -9,6 +9,7 @@
 
 #include "../SysFsDriver.h"
 
+#include <map>
 #include <vector>
 
 namespace LenovoLegionDaemon::Kit {
@@ -43,6 +44,8 @@ public:
         {
             for(auto it = descriptor.cbegin(); it != descriptor.cend(); ++it)
             {
+                if(it.key().startsWith("thread_temp/"))       m_threadTemperatures.emplace(it.key().mid(12).toInt(),it.value());
+
                 if(it.key().startsWith("package_count/"))     m_packageCount.push_back(it.value());
                 else if(it.key().startsWith("package_time/")) m_packageTime.push_back(it.value());
                 else if(it.key().startsWith("core_count/"))   m_coreCount.push_back(it.value());
@@ -65,6 +68,8 @@ public:
         std::vector<std::filesystem::path> m_coreCount;      // core_throttle_count of every core
         std::vector<std::filesystem::path> m_coreTime;       // core_throttle_total_time_ms of every core
         std::vector<Core>                  m_cores;          // every core with its counters, temperature and threads
+        std::map<int,std::filesystem::path> m_threadTemperatures; // CPU number -> temp*_input of its core (coretemp, m°C),
+                                                                  // online threads only
     };
 
 public:
