@@ -310,7 +310,9 @@ DetailWindow {
                     Layout.fillWidth: true
                     Layout.preferredWidth: window.chartWidth
                     implicitHeight: 104
-                    title: "CPU " + modelData + " [%1 MHz]" + (isNaN(coreTemp) ? "" : " " + Math.round(coreTemp) + " °C")
+                    title: "CPU " + modelData + " [%1 MHz]"
+                    badge: isNaN(coreTemp) ? "" : Math.round(coreTemp) + " °C"
+                    badgeLevel: coreTemp >= 90 ? "critical" : coreTemp >= 75 ? "warning" : "normal"
                     fieldWidth: 4
                     minimum: window.hw(modelData, "cpu_info_min_freq")
                     maximum: window.hw(modelData, "cpu_info_max_freq")

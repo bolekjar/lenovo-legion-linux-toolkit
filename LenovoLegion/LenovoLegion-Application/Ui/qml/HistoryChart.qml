@@ -2,7 +2,7 @@
 // Rolling bar chart of the last 100 values the same as HWMonitor of the widget pages (or of a longer window: the history
 // of a value per second, 100 bars of the maximum of their part, the peaks stay visible):
 // gray background, white bars (orange / red above the warning / critical thresholds), grid with axis labels (values, time),
-// title with the current value ("%1" in the title), tool tip
+// title with the current value ("%1" in the title) and an optional badge (e.g. a temperature), tool tip
 import QtQuick
 import QtQuick.Controls
 
@@ -16,6 +16,11 @@ Rectangle {
     property int    fieldWidth: 0   // value padded with zeros to the width (frequencies: 4)
     property bool   twoLines: false // name and value ("[%1 ...]") on two lines, narrow charts in one row
     property int    sampleInterval: 500 // ms between the samples (time axis: samples * interval)
+
+    // Extra value right in the title row (e.g. the temperature of the core "52 °C") in the color of its level; with it
+    // the title is aligned left, both with digits of the same width (the text does not move when the values change)
+    property string badge
+    property string badgeLevel: "normal"
 
     // Thresholds of the values (NaN = none): bars and the value above warning orange, above critical red
     property real   warning: NaN
@@ -138,16 +143,38 @@ Rectangle {
         anchors.right: parent.right
         anchors.margins: 4
 
-        Text {
+        Item {
             width: parent.width
+            height: titleLine.implicitHeight
             visible: !chart.twoLines
 
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
+            Text {
+                id: titleLine
 
-            text: chart.title.arg(chart.valueText)
-            font.pixelSize: theme.fontPixelSize
-            color: chart.textColors[chart.level(chart.value)]
+                anchors.left: parent.left
+                anchors.right: badgeText.visible ? badgeText.left : parent.right
+                anchors.rightMargin: badgeText.visible ? 4 : 0
+
+                horizontalAlignment: badgeText.visible ? Text.AlignLeft : Text.AlignHCenter
+                elide: Text.ElideRight
+
+                text: chart.title.arg(chart.valueText)
+                font.pixelSize: theme.fontPixelSize
+                font.features: { "tnum": 1 }
+                color: chart.textColors[chart.level(chart.value)]
+            }
+
+            Text {
+                id: badgeText
+
+                anchors.right: parent.right
+                visible: chart.badge.length > 0
+
+                text: chart.badge
+                font.pixelSize: theme.fontPixelSize
+                font.features: { "tnum": 1 }
+                color: chart.textColors[chart.badgeLevel] ?? "black"
+            }
         }
 
         Text {
