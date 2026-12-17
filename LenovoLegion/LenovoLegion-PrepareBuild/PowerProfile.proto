@@ -1,4 +1,4 @@
-edition = "2024";
+syntax = "proto3";
 
 package legion.messages;
 
@@ -18,14 +18,14 @@ message PowerProfile
     }
 
     message CustomFnq {
-        bool       current_value  = 1;
-        bool       default_value  = 2 [(legion.ui.field) = { widget: HIDDEN }];
-        bool       supported      = 3 [(legion.ui.field) = { widget: HIDDEN }];
+        optional bool       current_value  = 1;
+        optional bool       default_value  = 2 [(legion.ui.field) = { widget: HIDDEN }];
+        optional bool       supported      = 3 [(legion.ui.field) = { widget: HIDDEN }];
     }
 
-    Profiles   current_value             = 1 [(legion.ui.field) = { label: "Power Profile", widget: RADIO, value_from: "thermal_mode", choices_from: "supported_profiles" }];  //smart_fan
-    Profiles   thermal_mode              = 2 [(legion.ui.field) = { widget: HIDDEN }];  //thermal mode
-    CustomFnq  custom_fnq_enabled        = 3 [(legion.ui.field) = { label: "Custom - Toggle Fn+Q", supported_from: "custom_fnq_enabled.supported" }];  //custom fn+q
+    optional Profiles   current_value             = 1 [(legion.ui.field) = { label: "Power Profile", widget: RADIO, value_from: "thermal_mode", choices_from: "supported_profiles" }];  //smart_fan
+    optional Profiles   thermal_mode              = 2 [(legion.ui.field) = { widget: HIDDEN }];  //thermal mode
+    optional CustomFnq  custom_fnq_enabled        = 3 [(legion.ui.field) = { label: "Custom - Toggle Fn+Q", supported_from: "custom_fnq_enabled.supported" }];  //custom fn+q
     repeated Profiles supported_profiles = 4 [(legion.ui.field) = { widget: HIDDEN }];  //supported profiles
 
     // Profiles which need the power adapter, sent only on the battery (the same as Lenovo Legion Toolkit: Performance and

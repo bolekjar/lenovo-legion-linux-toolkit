@@ -1,4 +1,4 @@
-edition = "2024";
+syntax = "proto3";
 
 package legion.messages;
 
@@ -6,20 +6,20 @@ package legion.messages;
 message DaemonSettings
 {
     // Apply saved settings when daemon starts
-    bool apply_settings_on_start = 1;
+    optional bool apply_settings_on_start = 1;
     
     // Save all settings when daemon exits
-    bool save_settings_on_exit = 2;
+    optional bool save_settings_on_exit = 2;
     
     // Enable debug logging in daemon
-    bool debug_logging = 3;
+    optional bool debug_logging = 3;
     
     // Enable trace logging in daemon
-    bool trace_logging = 4;
+    optional bool trace_logging = 4;
     
     // Command: trigger immediate save of current configuration
     // Set to true to trigger save, daemon will reset it after saving
-    bool save_now = 5;
+    optional bool save_now = 5;
 }
 
 
@@ -35,12 +35,12 @@ message ModuleList
             STATE_NOT_LOADED  = 2;    // module file not loaded (untrusted, not a module, duplicate name; error)
         }
 
-        string   name        = 1;     // module name ("NvidiaNvml"), framework provider ("DAEMON_SETTINGS") or the file
-        uint32   data_type   = 2;     // DataType it provides, not set for a module not loaded
-        string   version     = 3;
-        State    state       = 4;
-        string   error       = 5;     // reason of STATE_FAILED / STATE_NOT_LOADED
-        bool     framework   = 6;     // provider of the framework (not a module)
+        optional string   name        = 1;     // module name ("NvidiaNvml"), framework provider ("DAEMON_SETTINGS") or the file
+        optional uint32   data_type   = 2;     // DataType it provides, not set for a module not loaded
+        optional string   version     = 3;
+        optional State    state       = 4;
+        optional string   error       = 5;     // reason of STATE_FAILED / STATE_NOT_LOADED
+        optional bool     framework   = 6;     // provider of the framework (not a module)
     }
 
     repeated Module modules = 1;
@@ -50,10 +50,10 @@ message ModuleList
     // not restarted after an update (the daemon and the kernel modules are loaded at the boot)
     message KernelModule
     {
-        string name    = 1;           // "lenovo_legion", "legion_intel_msr"
-        string version = 2;           // /sys/module/<name>/version, empty when the module is not loaded
+        optional string name    = 1;           // "lenovo_legion", "legion_intel_msr"
+        optional string version = 2;           // /sys/module/<name>/version, empty when the module is not loaded
     }
 
-    string                daemon_version = 2;
+    optional string                daemon_version = 2;
     repeated KernelModule kernel_modules = 3;
 }

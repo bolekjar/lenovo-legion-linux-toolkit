@@ -1,4 +1,4 @@
-edition = "2024";
+syntax = "proto3";
 
 package legion.messages;
 
@@ -9,12 +9,12 @@ import "UiOptions.proto";
 message FanOption
 {
     message Option {
-        bool       current_value  = 1;
-        bool       default_value  = 2 [(legion.ui.field) = { widget: HIDDEN }];
-        bool       supported      = 3 [(legion.ui.field) = { widget: HIDDEN }];
+        optional bool       current_value  = 1;
+        optional bool       default_value  = 2 [(legion.ui.field) = { widget: HIDDEN }];
+        optional bool       supported      = 3 [(legion.ui.field) = { widget: HIDDEN }];
     }
 
-    Option full_speed = 1 [(legion.ui.field) = { label: "Fan full speed", supported_from: "full_speed.supported" }];
+    optional Option full_speed = 1 [(legion.ui.field) = { label: "Fan full speed", supported_from: "full_speed.supported" }];
 }
 
 
@@ -26,16 +26,16 @@ message FanCurve
     // tables, the labels here only without them (older firmware).
     message Points
     {
-        uint32 point1   =  1 [(legion.ui.field) = { label: "Low", widget: SLIDER, min: "1", max: "10" }];
-        uint32 point2   =  2 [(legion.ui.field) = { label: "20%", widget: SLIDER, min: "1", max: "10" }];
-        uint32 point3   =  3 [(legion.ui.field) = { label: "30%", widget: SLIDER, min: "1", max: "10" }];
-        uint32 point4   =  4 [(legion.ui.field) = { label: "40%", widget: SLIDER, min: "1", max: "10" }];
-        uint32 point5   =  5 [(legion.ui.field) = { label: "50%", widget: SLIDER, min: "1", max: "10" }];
-        uint32 point6   =  6 [(legion.ui.field) = { label: "60%", widget: SLIDER, min: "1", max: "10" }];
-        uint32 point7   =  7 [(legion.ui.field) = { label: "70%", widget: SLIDER, min: "1", max: "10" }];
-        uint32 point8   =  8 [(legion.ui.field) = { label: "80%", widget: SLIDER, min: "1", max: "10" }];
-        uint32 point9   =  9 [(legion.ui.field) = { label: "90%", widget: SLIDER, min: "1", max: "10" }];
-        uint32 point10  =  10 [(legion.ui.field) = { label: "High", widget: SLIDER, min: "1", max: "10" }];
+        optional uint32 point1   =  1 [(legion.ui.field) = { label: "Low", widget: SLIDER, min: "1", max: "10" }];
+        optional uint32 point2   =  2 [(legion.ui.field) = { label: "20%", widget: SLIDER, min: "1", max: "10" }];
+        optional uint32 point3   =  3 [(legion.ui.field) = { label: "30%", widget: SLIDER, min: "1", max: "10" }];
+        optional uint32 point4   =  4 [(legion.ui.field) = { label: "40%", widget: SLIDER, min: "1", max: "10" }];
+        optional uint32 point5   =  5 [(legion.ui.field) = { label: "50%", widget: SLIDER, min: "1", max: "10" }];
+        optional uint32 point6   =  6 [(legion.ui.field) = { label: "60%", widget: SLIDER, min: "1", max: "10" }];
+        optional uint32 point7   =  7 [(legion.ui.field) = { label: "70%", widget: SLIDER, min: "1", max: "10" }];
+        optional uint32 point8   =  8 [(legion.ui.field) = { label: "80%", widget: SLIDER, min: "1", max: "10" }];
+        optional uint32 point9   =  9 [(legion.ui.field) = { label: "90%", widget: SLIDER, min: "1", max: "10" }];
+        optional uint32 point10  =  10 [(legion.ui.field) = { label: "High", widget: SLIDER, min: "1", max: "10" }];
     }
 
     message Default
@@ -45,7 +45,7 @@ message FanCurve
     }
 
     // The kernel accepts only the whole curve: changed points are sent with the other points (atomic)
-    Points current_value                 = 1 [(legion.ui.field) = { label: "Fan curve", atomic: true }];
+    optional Points current_value                 = 1 [(legion.ui.field) = { label: "Fan curve", atomic: true }];
 
     /*
      * Default Fan Curves for different modes - Legion 5/7 2021+

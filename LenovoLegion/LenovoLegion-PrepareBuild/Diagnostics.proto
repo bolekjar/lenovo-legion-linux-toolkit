@@ -1,4 +1,4 @@
-edition = "2024";
+syntax = "proto3";
 
 package legion.messages;
 
@@ -13,14 +13,14 @@ package legion.messages;
  */
 message DiagnosticsRequest
 {
-    bool   include_firmware = 1;    // the ACPI tables (DSDT, SSDT, ...) and the WMI descriptions (bmof)
-    uint32 index            = 2;
+    optional bool   include_firmware = 1;    // the ACPI tables (DSDT, SSDT, ...) and the WMI descriptions (bmof)
+    optional uint32 index            = 2;
 }
 
 message Diagnostics
 {
-    uint32 count     = 1;    // number of the files
-    string name      = 2;    // path in the archive: "daemon/LenovoLegion-Daemon.log", "firmware/acpi/DSDT"
-    bytes  data      = 3;    // a long text file keeps its end (the newest lines)
-    bool   truncated = 4;
+    optional uint32 count     = 1;    // number of the files
+    optional string name      = 2;    // path in the archive: "daemon/LenovoLegion-Daemon.log", "firmware/acpi/DSDT"
+    optional bytes  data      = 3;    // a long text file keeps its end (the newest lines)
+    optional bool   truncated = 4;
 }

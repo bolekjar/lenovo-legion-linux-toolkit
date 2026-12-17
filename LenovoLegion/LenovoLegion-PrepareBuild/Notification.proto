@@ -1,4 +1,4 @@
-edition = "2024";
+syntax = "proto3";
 
 package legion.messages;
 
@@ -76,14 +76,14 @@ message Notification
 
     message RGBControlerScreenShotDataParams
     {
-        uint32          width       = 1;
-        uint32          height      = 2;
+        optional uint32          width       = 1;
+        optional uint32          height      = 2;
     }
 
-    Action                               action                                  = 1;
-    SpecialKey                           special_key                             = 2;
-    KeylockDisabledBit                   key_lock_key                            = 3;
-    string                               profile                                 = 4;   // PROFILE_LOADED_AUTOMATICALLY, PROFILE_LOADED
-    string                               reason                                  = 5;   // PROFILE_LOADED_AUTOMATICALLY: "charger connected", ...
-    uint32                               data_type                               = 6;   // DATA_CHANGED: DataType
+    optional Action                               action                                  = 1;
+    optional SpecialKey                           special_key                             = 2;
+    optional KeylockDisabledBit                   key_lock_key                            = 3;
+    optional string                               profile                                 = 4;   // PROFILE_LOADED_AUTOMATICALLY, PROFILE_LOADED
+    optional string                               reason                                  = 5;   // PROFILE_LOADED_AUTOMATICALLY: "charger connected", ...
+    optional uint32                               data_type                               = 6;   // DATA_CHANGED: DataType
 }

@@ -1,4 +1,4 @@
-edition = "2024";
+syntax = "proto3";
 
 package legion.messages;
 
@@ -35,65 +35,65 @@ message RGBController
     }
 
     message Mode {
-        string   name           = 1;
-        int32    value          = 2;
-        uint32   flags          = 3;
-        uint32   speed_min      = 4;
-        uint32   speed_max      = 5;
-        uint32   colors_min     = 6;
-        uint32   colors_max     = 7;
-        uint32   speed          = 8;
-        uint32   direction      = 9;
-        uint32   color_mode     = 10;
+        optional string   name           = 1;
+        optional int32    value          = 2;
+        optional uint32   flags          = 3;
+        optional uint32   speed_min      = 4;
+        optional uint32   speed_max      = 5;
+        optional uint32   colors_min     = 6;
+        optional uint32   colors_max     = 7;
+        optional uint32   speed          = 8;
+        optional uint32   direction      = 9;
+        optional uint32   color_mode     = 10;
         repeated uint32 colors  = 11;
     }
 
     message LED {
-        string  name  = 1;
-        uint32  value = 2;
+        optional string  name  = 1;
+        optional uint32  value = 2;
     }
 
     message MatrixMap {
-        uint32          height = 1;
-        uint32          width  = 2;
+        optional uint32          height = 1;
+        optional uint32          width  = 2;
         repeated uint32 map    = 3;
     }
 
     message Zone {
-        string            name       = 1;
-        ZoneType          type       = 2;
-        uint32            leds_count = 4;
-        uint32            leds_min   = 5;
-        uint32            leds_max   = 6;
-        MatrixMap         matrix_map = 7;
-        uint32            flags      = 9;
-        uint32            start_idx  = 10;
+        optional string            name       = 1;
+        optional ZoneType          type       = 2;
+        optional uint32            leds_count = 4;
+        optional uint32            leds_min   = 5;
+        optional uint32            leds_max   = 6;
+        optional MatrixMap         matrix_map = 7;
+        optional uint32            flags      = 9;
+        optional uint32            start_idx  = 10;
     }
 
     message Britness {
-        uint32 min      = 1;
-        uint32 max      = 2;
-        uint32 current  = 3;
+        optional uint32 min      = 1;
+        optional uint32 max      = 2;
+        optional uint32 current  = 3;
     }
 
     message Profile {
-        uint32 min      = 1;
-        uint32 max      = 2;
-        uint32 current  = 3;
+        optional uint32 min      = 1;
+        optional uint32 max      = 2;
+        optional uint32 current  = 3;
     }
 
     message LogoStatus {
-        bool    has_logo   = 1;
-        bool    logo_on    = 2;
+        optional bool    has_logo   = 1;
+        optional bool    logo_on    = 2;
      }
 
     message LedGroupEffect
     {
-        int32                 mode          = 1;
+        optional int32                 mode          = 1;
 
-        uint32                speed         = 2;
-        uint32                direction     = 3;
-        uint32                color_mode    = 4;
+        optional uint32                speed         = 2;
+        optional uint32                direction     = 3;
+        optional uint32                color_mode    = 4;
 
         repeated uint32       colors        = 5;
         repeated LED          leds          = 6;
@@ -101,13 +101,13 @@ message RGBController
 
     message DeviceTypeInfo
     {
-        string  name            = 1;
-        string  vendor          = 2;
-        string  location        = 3;
-        string  serial          = 4;
-        string  description     = 5;
-        uint32  vendor_id       = 6;
-        uint32  product_id      = 7;
+        optional string  name            = 1;
+        optional string  vendor          = 2;
+        optional string  location        = 3;
+        optional string  serial          = 4;
+        optional string  description     = 5;
+        optional uint32  vendor_id       = 6;
+        optional uint32  product_id      = 7;
     };
 }
 
@@ -129,26 +129,26 @@ message RGBControllerRequest
         REQUEST_ALL                 = 0xFFF;
     }
 
-    uint32 request_flags = 1;
+    optional uint32 request_flags = 1;
 }
 
 message RGBControllerResponse
 {
-             RGBController.DeviceType         device_type           = 1;
+             optional RGBController.DeviceType         device_type           = 1;
     repeated RGBController.LED                leds                  = 2;
     repeated RGBController.Zone               zones                 = 3;
     repeated RGBController.Mode               modes                 = 4;
-             RGBController.Profile            profile               = 5;
-             RGBController.Britness           britness              = 6;
+             optional RGBController.Profile            profile               = 5;
+             optional RGBController.Britness           britness              = 6;
     repeated RGBController.LedGroupEffect     led_group_effects     = 7;
     repeated uint32                           colors                = 8;
-             uint32                           max_effects           = 9;
-             RGBController.DeviceTypeInfo     device_info           = 10;
-             RGBController.LogoStatus         logo_status           = 11;
+             optional uint32                           max_effects           = 9;
+             optional RGBController.DeviceTypeInfo     device_info           = 10;
+             optional RGBController.LogoStatus         logo_status           = 11;
 
              // Bytes of the effects the keyboard keeps (with REQUEST_MAX_EFFECTS): header 7, an effect 16 + 3 per
              // color + 2 per LED code; the keyboard silently drops the rest. 0 = not known (not measured for the model)
-             uint32                           max_effects_bytes     = 12;
+             optional uint32                           max_effects_bytes     = 12;
 }
 
 message RGBControllerSetRequest
@@ -163,11 +163,11 @@ message RGBControllerSetRequest
                 REQUEST_ALL                      = 0xFFF;
              }
 
-             RGBController.Profile            profile               = 1;
-             RGBController.Britness           britness              = 2;
+             optional RGBController.Profile            profile               = 1;
+             optional RGBController.Britness           britness              = 2;
     repeated RGBController.LedGroupEffect     led_group_effects     = 3;
-             uint32                           set_request_flags     = 4;
-             RGBController.LogoStatus         logo_status           = 5;
+             optional uint32                           set_request_flags     = 4;
+             optional RGBController.LogoStatus         logo_status           = 5;
 }
 
 
@@ -194,24 +194,24 @@ message Keyboard4Zone
     }
 
     message Preset {
-        Effect     effect      = 1 [(legion.ui.field) = { label: "Effect" }];
-        uint32     speed       = 2 [(legion.ui.field) = { label: "Speed", widget: SLIDER, min: "1", max: "4",
-                                    tooltip: "Speed of the breath, wave and smooth effects" }];
-        Brightness brightness  = 3 [(legion.ui.field) = { label: "Brightness" }];
-        Direction  direction   = 4 [(legion.ui.field) = { label: "Direction", tooltip: "Direction of the wave effect" }];
+        optional Effect     effect      = 1 [(legion.ui.field) = { label: "Effect" }];
+        optional uint32     speed       = 2 [(legion.ui.field) = { label: "Speed", widget: SLIDER, min: "1", max: "4",
+                                             tooltip: "Speed of the breath, wave and smooth effects" }];
+        optional Brightness brightness  = 3 [(legion.ui.field) = { label: "Brightness" }];
+        optional Direction  direction   = 4 [(legion.ui.field) = { label: "Direction", tooltip: "Direction of the wave effect" }];
 
         // Colors of the zones from the left (0xRRGGBB), used by the static and the breath effect
-        uint32     zone1_color = 5 [(legion.ui.field) = { label: "Zone 1", widget: HIDDEN }];
-        uint32     zone2_color = 6 [(legion.ui.field) = { label: "Zone 2", widget: HIDDEN }];
-        uint32     zone3_color = 7 [(legion.ui.field) = { label: "Zone 3", widget: HIDDEN }];
-        uint32     zone4_color = 8 [(legion.ui.field) = { label: "Zone 4", widget: HIDDEN }];
+        optional uint32     zone1_color = 5 [(legion.ui.field) = { label: "Zone 1", widget: HIDDEN }];
+        optional uint32     zone2_color = 6 [(legion.ui.field) = { label: "Zone 2", widget: HIDDEN }];
+        optional uint32     zone3_color = 7 [(legion.ui.field) = { label: "Zone 3", widget: HIDDEN }];
+        optional uint32     zone4_color = 8 [(legion.ui.field) = { label: "Zone 4", widget: HIDDEN }];
     }
 
     // A 4-zone keyboard was found (sent only then, the data type is not available without it)
-    bool            present       = 1 [(legion.ui.field) = { widget: HIDDEN }];
+    optional bool            present       = 1 [(legion.ui.field) = { widget: HIDDEN }];
 
     // Active preset: 0 off, 1 - 4 the presets
-    uint32          active_preset = 2 [(legion.ui.field) = { label: "Preset", widget: HIDDEN }];
+    optional uint32          active_preset = 2 [(legion.ui.field) = { label: "Preset", widget: HIDDEN }];
 
     // The 4 presets (a request may contain only the changed fields of a preset, the others are kept)
     repeated Preset presets       = 3 [(legion.ui.field) = { widget: HIDDEN }];

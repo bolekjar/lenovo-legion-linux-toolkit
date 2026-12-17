@@ -1,4 +1,4 @@
-edition = "2024";
+syntax = "proto3";
 
 package legion.messages;
 
@@ -10,101 +10,101 @@ message NvidiaNvml
     message HardwareMonitor {
 
         message MinMaxValue {
-            uint32 value       = 1;
-            uint32 min_value   = 2;
-            uint32 max_value   = 3;
+            optional uint32 value       = 1;
+            optional uint32 min_value   = 2;
+            optional uint32 max_value   = 3;
         }
 
         message Temperature {
-            uint32  value           = 1;
-            uint32  slowdown        = 3;
-            uint32  shutdown        = 4;
+            optional uint32  value           = 1;
+            optional uint32  slowdown        = 3;
+            optional uint32  shutdown        = 4;
         }
 
         message MemoryUse {
-            uint64  used        = 1;
-            uint64  total       = 2;
-            uint64  free        = 3;
+            optional uint64  used        = 1;
+            optional uint64  total       = 2;
+            optional uint64  free        = 3;
         }
 
         message Power {
-            uint32  value           = 1;
-            uint32  min_value       = 2;
-            uint32  max_value       = 3;
-            uint32  default_value   = 4;
-            uint32  enforced_value  = 5;
-            uint64  total           = 6;
+            optional uint32  value           = 1;
+            optional uint32  min_value       = 2;
+            optional uint32  max_value       = 3;
+            optional uint32  default_value   = 4;
+            optional uint32  enforced_value  = 5;
+            optional uint64  total           = 6;
         }
 
         message PCIe {
-            uint32  generation      = 1;
-            uint32  generation_max  = 2;
-            uint32  width           = 3;
-            uint32  width_max       = 4;
-            uint64  rx_bytes        = 5;
-            uint64  tx_bytes        = 6;
+            optional uint32  generation      = 1;
+            optional uint32  generation_max  = 2;
+            optional uint32  width           = 3;
+            optional uint32  width_max       = 4;
+            optional uint64  rx_bytes        = 5;
+            optional uint64  tx_bytes        = 6;
         }
 
 
-        MinMaxValue  gpu_utilization     =1;
-        MinMaxValue  memory_utilization  =2;
-        Temperature  temperature         =3;
-        MemoryUse    memory_use          =4;
-        MinMaxValue  gpu_clock           =5;
-        MinMaxValue  memory_clock        =6;
-        MinMaxValue  sm_clock            =7;
-        Power  power                     =8;
-        PCIe   pcie                      =9;
+        optional MinMaxValue  gpu_utilization     =1;
+        optional MinMaxValue  memory_utilization  =2;
+        optional Temperature  temperature         =3;
+        optional MemoryUse    memory_use          =4;
+        optional MinMaxValue  gpu_clock           =5;
+        optional MinMaxValue  memory_clock        =6;
+        optional MinMaxValue  sm_clock            =7;
+        optional Power  power                     =8;
+        optional PCIe   pcie                      =9;
     }
 
     // Range of NVML (nvmlDeviceGetGpcClkMinMaxVfOffset / MemClk), the minimum is negative: int32
     // (was uint32, the same varint on the wire, the lower 32 bits are the same)
     message OffsetSettings {
-        int32   max                  = 1 [(legion.ui.field) = { widget: HIDDEN }];
-        int32   min                  = 2 [(legion.ui.field) = { widget: HIDDEN }];
-        int32   value                = 3 [(legion.ui.field) = { widget: SLIDER, min: "min", max: "max", step: 10, default_value: "0",
-                                                   tooltip: "Clock offset of the NVIDIA GPU, a higher value overclocks (too much makes the GPU unstable). The default is 0 MHz." }];   // step of OffsetsControl
+        optional int32   max                  = 1 [(legion.ui.field) = { widget: HIDDEN }];
+        optional int32   min                  = 2 [(legion.ui.field) = { widget: HIDDEN }];
+        optional int32   value                = 3 [(legion.ui.field) = { widget: SLIDER, min: "min", max: "max", step: 10, default_value: "0",
+                                                            tooltip: "Clock offset of the NVIDIA GPU, a higher value overclocks (too much makes the GPU unstable). The default is 0 MHz." }];   // step of OffsetsControl
     }
 
-    HardwareMonitor   hardware_monitor   = 1 [(legion.ui.field) = { widget: HIDDEN }];
-    OffsetSettings    gpu_offset         = 2 [(legion.ui.field) = { label: "GPU Clock Offset", unit: "MHz" }];
-    OffsetSettings    memory_offset      = 3 [(legion.ui.field) = { label: "Memory Clock Offset", unit: "MHz" }];
+    optional HardwareMonitor   hardware_monitor   = 1 [(legion.ui.field) = { widget: HIDDEN }];
+    optional OffsetSettings    gpu_offset         = 2 [(legion.ui.field) = { label: "GPU Clock Offset", unit: "MHz" }];
+    optional OffsetSettings    memory_offset      = 3 [(legion.ui.field) = { label: "Memory Clock Offset", unit: "MHz" }];
 
 
-    string name                          = 4 [(legion.ui.field) = { widget: HIDDEN }];
+    optional string name                          = 4 [(legion.ui.field) = { widget: HIDDEN }];
 
     // GPU is in runtime D3 (power/runtime_status "suspended"), it is not queried (NVML would wake it up):
     // hardware_monitor contains only static data, offsets are the last known values
-    bool   gpu_suspended                 = 5 [(legion.ui.field) = { widget: HIDDEN }];
+    optional bool   gpu_suspended                 = 5 [(legion.ui.field) = { widget: HIDDEN }];
 
     // Statistics of the power of the GPU (UiDesign.md 9.3): a sample every second, only while NVML is open anyway
     // (a request in the last 30 s, e.g. the GUI, or a clock offset) and the GPU is awake: NVML is never opened for
     // them, it would keep the GPU awake. Windows of 10 s, 1 min and 10 min.
     message Statistics {
         message Reason {
-            string name  = 1;       // "sw_power_cap", "hw_slowdown", "sw_thermal", "hw_thermal", "hw_power_brake"
-            double share = 2;       // % of the samples
+            optional string name  = 1;       // "sw_power_cap", "hw_slowdown", "sw_thermal", "hw_thermal", "hw_power_brake"
+            optional double share = 2;       // % of the samples
         }
 
         message Window {
-            uint32 seconds   = 1;
-            uint32 samples   = 2;
-            double power_avg = 3;   // W
-            double power_max = 4;
+            optional uint32 seconds   = 1;
+            optional uint32 samples   = 2;
+            optional double power_avg = 3;   // W
+            optional double power_max = 4;
             repeated Reason reasons = 5;
         }
 
         repeated Window windows = 1;
     }
 
-    Statistics statistics                = 6 [(legion.ui.field) = { widget: HIDDEN }];
+    optional Statistics statistics                = 6 [(legion.ui.field) = { widget: HIDDEN }];
 
     // Write only: true drops the statistics (never sent, not saved)
-    bool   reset_statistics              = 7 [(legion.ui.field) = { widget: HIDDEN }];
+    optional bool   reset_statistics              = 7 [(legion.ui.field) = { widget: HIDDEN }];
 
     // The statistics are collected (default true, saved): the switch "Collect power statistics" of the GUI, together
     // with POWER_STATISTICS enabled; off drops them
-    bool   statistics_enabled            = 8 [(legion.ui.field) = { widget: HIDDEN }];
+    optional bool   statistics_enabled            = 8 [(legion.ui.field) = { widget: HIDDEN }];
 
     // History of the power of the GPU for the chart of the HW monitor, only for a request with it (NvidiaNvmlRequest):
     // a value every second while the statistics are collected (the last 30 minutes), W; 0 while the GPU is suspended,
@@ -117,7 +117,7 @@ message NvidiaNvml
  */
 message NvidiaNvmlRequest
 {
-    bool power_history = 1;
+    optional bool power_history = 1;
 }
 
 
@@ -126,14 +126,14 @@ message NvidiaNvmlRequest
 message GpuRuntimePM
 {
     // A discrete NVIDIA GPU was found (sent only then)
-    bool   present        = 1 [(legion.ui.field) = { widget: HIDDEN }];
+    optional bool   present        = 1 [(legion.ui.field) = { widget: HIDDEN }];
 
-    bool   auto_suspend   = 2 [(legion.ui.field) = { label: "Power down when idle", default_value: "true",
-                               tooltip: "Runtime power management of the discrete GPU (PCI power/control = auto): in the hybrid mode the GPU is powered down when no application uses it, which saves 5 - 15 W on the battery.\n\nThe NVIDIA driver enables it itself (DynamicPowerManagement); disabled (on) the GPU stays powered all the time. Keep it enabled unless you debug a problem of the GPU. The default is on." }];
-    string runtime_status = 3 [(legion.ui.field) = { label: "State", widget: LABEL,
-                               tooltip: "active: the GPU is powered (an application uses it, or the power management is disabled)\nsuspended: the GPU is powered down (saves power)\nIn the dGPU only mode (G-Sync) the GPU drives the display and is always active." }];
-    string device         = 4 [(legion.ui.field) = { label: "PCI device", widget: LABEL,
-                               tooltip: "PCI address of the discrete GPU." }];
+    optional bool   auto_suspend   = 2 [(legion.ui.field) = { label: "Power down when idle", default_value: "true",
+                                        tooltip: "Runtime power management of the discrete GPU (PCI power/control = auto): in the hybrid mode the GPU is powered down when no application uses it, which saves 5 - 15 W on the battery.\n\nThe NVIDIA driver enables it itself (DynamicPowerManagement); disabled (on) the GPU stays powered all the time. Keep it enabled unless you debug a problem of the GPU. The default is on." }];
+    optional string runtime_status = 3 [(legion.ui.field) = { label: "State", widget: LABEL,
+                                        tooltip: "active: the GPU is powered (an application uses it, or the power management is disabled)\nsuspended: the GPU is powered down (saves power)\nIn the dGPU only mode (G-Sync) the GPU drives the display and is always active." }];
+    optional string device         = 4 [(legion.ui.field) = { label: "PCI device", widget: LABEL,
+                                        tooltip: "PCI address of the discrete GPU." }];
 }
 
 
@@ -141,29 +141,29 @@ message GpuRuntimePM
 // APU: OD_SCLK of pp_od_clk_voltage, no boost and no efficient frequency), MHz
 message IGpuFrequency
 {
-    uint32 min_freq       = 1 [(legion.ui.field) = { label: "Minimal frequency", unit: "MHz", widget: SLIDER, min: "min_limit", max: "max_limit", not_above: "max_freq", default_value: "min_limit",
-                               tooltip: "The lowest frequency of the integrated GPU.\n\nA higher minimum makes the desktop and video smoother and the GPU faster to react, at the cost of a higher power in idle. The default is the lowest value of the driver." }];
-    uint32 max_freq       = 2 [(legion.ui.field) = { label: "Maximal frequency", unit: "MHz", widget: SLIDER, min: "min_limit", max: "max_limit", not_below: "min_freq", default_value: "max_limit",
-                               tooltip: "The highest frequency of the integrated GPU.\n\nA lower maximum saves power and heat (the CPU and the iGPU share the power limit and the cooler: more boost is left for the CPU), the graphics gets slower. The default is the highest value of the hardware (RP0)." }];
-    uint32 boost_freq     = 3 [(legion.ui.field) = { label: "Boost frequency", unit: "MHz", widget: SLIDER, min: "min_freq", max: "max_limit", supported_from: "boost_supported", default_value: "max_limit",
-                               tooltip: "The frequency the i915 driver uses at once for a waiting client (e.g. a frame of a game which comes late). Usually the same as the maximum.\n\nThe default is the highest value of the hardware (RP0)." }];
-    uint32 efficient_freq = 4 [(legion.ui.field) = { label: "Most efficient frequency", unit: "MHz", widget: LABEL,
-                               tooltip: "The frequency with the best performance per watt (RP1 / RPe): a good maximum for the battery." }];
-    uint32 current_freq  = 5 [(legion.ui.field) = { label: "Current frequency", unit: "MHz", widget: LABEL,
-                               tooltip: "The frequency the GPU runs now (0 when it is idle, read when the page was loaded)." }];
-    string driver         = 6 [(legion.ui.field) = { label: "Driver", widget: LABEL }];
+    optional uint32 min_freq       = 1 [(legion.ui.field) = { label: "Minimal frequency", unit: "MHz", widget: SLIDER, min: "min_limit", max: "max_limit", not_above: "max_freq", default_value: "min_limit",
+                                        tooltip: "The lowest frequency of the integrated GPU.\n\nA higher minimum makes the desktop and video smoother and the GPU faster to react, at the cost of a higher power in idle. The default is the lowest value of the driver." }];
+    optional uint32 max_freq       = 2 [(legion.ui.field) = { label: "Maximal frequency", unit: "MHz", widget: SLIDER, min: "min_limit", max: "max_limit", not_below: "min_freq", default_value: "max_limit",
+                                        tooltip: "The highest frequency of the integrated GPU.\n\nA lower maximum saves power and heat (the CPU and the iGPU share the power limit and the cooler: more boost is left for the CPU), the graphics gets slower. The default is the highest value of the hardware (RP0)." }];
+    optional uint32 boost_freq     = 3 [(legion.ui.field) = { label: "Boost frequency", unit: "MHz", widget: SLIDER, min: "min_freq", max: "max_limit", supported_from: "boost_supported", default_value: "max_limit",
+                                        tooltip: "The frequency the i915 driver uses at once for a waiting client (e.g. a frame of a game which comes late). Usually the same as the maximum.\n\nThe default is the highest value of the hardware (RP0)." }];
+    optional uint32 efficient_freq = 4 [(legion.ui.field) = { label: "Most efficient frequency", unit: "MHz", widget: LABEL,
+                                        tooltip: "The frequency with the best performance per watt (RP1 / RPe): a good maximum for the battery." }];
+    optional uint32 current_freq  = 5 [(legion.ui.field) = { label: "Current frequency", unit: "MHz", widget: LABEL,
+                                        tooltip: "The frequency the GPU runs now (0 when it is idle, read when the page was loaded)." }];
+    optional string driver         = 6 [(legion.ui.field) = { label: "Driver", widget: LABEL }];
 
-    uint32 min_limit      = 7 [(legion.ui.field) = { widget: HIDDEN }];
-    uint32 max_limit      = 8 [(legion.ui.field) = { widget: HIDDEN }];
-    bool   boost_supported = 9 [(legion.ui.field) = { widget: HIDDEN }];
+    optional uint32 min_limit      = 7 [(legion.ui.field) = { widget: HIDDEN }];
+    optional uint32 max_limit      = 8 [(legion.ui.field) = { widget: HIDDEN }];
+    optional bool   boost_supported = 9 [(legion.ui.field) = { widget: HIDDEN }];
 
     // Read only, the load of the iGPU (HW monitor): the time of the render engine in its sleep state (Intel RC6: i915
     // rc6_residency_ms, xe gtidle/idle_residency_ms, a counter, the load is 100 % - its growth per time) or the load
     // reported by the driver (AMD gpu_busy_percent)
-    uint64 idle_residency_ms = 10 [(legion.ui.field) = { widget: HIDDEN }];
-    uint32 busy_percent      = 11 [(legion.ui.field) = { widget: HIDDEN }];
+    optional uint64 idle_residency_ms = 10 [(legion.ui.field) = { widget: HIDDEN }];
+    optional uint32 busy_percent      = 11 [(legion.ui.field) = { widget: HIDDEN }];
 
     // Read only: the time idle_residency_ms was read (monotonic clock of the daemon, ms): the load is the growth of the
     // sleep time per the growth of this time (the time the data come to a client differs by its delays)
-    uint64 idle_read_at_ms   = 12 [(legion.ui.field) = { widget: HIDDEN }];
+    optional uint64 idle_read_at_ms   = 12 [(legion.ui.field) = { widget: HIDDEN }];
 }

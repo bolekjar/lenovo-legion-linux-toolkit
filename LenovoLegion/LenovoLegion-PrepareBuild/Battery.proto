@@ -1,4 +1,4 @@
-edition = "2024";
+syntax = "proto3";
 
 package legion.messages;
 
@@ -11,25 +11,25 @@ message Battery
         POWER_CHARGE_MODE_BATTERY    = 2;
     }
 
-    PowerChargeMode current_charge_mode_value = 1;     // Lenovo Legion driver (charge_mode_supported)
-    string          baterry_status            = 2;     // power_supply status: Charging, Discharging, Not charging, Full, ...
-    bool            supported                 = 3;     // battery found (power_supply BAT0)
+    optional PowerChargeMode current_charge_mode_value = 1;     // Lenovo Legion driver (charge_mode_supported)
+    optional string          baterry_status            = 2;     // power_supply status: Charging, Discharging, Not charging, Full, ...
+    optional bool            supported                 = 3;     // battery found (power_supply BAT0)
 
     // Values of power_supply BAT0, not set when the battery does not report them
-    uint32          capacity                  = 4;     // %
-    uint64          energy_now                = 5;     // uWh (from charge_* * voltage_min_design for batteries reporting the charge)
-    uint64          energy_full               = 6;     // uWh
-    uint64          energy_full_design        = 7;     // uWh
-    uint32          power_now                 = 8;     // uW, without the sign (charging / discharging by the status)
-    uint32          voltage_now               = 9;     // uV
-    uint32          cycle_count               = 10;
-    string          capacity_level            = 11;    // Full, High, Normal, Low, Critical
-    string          technology                = 12;
-    string          manufacturer              = 13;
-    string          model_name                = 14;
+    optional uint32          capacity                  = 4;     // %
+    optional uint64          energy_now                = 5;     // uWh (from charge_* * voltage_min_design for batteries reporting the charge)
+    optional uint64          energy_full               = 6;     // uWh
+    optional uint64          energy_full_design        = 7;     // uWh
+    optional uint32          power_now                 = 8;     // uW, without the sign (charging / discharging by the status)
+    optional uint32          voltage_now               = 9;     // uV
+    optional uint32          cycle_count               = 10;
+    optional string          capacity_level            = 11;    // Full, High, Normal, Low, Critical
+    optional string          technology                = 12;
+    optional string          manufacturer              = 13;
+    optional string          model_name                = 14;
 
-    bool            ac_online                 = 15;    // AC adapter connected (power_supply of type Mains)
-    bool            charge_mode_supported     = 16;    // current_charge_mode_value is valid
+    optional bool            ac_online                 = 15;    // AC adapter connected (power_supply of type Mains)
+    optional bool            charge_mode_supported     = 16;    // current_charge_mode_value is valid
 
     // Power adapter by the firmware (Legion game zone IsACFitForOC: the adapter can supply the full power), not set
     // without the Lenovo Legion driver or without the AC state
@@ -40,5 +40,5 @@ message Battery
         POWER_ADAPTER_CONNECTED_LOW_WATTAGE = 3;   // e.g. a USB-C or a smaller adapter: the performance is limited
     }
 
-    PowerAdapter    power_adapter             = 17;
+    optional PowerAdapter    power_adapter             = 17;
 }

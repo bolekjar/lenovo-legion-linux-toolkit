@@ -1,4 +1,4 @@
-edition = "2024";
+syntax = "proto3";
 
 package legion.ui;
 
@@ -35,31 +35,31 @@ enum Platform {
  */
 message FieldUi
 {
-    string label          = 1;    // missing on a leaf -> label of the parent field
-    string unit           = 2;    // unit of the displayed value (after scale)
-    Widget widget         = 3;
-    bool   readonly       = 4;
-    string min            = 5;    // number, or path of the field with the minimum ("min", "-max_undervolt")
-    string max            = 6;
-    string choices_from   = 7;    // path of a repeated string or enum field with the allowed values
-    string supported_from = 8;    // path of a bool field, false hides the field (inherited by the children)
-    string visible_when   = 9;    // "path == value" or "path != value"
-    string hint           = 10;   // note shown under the field (inherited by the children)
-    string value_from     = 11;   // path of the field with the displayed value, the field itself is written
-                                  // (PowerProfile: thermal_mode is shown, current_value is set)
-    double scale          = 12;   // displayed = stored * scale, rounded away from zero (uV -> mV: 0.001)
-    double step           = 13;   // step of SLIDER/SPIN in displayed units, default 1
-                                  // SLIDER/SPIN with not empty choices (choices_from) is shown as COMBO
-    string tooltip        = 14;   // tool tip of the label (inherited by the children)
-    bool   atomic         = 15;   // message field sent as a whole when any of its fields is changed (FanCurve.current_value)
-    string not_above      = 16;   // path of a field this one may not exceed: a higher value moves the other one up with it
-                                  // (a minimum and its maximum, both sliders over the whole range of the hardware)
-    string not_below      = 17;   // path of a field this one may not go under: a lower value moves the other one down
-    string enabled_when   = 19;   // "path == value" or "path != value": false grays the control out (e.g. EPP fixed by the
-                                  // governor performance), the tool tip says why
-    string default_value  = 18;   // default of the field, the GUI offers to reset it: a number or a path as min/max ("max_limit",
-                                  // "0"), "true"/"false", a string or the name of an enum value; alternatives separated by '|'
-                                  // ("powersave|schedutil"), the first one of the choices of the field is used
+    optional string label          = 1;    // missing on a leaf -> label of the parent field
+    optional string unit           = 2;    // unit of the displayed value (after scale)
+    optional Widget widget         = 3;
+    optional bool   readonly       = 4;
+    optional string min            = 5;    // number, or path of the field with the minimum ("min", "-max_undervolt")
+    optional string max            = 6;
+    optional string choices_from   = 7;    // path of a repeated string or enum field with the allowed values
+    optional string supported_from = 8;    // path of a bool field, false hides the field (inherited by the children)
+    optional string visible_when   = 9;    // "path == value" or "path != value"
+    optional string hint           = 10;   // note shown under the field (inherited by the children)
+    optional string value_from     = 11;   // path of the field with the displayed value, the field itself is written
+                                           // (PowerProfile: thermal_mode is shown, current_value is set)
+    optional double scale          = 12;   // displayed = stored * scale, rounded away from zero (uV -> mV: 0.001)
+    optional double step           = 13;   // step of SLIDER/SPIN in displayed units, default 1
+                                           // SLIDER/SPIN with not empty choices (choices_from) is shown as COMBO
+    optional string tooltip        = 14;   // tool tip of the label (inherited by the children)
+    optional bool   atomic         = 15;   // message field sent as a whole when any of its fields is changed (FanCurve.current_value)
+    optional string not_above      = 16;   // path of a field this one may not exceed: a higher value moves the other one up with it
+                                           // (a minimum and its maximum, both sliders over the whole range of the hardware)
+    optional string not_below      = 17;   // path of a field this one may not go under: a lower value moves the other one down
+    optional string enabled_when   = 19;   // "path == value" or "path != value": false grays the control out (e.g. EPP fixed by the
+                                           // governor performance), the tool tip says why
+    optional string default_value  = 18;   // default of the field, the GUI offers to reset it: a number or a path as min/max ("max_limit",
+                                           // "0"), "true"/"false", a string or the name of an enum value; alternatives separated by '|'
+                                           // ("powersave|schedutil"), the first one of the choices of the field is used
 }
 
 extend google.protobuf.FieldOptions {
