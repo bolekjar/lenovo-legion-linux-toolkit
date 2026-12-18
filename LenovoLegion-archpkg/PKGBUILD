@@ -32,7 +32,6 @@ package() {
   mkdir -p $pkgdir/usr/lib/sysusers.d/
   mkdir -p $pkgdir/usr/lib/tmpfiles.d/
   mkdir -p $pkgdir/etc/modprobe.d/
-  mkdir -p $pkgdir/etc/modules-load.d/
   mkdir -p $pkgdir/usr/share/applications/
   mkdir -p $pkgdir/etc/udev/rules.d/
   mkdir -p $pkgdir/usr/share/dbus-1/system.d/
@@ -48,7 +47,6 @@ package() {
 
   #settings
   cp $srcdir/$pkgname/$srcname-dkms/blacklist-lenovo-legion.conf $pkgdir/etc/modprobe.d/
-  cp $srcdir/$pkgname/$srcname-dkms/lenovo-legion.conf $pkgdir/etc/modules-load.d/
   cp $srcdir/$pkgname/$srcname-dkms/99-rapl-readonly.rules $pkgdir/etc/udev/rules.d
   cp $srcdir/$pkgname/$srcname-dkms/rapl-readonly.sh $pkgdir/opt/$pkgname-$pkgver/
   chmod 755 $pkgdir/opt/$pkgname-$pkgver/rapl-readonly.sh

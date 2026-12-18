@@ -109,7 +109,8 @@ SettingsPage {
           failText: !page.daemonConnected ? "Unknown, the daemon is not connected."
                   : !page.intelCpu ? "Not needed: the voltage offsets are for Intel CPUs only, this is fine on AMD."
                   : page.failReason(msrCheck, "Kernel module legion_intel_msr is not loaded (Intel CPUs only). "
-                                              + "It is loaded by /etc/modules-load.d/lenovo-legion.conf.") },
+                                              + "The kernel loads it on Intel CPUs, it refuses a CPU without the OC mailbox "
+                                              + "(sudo dmesg | grep legion-intel-msr).") },
         { name: "NVIDIA GPU", ok: nvidiaCheck.available, required: false,
           // the module answers also without a GPU: available only with the GPU name ((legion.ui.available_from))
           okText: nvidiaCheck.value("name", nvidiaCheck.revision) + " (NVML)",

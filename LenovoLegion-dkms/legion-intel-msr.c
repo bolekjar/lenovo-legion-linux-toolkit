@@ -6,8 +6,9 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  *
  * Intel CPU voltage offsets (OC mailbox MSR 0x150), a module independent of the
- * notebook (loaded by /etc/modules-load.d/lenovo-legion.conf), refused on a CPU
- * without the OC mailbox. The attributes are in legion-intel-msr-sysfs.c.
+ * notebook (loaded by the kernel on every Intel CPU, legion_intel_msr_autoload),
+ * refused on a CPU without the OC mailbox. The attributes are in
+ * legion-intel-msr-sysfs.c.
  *
  * The OC mailbox is not an architectural interface (its commands are specific to the CPU model): a plane is offered
  * only when it was verified on the CPU model (an offset measurably changes the voltage, legion_intel_msr_verified)
@@ -623,6 +624,16 @@ static int legion_intel_msr_pm_notify(struct notifier_block *nb,
  * legion_intel_msr_module_exit()
  */
 static struct legion_intel_msr_data *legion_intel_msr_data;
+
+/*
+ * Alias of the module: the kernel (udev) loads it on every Intel CPU, not on AMD; a CPU without the OC mailbox
+ * refuses it in legion_intel_msr_module_init()
+ */
+static const struct x86_cpu_id legion_intel_msr_autoload[] = {
+	X86_MATCH_VENDOR_FEATURE(INTEL, X86_FEATURE_MSR, NULL),
+	{}
+};
+MODULE_DEVICE_TABLE(x86cpu, legion_intel_msr_autoload);
 
 static int __init legion_intel_msr_module_init(void)
 {

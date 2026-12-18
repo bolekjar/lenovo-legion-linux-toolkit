@@ -299,7 +299,6 @@ Run the commands from the root of the repository.
 
    # kernel module configuration
    sudo cp LenovoLegion-dkms/blacklist-lenovo-legion.conf /etc/modprobe.d/
-   sudo cp LenovoLegion-dkms/lenovo-legion.conf /etc/modules-load.d/
    sudo cp LenovoLegion-dkms/99-rapl-readonly.rules /etc/udev/rules.d/
    sudo install -m 755 LenovoLegion-dkms/rapl-readonly.sh /opt/LenovoLegion/
 
@@ -338,7 +337,8 @@ Run the commands from the root of the repository.
 - It blacklists also `legion_laptop` of [LenovoLegionLinux](https://github.com/johnfanv2/LenovoLegionLinux) (e.g. in
   the CachyOS kernels): it controls the same hardware (power mode, `platform_profile`, the lights, the fans, the
   embedded controller directly) and the two drivers would change it against each other. Use one of the projects.
-- `/etc/modules-load.d/lenovo-legion.conf` loads `legion_intel_msr` and the Intel power and thermal drivers at boot.
+- The kernel modules are loaded by the kernel itself: `lenovo_legion` on a Lenovo notebook (its WMI devices),
+  `legion_intel_msr` on an Intel CPU. Versions before 2.31.0 had `/etc/modules-load.d/lenovo-legion.conf`.
 - `/etc/udev/rules.d/99-rapl-readonly.rules` makes the RAPL powercap files readable only by root and the group
   `legion` (`energy_uj`, CVE-2020-8694) and the power limits read-only for other tools; the daemon writes them.
 - `/usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf` lets the daemon own its name on the system bus
@@ -507,9 +507,10 @@ sudo systemctl disable --now lenovo-legion-daemon.service
 sudo make -C LenovoLegion-dkms uninstall-dkms      # or: sudo make -C LenovoLegion-dkms uninstall
 sudo rm -r /opt/LenovoLegion /usr/lib/systemd/system/lenovo-legion-daemon.service \
     /usr/lib/sysusers.d/lenovo-legion.conf /usr/lib/tmpfiles.d/lenovo-legion.conf \
-    /etc/modprobe.d/blacklist-lenovo-legion.conf /etc/modules-load.d/lenovo-legion.conf \
+    /etc/modprobe.d/blacklist-lenovo-legion.conf \
     /etc/udev/rules.d/99-rapl-readonly.rules /usr/share/applications/LenovoLegion.desktop \
     /usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf /etc/xdg/autostart/lenovo-legion-agent.desktop
+sudo rm -f /etc/modules-load.d/lenovo-legion.conf     # installed by versions before 2.31.0
 ```
 
 Every package version has its own directory `/opt/lenovo-legion-linux-toolkit-*-<version>`. After an upgrade or
