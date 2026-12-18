@@ -32,7 +32,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates git dpkg-dev debhelper devscripts equivs
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0      # the tags: debian/rules takes the version from git (release/<version>)
 
@@ -47,13 +47,13 @@ jobs:
           mkdir -p packages
           mv ../*.deb packages/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ubuntu-${{ matrix.ubuntu }}
           path: packages/*.deb
 
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/release/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: packages/*.deb

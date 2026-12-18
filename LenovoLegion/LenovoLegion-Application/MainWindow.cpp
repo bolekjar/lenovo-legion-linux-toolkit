@@ -26,11 +26,13 @@
 
 #include <QApplication>
 #include <QCloseEvent>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickStyle>
 #include <QQuickWidget>
+#include <QScreen>
 
 
 namespace  LenovoLegionGui {
@@ -43,7 +45,15 @@ MainWindow::MainWindow(DataProviderManager &dataProviderManager, QWidget *parent
 {
     setWindowTitle("Lenovo Legion Linux Toolkit");
     setWindowIcon(QIcon(":/images/icons/LenovoLegionIco.png"));
-    resize(1483,961);
+
+    /*
+     * Initial size 1280 x 800 (16:10, the display of the notebooks), at most the available area of the screen (a
+     * display scaled to 200 % has 1280 x 800 including the panels)
+     */
+    const QSize initialSize(1280,800);
+
+    resize(QGuiApplication::primaryScreen() != nullptr ? initialSize.boundedTo(QGuiApplication::primaryScreen()->availableSize())
+                                                       : initialSize);
 
     registerTypes();
     DataSource::setDataProvider(m_dataProviderManager.dataProvider());

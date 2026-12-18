@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  AppStream metadata of the application (/usr/share/metainfo): the name, developer, license, description and links
+  shown by the software centers (Ubuntu App Center, GNOME Software, KDE Discover) also for a package file
+-->
+<component type="desktop-application">
+  <id>io.github.bolekjar.LenovoLegion</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-only</project_license>
+
+  <name>Lenovo Legion Linux Toolkit</name>
+  <summary>Control of Lenovo Legion laptops</summary>
+  <developer id="io.github.bolekjar">
+    <name>Jaroslav Bolek</name>
+  </developer>
+
+  <description>
+    <p>
+      Control of Lenovo Legion notebooks through their firmware interfaces, a kernel module, a daemon and a GUI.
+    </p>
+    <ul>
+      <li>Power modes (Fn+Q) and the custom mode with the CPU and GPU power limits</li>
+      <li>Fan curves and the maximal fan speed</li>
+      <li>RGB keyboard, logo and port lights, white keyboard backlight</li>
+      <li>Battery conservation mode, rapid charge, USB charging, GPU mode, touchpad and keys</li>
+      <li>CPU frequencies, governors, energy performance preferences and voltage offsets</li>
+      <li>Hardware monitor with the CPU and GPU temperatures, frequencies, power and fans</li>
+      <li>Power assistant, profiles, desktop notifications and a command line tool</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">LenovoLegion.desktop</launchable>
+
+  <url type="homepage">https://github.com/bolekjar/lenovo-legion-linux-toolkit</url>
+  <url type="bugtracker">https://github.com/bolekjar/lenovo-legion-linux-toolkit/issues</url>
+  <url type="donation">https://paypal.me/JaroslavBolek</url>
+
+  <categories>
+    <category>System</category>
+    <category>Utility</category>
+  </categories>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Home: hardware monitor and power profiles</caption>
+      <image>https://raw.githubusercontent.com/bolekjar/lenovo-legion-linux-toolkit/main/docs/screenshots/home.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>CPU and GPU power limits</caption>
+      <image>https://raw.githubusercontent.com/bolekjar/lenovo-legion-linux-toolkit/main/docs/screenshots/power.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>RGB keyboard</caption>
+      <image>https://raw.githubusercontent.com/bolekjar/lenovo-legion-linux-toolkit/main/docs/screenshots/keyboard.png</image>
+    </screenshot>
+  </screenshots>
+
+  <content_rating type="oars-1.1"/>
+</component>

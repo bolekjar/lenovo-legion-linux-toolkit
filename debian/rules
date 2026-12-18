@@ -62,6 +62,8 @@ override_dh_auto_install:
 	    $(DEST)/usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf
 	install -D -m 644 LenovoLegion/LenovoLegion-Agent/lenovo-legion-agent.desktop $(DEST)/etc/xdg/autostart/lenovo-legion-agent.desktop
 	install -D -m 644 LenovoLegion/LenovoLegion-Application/LenovoLegion.desktop $(DEST)/usr/share/applications/LenovoLegion.desktop
+	install -D -m 644 LenovoLegion/LenovoLegion-Application/io.github.bolekjar.LenovoLegion.metainfo.xml \
+	    $(DEST)/usr/share/metainfo/io.github.bolekjar.LenovoLegion.metainfo.xml
 	# group legion (also used by lenovo-legion-setup.sh), settings and logs of the daemon (readable by the group legion)
 	install -D -m 644 LenovoLegion/LenovoLegion-Daemon/lenovo-legion.sysusers $(DEST)/usr/lib/sysusers.d/lenovo-legion.conf
 	install -d $(DEST)/usr/lib/tmpfiles.d
