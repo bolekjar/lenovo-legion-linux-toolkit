@@ -109,6 +109,15 @@ QString errorText(const std::exception_ptr& error)
     }
 }
 
+/*
+ * The message of a protobuf status: absl::string_view (protobuf 22 and newer) or StringPiece (3.21)
+ */
+template<typename Status>
+std::string statusText(const Status& status)
+{
+    return std::string(status.message().data(),status.message().size());
+}
+
 }
 
 DBusService::DBusService(DataProviderManager *dataProviderManager, QObject *parent) :
@@ -590,7 +599,7 @@ QString DBusService::getJson(const QString &type,const QString &request) const
 
         if(const auto status = google::protobuf::util::JsonStringToMessage(request.toStdString(),message.get()); !status.ok())
         {
-            throw std::runtime_error(std::string("Invalid JSON of the request of ").append(type.toStdString()).append(": ").append(status.message()));
+            throw std::runtime_error(std::string("Invalid JSON of the request of ").append(type.toStdString()).append(": ").append(statusText(status)));
         }
 
         data = provider->serializeAndGetData(QByteArray::fromStdString(message->SerializeAsString()));
@@ -611,7 +620,7 @@ QString DBusService::getJson(const QString &type,const QString &request) const
 
     if(const auto status = google::protobuf::util::MessageToJsonString(*message,&json,options); !status.ok())
     {
-        throw std::runtime_error(std::string(status.message()));
+        throw std::runtime_error(statusText(status));
     }
 
     return QString::fromStdString(json);
@@ -640,7 +649,7 @@ void DBusService::setJson(const QString &type, const QString &json)
 
     if(const auto status = google::protobuf::util::JsonStringToMessage(json.toStdString(),message.get()); !status.ok())
     {
-        throw std::runtime_error(std::string("Invalid JSON for ").append(type.toStdString()).append(": ").append(status.message()));
+        throw std::runtime_error(std::string("Invalid JSON for ").append(type.toStdString()).append(": ").append(statusText(status)));
     }
 
     LOG_I(QString("D-Bus: set ").append(type).append(' ').append(json.left(200)));
