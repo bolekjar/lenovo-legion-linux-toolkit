@@ -6,7 +6,8 @@
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 
 PKG     := lenovo-legion-linux-toolkit
-VERSION := $(shell dpkg-parsechangelog -SVersion)
+# Version of the program (/opt, DKMS, the application) without the suffix of the Ubuntu release (2.31.0+ubuntu26.04)
+VERSION := $(shell dpkg-parsechangelog -SVersion | sed 's/[~+].*//')
 OPTDIR  := opt/$(PKG)-$(VERSION)
 DEST    := debian/$(PKG)
 BUILD   := debian/build
