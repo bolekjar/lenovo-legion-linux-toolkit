@@ -226,11 +226,13 @@ ACPI tables and the WMI descriptions of the BIOS, never the tables with the Wind
 | `qt6-base`, `qt6-declarative`, `qt6-5compat` | daemon and GUI (Qt 6) |
 | `protobuf` | protocol between the GUI and the daemon |
 | `hidapi`, `systemd-libs` (libudev) | RGB keyboard, kernel events |
-| `cuda`, `nvidia-utils` | NVIDIA GPU module (NVML) |
+| `cuda` | NVIDIA GPU module (NVML): `nvml.h` and the stub library, build only (`CUDA_PATH`, `/opt/cuda` or `/usr/local/cuda`) |
+| `nvidia-utils` (optional) | NVIDIA driver with `libnvidia-ml.so.1`, needed at run time for the NVIDIA GPU module |
 | `rust` | `lenovo-legion-cli` |
 
 On other distributions install the packages with the same purpose (e.g. `qt6-base-dev`, `qt6-declarative-dev`,
-`libprotobuf-dev`, `protobuf-compiler`, `libhidapi-dev`, `libudev-dev`).
+`libprotobuf-dev`, `protobuf-compiler`, `libhidapi-dev`, `libudev-dev`; protobuf 3.21 or newer; CUDA from the NVIDIA
+repository).
 
 ## Installation
 
