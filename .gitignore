@@ -1,0 +1,12 @@
+# Debian package build (dpkg-buildpackage)
+debian/build/
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/*.substvars
+debian/*.debhelper.log
+debian/*.postinst.debhelper
+debian/*.postrm.debhelper
+debian/*.prerm.debhelper
+debian/lenovo-legion-linux-toolkit/
+debian/lenovo-legion-linux-toolkit-dbgsym/

@@ -1,0 +1,9 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: lenovo-legion-linux-toolkit
+Source: https://github.com/bolekjar/lenovo-legion-linux-toolkit
+
+Files: *
+Copyright: 2025-2026 Jaroslav Bolek <jaroslav.bolek@gmail.com>
+License: GPL-2
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in "/usr/share/common-licenses/GPL-2".

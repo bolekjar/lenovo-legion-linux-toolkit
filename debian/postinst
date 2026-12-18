@@ -1,0 +1,26 @@
+#!/bin/sh
+set -e
+
+#DEBHELPER#
+
+if [ "$1" = "configure" ]; then
+    # User who started the installation (sudo apt / dpkg sets SUDO_USER, pkexec PKEXEC_UID): member of the group legion
+    user="${SUDO_USER:-}"
+
+    if [ -z "$user" ] && [ -n "${PKEXEC_UID:-}" ]; then
+        user="$(getent passwd "$PKEXEC_UID" | cut -d: -f1)"
+    fi
+
+    if [ -n "$user" ] && [ "$user" != "root" ]; then
+        /opt/LenovoLegion/lenovo-legion-setup.sh "$user" -y || true
+    else
+        echo "Unable to detect the installing user."
+        echo "Please run 'sudo /opt/LenovoLegion/lenovo-legion-setup.sh' to allow your user to use the GUI"
+    fi
+
+    # The daemon is not started here: it needs the kernel modules and the blacklist, active after a restart
+    echo "==> Restart the system to use Lenovo Legion Linux Toolkit: the kernel modules and the daemon are loaded at"
+    echo "    the boot (the application shows 'Restart needed' while an older daemon or kernel module runs)."
+fi
+
+exit 0

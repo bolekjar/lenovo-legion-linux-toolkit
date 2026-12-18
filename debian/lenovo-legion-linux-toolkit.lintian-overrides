@@ -1,0 +1,6 @@
+# The program is installed to /opt/<package>-<version> (symlink /opt/LenovoLegion) the same as the Arch package
+lenovo-legion-linux-toolkit: dir-or-file-in-opt *
+# Exec=/opt/LenovoLegion/LenovoLegion is the symlink of the version directory
+lenovo-legion-linux-toolkit: desktop-command-not-in-package opt/LenovoLegion/LenovoLegion [usr/share/applications/LenovoLegion.desktop]
+# The desktop file is shared with the Arch package
+lenovo-legion-linux-toolkit: desktop-entry-contains-deprecated-key TerminalOptions [usr/share/applications/LenovoLegion.desktop:*]

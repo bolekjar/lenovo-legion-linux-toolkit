@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+#DEBHELPER#
+
+# Settings and logs of the daemon are removed only by purge
+if [ "$1" = "purge" ]; then
+    rm -rf /var/lib/lenovo-legion /var/log/lenovo-legion
+fi
+
+exit 0
