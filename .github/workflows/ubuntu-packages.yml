@@ -1,0 +1,69 @@
+# Ubuntu packages (.deb) of a release: built in the container of every supported Ubuntu release (the libraries differ,
+# one package per release) and attached to the GitHub release of the tag release/<version>. Run by hand (Actions,
+# Run workflow) the packages are only artifacts of the run.
+name: Ubuntu packages
+
+on:
+  push:
+    tags: ['release/*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['26.04', '26.10']
+
+    runs-on: ubuntu-latest
+    container: ubuntu:${{ matrix.ubuntu }}
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      DEBFULLNAME: Jaroslav Bolek
+      DEBEMAIL: jaroslav.bolek@gmail.com
+
+    steps:
+      - name: Tools
+        run: |
+          # multiverse: cuda-nvml-dev (nvml.h and the stub library of NVML)
+          sed -i '/^Components:/{/multiverse/!s/$/ multiverse/}' /etc/apt/sources.list.d/ubuntu.sources
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git dpkg-dev debhelper devscripts equivs
+
+      - uses: actions/checkout@v4
+
+      - name: Build dependencies
+        run: mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
+
+      - name: Version
+        run: |
+          # release/2.31.0 -> 2.31.0+ubuntu26.04 (higher than 2.31.0 of a package built by hand); run by hand: the version
+          # of debian/changelog
+          case "$GITHUB_REF" in
+            refs/tags/release/*) version="${GITHUB_REF_NAME#release/}" ;;
+            *)                   version="$(dpkg-parsechangelog -SVersion | sed 's/[~+].*//')" ;;
+          esac
+          . /etc/os-release
+          dch --newversion "${version}+ubuntu${{ matrix.ubuntu }}" --distribution "$VERSION_CODENAME" --force-distribution \
+              "Release ${version} for Ubuntu ${{ matrix.ubuntu }}"
+
+      - name: Build
+        run: |
+          dpkg-buildpackage -b -us -uc
+          mkdir -p packages
+          mv ../*.deb packages/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-${{ matrix.ubuntu }}
+          path: packages/*.deb
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/release/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: packages/*.deb

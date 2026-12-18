@@ -231,8 +231,8 @@ ACPI tables and the WMI descriptions of the BIOS, never the tables with the Wind
 | `rust` | `lenovo-legion-cli` |
 
 On other distributions install the packages with the same purpose (e.g. `qt6-base-dev`, `qt6-declarative-dev`,
-`libprotobuf-dev`, `protobuf-compiler`, `libhidapi-dev`, `libudev-dev`; protobuf 3.21 or newer; CUDA from the NVIDIA
-repository).
+`libprotobuf-dev`, `protobuf-compiler`, `libhidapi-dev`, `libudev-dev`; Qt 6.10 or newer, protobuf 3.21 or newer; CUDA
+from the distribution or the NVIDIA repository). The Ubuntu packages are listed in [`debian/control`](debian/control).
 
 ## Installation
 
@@ -261,6 +261,40 @@ the installing user to the group `legion`. Then:
 sudo systemctl enable --now lenovo-legion-daemon.service
 reboot      # loads the kernel modules, applies the blacklist and the new group
 ```
+
+### Ubuntu 26.04 or newer
+
+Every release has the packages for Ubuntu 26.04 LTS and 26.10 attached on the
+[releases page](https://github.com/bolekjar/lenovo-legion-linux-toolkit/releases) (since 2.31.0), one for every Ubuntu
+release:
+
+```bash
+sudo apt install ./lenovo-legion-linux-toolkit_<version>+ubuntu26.04_amd64.deb
+reboot      # loads the kernel modules, starts the daemon, applies the blacklist and the new group
+```
+
+Or build the package from the repository ([`debian/`](debian/)):
+
+```bash
+sudo apt install git devscripts equivs
+git clone https://github.com/bolekjar/lenovo-legion-linux-toolkit.git
+cd lenovo-legion-linux-toolkit
+sudo mk-build-deps -i -r debian/control     # build dependencies
+dpkg-buildpackage -b -us -uc
+sudo apt install ../lenovo-legion-linux-toolkit_*_amd64.deb
+reboot
+```
+
+The package installs the same files as the Arch package (the application to `/opt/LenovoLegion`, the kernel modules by
+DKMS), enables the service (started after the restart) and adds the installing user to the group `legion`.
+
+- The build needs `cuda-nvml-dev-13-1` (only `nvml.h` and the stub library of NVML) from the `multiverse` component,
+  enabled on a desktop installation (otherwise `sudo add-apt-repository multiverse`). The NVIDIA GPU module needs the
+  NVIDIA driver at run time.
+- With Secure Boot enabled DKMS signs the kernel modules with the machine owner key (MOK): the first installation asks
+  for a password and the key must be enrolled at the next boot (MOK Manager: *Enroll MOK*, the same password), otherwise
+  the kernel does not load the modules. Check the state with `mokutil --sb-state`.
+- Ubuntu 24.04 is not supported: its Qt 6.4 is too old.
 
 ### Other distributions (from source)
 
@@ -501,6 +535,9 @@ on when such a thread comes online, the range is right again.
 ```bash
 # Arch
 sudo pacman -R lenovo-legion-linux-toolkit-release     # or lenovo-legion-linux-toolkit (development package)
+
+# Ubuntu
+sudo apt remove lenovo-legion-linux-toolkit            # purge also removes the settings and logs of the daemon
 
 # from source
 sudo systemctl disable --now lenovo-legion-daemon.service
