@@ -39,7 +39,6 @@ SOURCES += \
 # Protocol messages, shared library (the same as the daemon uses, see LenovoLegion-Messages.pro)
 include(../LenovoLegion-Messages/LenovoLegion-Messages.pri)
 
-INCLUDEPATH += $${CUDA_PATH}/include
 LIBS += -l$${PROJECT_LIBS_NAME}
 
 RESOURCES += \
