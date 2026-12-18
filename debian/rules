@@ -6,15 +6,21 @@
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 
 PKG     := lenovo-legion-linux-toolkit
-# Version of the program (/opt, DKMS, the application) without the suffix of the Ubuntu release (2.31.0+ubuntu26.04)
-VERSION := $(shell dpkg-parsechangelog -SVersion | sed 's/[~+].*//')
+# Version of the program (/opt, DKMS) from git, the same as the Arch packages: the release tag of the commit
+# (release/2.31.0 -> 2.31.0), between the releases 2.31.0.r3.gabc1234; without git (a source archive) debian/changelog
+GIT_TAG := $(shell git describe --exact-match --tags --match 'release/*' 2>/dev/null | sed 's|^release/||')
+GIT_DEV := $(shell git describe --long --tags --match 'release/*' 2>/dev/null | sed 's|^release/||;s/\([^-]*-g\)/r\1/;s/-/./g')
+VERSION := $(or $(GIT_TAG),$(GIT_DEV),$(shell dpkg-parsechangelog -SVersion | sed 's/[~+].*//'))
+# Version of the package: one package per Ubuntu release (2.31.0+ubuntu26.04, higher than 2.31.0)
+DEB_VERSION := $(VERSION)+ubuntu$(shell . /etc/os-release && echo $$VERSION_ID)
 OPTDIR  := opt/$(PKG)-$(VERSION)
 DEST    := debian/$(PKG)
 BUILD   := debian/build
 QMAKE   := /usr/lib/qt6/bin/qmake
 
-# Version of the application (.qmake.conf), the package is not built from the git tag
-export LEGION_VERSION := $(VERSION)
+# Version of the application: a release (the tag, debian/changelog without git), between the releases empty (0.0.0 the
+# same as the Arch development package, .qmake.conf)
+export LEGION_VERSION := $(if $(GIT_TAG),$(GIT_TAG),$(if $(GIT_DEV),,$(VERSION)))
 export CARGO_HOME     := $(CURDIR)/$(BUILD)/cargo-home
 export CUDA_PATH      := /usr/local/cuda-13.1
 
@@ -69,6 +75,9 @@ execute_before_dh_installtmpfiles:
 # The kernel modules, the group and the blacklist are active after a restart: the service is enabled, not started
 override_dh_installsystemd:
 	dh_installsystemd --no-start
+
+override_dh_gencontrol:
+	dh_gencontrol -- -v$(DEB_VERSION)
 
 override_dh_dkms:
 	dh_dkms -V $(VERSION) -- $(DEST)/usr/src/LenovoLegion-$(VERSION)/dkms.conf

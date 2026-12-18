@@ -1,5 +1,6 @@
 lenovo-legion-linux-toolkit (2.31.0) resolute; urgency=medium
 
-  * Package for Ubuntu.
+  * Package for Ubuntu. The version of the package is taken from git by
+    debian/rules (the release tag), this version only without git.
 
  -- Jaroslav Bolek <jaroslav.bolek@gmail.com>  Fri, 18 Dec 2026 12:00:00 +0100

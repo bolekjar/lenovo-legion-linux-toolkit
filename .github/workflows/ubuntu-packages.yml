@@ -1,6 +1,6 @@
 # Ubuntu packages (.deb) of a release: built in the container of every supported Ubuntu release (the libraries differ,
-# one package per release) and attached to the GitHub release of the tag release/<version>. Run by hand (Actions,
-# Run workflow) the packages are only artifacts of the run.
+# one package per release, version <version>+ubuntu<release> by debian/rules from the tag) and attached to the GitHub
+# release of the tag release/<version>. Run by hand (Actions, Run workflow) the packages are only artifacts of the run.
 name: Ubuntu packages
 
 on:
@@ -23,8 +23,6 @@ jobs:
 
     env:
       DEBIAN_FRONTEND: noninteractive
-      DEBFULLNAME: Jaroslav Bolek
-      DEBEMAIL: jaroslav.bolek@gmail.com
 
     steps:
       - name: Tools
@@ -35,21 +33,13 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates git dpkg-dev debhelper devscripts equivs
 
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # the tags: debian/rules takes the version from git (release/<version>)
 
       - name: Build dependencies
-        run: mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
-
-      - name: Version
         run: |
-          # release/2.31.0 -> 2.31.0+ubuntu26.04 (higher than 2.31.0 of a package built by hand); run by hand: the version
-          # of debian/changelog
-          case "$GITHUB_REF" in
-            refs/tags/release/*) version="${GITHUB_REF_NAME#release/}" ;;
-            *)                   version="$(dpkg-parsechangelog -SVersion | sed 's/[~+].*//')" ;;
-          esac
-          . /etc/os-release
-          dch --newversion "${version}+ubuntu${{ matrix.ubuntu }}" --distribution "$VERSION_CODENAME" --force-distribution \
-              "Release ${version} for Ubuntu ${{ matrix.ubuntu }}"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
 
       - name: Build
         run: |
