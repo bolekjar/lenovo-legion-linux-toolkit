@@ -40,12 +40,22 @@ Window {
         shown = open
     }
 
-    // Height of the content (the page and its margins), at most the available height of the screen without the frame
-    function fitHeight() {
-        const wanted = Math.ceil(page.fullHeight) + 2 * page.anchors.margins
-        const available = Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight - 60 : wanted
+    // Pixels the content may give up on a low screen (e.g. lower charts) and the pixels given up now: the window gives
+    // them up by shrinkTo() before it is shown (the layout is measured only when it is shown, the height is computed)
+    property real shrinkable: 0
+    property real shrunk: 0
 
-        height = Math.max(minimumHeight, Math.min(wanted, available))
+    signal shrinkTo(real pixels)
+
+    // Height of the content (the page and its margins), at most the available height of the screen without the frame;
+    // on a low screen the content gives up what is missing (at most shrinkable)
+    function fitHeight() {
+        const full = Math.ceil(page.fullHeight) + shrunk + 2 * page.anchors.margins
+        const available = Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight - 60 : full
+        const given = Math.min(shrinkable, Math.max(0, full - available))
+
+        shrinkTo(given)
+        height = Math.max(minimumHeight, Math.min(full - given, available))
     }
 
     // Clipboard: a hidden text edit (QML has no clipboard API)

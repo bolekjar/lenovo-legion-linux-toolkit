@@ -35,7 +35,15 @@ DetailWindow {
     readonly property real powerLimit:   (hm("power.enforced_value") > 0 ? hm("power.enforced_value") : hm("power.max_value")) / 1000
     readonly property int  slowdown:     hm("temperature.slowdown")
     readonly property int  shutdown:     hm("temperature.shutdown")
-    readonly property int  chartHeight:  150
+    // Height of the charts: 150, lower (at least 110) when the window does not fit on the screen (DetailWindow)
+    readonly property int  chartRows:    3
+    readonly property int  chartHeightFull: 150
+    property int           chartHeight:  chartHeightFull
+
+    shrinkable: chartRows * (chartHeightFull - 110)
+    shrunk:     chartRows * (chartHeightFull - chartHeight)
+
+    onShrinkTo: pixels => chartHeight = chartHeightFull - Math.ceil(pixels / chartRows)
     readonly property int  infoWidth:    380      // specifications next to the charts
 
     // Live values of the tiles (sample())
