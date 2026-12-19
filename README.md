@@ -297,6 +297,36 @@ DKMS), enables the service (started after the restart) and adds the installing u
   the kernel does not load the modules. Check the state with `mokutil --sb-state`.
 - Ubuntu 24.04 is not supported: its Qt 6.4 is too old.
 
+### Fedora 44 or newer
+
+Every release has the packages for Fedora 44 and 45 attached on the
+[releases page](https://github.com/bolekjar/lenovo-legion-linux-toolkit/releases), one for every Fedora release:
+
+```bash
+sudo dnf install ./lenovo-legion-linux-toolkit-<version>-1.fc44.x86_64.rpm
+reboot      # loads the kernel modules, starts the daemon, applies the blacklist and the new group
+```
+
+Or build the package from the repository ([`fedora/`](fedora/)):
+
+```bash
+# cuda-nvml-devel (only nvml.h and the stub library of NVML) from the NVIDIA repository of Fedora 44 (also on 45)
+sudo dnf config-manager addrepo \
+    --from-repofile=https://developer.download.nvidia.com/compute/cuda/repos/fedora44/x86_64/cuda-fedora44.repo
+sudo dnf install git rpm-build
+git clone https://github.com/bolekjar/lenovo-legion-linux-toolkit.git
+cd lenovo-legion-linux-toolkit
+sudo dnf builddep fedora/lenovo-legion-linux-toolkit.spec
+./fedora/build-rpm.sh                      # the package in ~/rpmbuild/RPMS/x86_64
+sudo dnf install ~/rpmbuild/RPMS/x86_64/lenovo-legion-linux-toolkit-*.rpm
+reboot
+```
+
+The package installs the same files as the Arch and Ubuntu packages, enables the service (started after the restart)
+and adds the installing user to the group `legion`. The NVIDIA GPU module needs the NVIDIA driver (RPM Fusion) at run
+time. With Secure Boot enabled the kernel modules built by DKMS must be signed by an enrolled machine owner key (MOK),
+otherwise the kernel does not load them.
+
 ### Other distributions (from source)
 
 Run the commands from the root of the repository.
@@ -539,6 +569,9 @@ sudo pacman -R lenovo-legion-linux-toolkit-release     # or lenovo-legion-linux-
 
 # Ubuntu
 sudo apt remove lenovo-legion-linux-toolkit            # purge also removes the settings and logs of the daemon
+
+# Fedora
+sudo dnf remove lenovo-legion-linux-toolkit
 
 # from source
 sudo systemctl disable --now lenovo-legion-daemon.service

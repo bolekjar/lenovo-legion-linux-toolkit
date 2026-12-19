@@ -1,0 +1,13 @@
+# rpmlint of the package (rpmlint -r fedora/lenovo-legion-linux-toolkit.rpmlintrc <rpm>): intended, the same layout as the
+# Arch and Debian packages
+# the program in /opt/<package>-<version>, its libraries found by rpath $ORIGIN
+addFilter("dir-or-file-in-opt")
+addFilter("binary-or-shlib-defines-rpath")
+# the sources of the kernel modules for DKMS (/usr/src)
+addFilter("devel-file-in-non-devel-package")
+# the official text of GPL-2.0
+addFilter("incorrect-fsf-address")
+# the D-Bus policy allows the replies of the daemon
+addFilter("dbus-policy-allow-receive")
+# the directories of the settings and the logs are created by tmpfiles.d (group legion)
+addFilter("tmpfile-not-in-filelist")
