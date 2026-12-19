@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-// Logo of Lenovo Legion cut to its circle (the image has a white square background) with a ring in the accent color
+// Logo of Lenovo Legion (the round icon of the application) in a circle with a ring in the accent color
 import QtQuick
 
 Canvas {

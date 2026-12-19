@@ -2,7 +2,7 @@
 Comment=Lenovo Legion laptop control application
 Exec=/opt/LenovoLegion/LenovoLegion
 GenericName=Lenovo Legion control
-Icon=/opt/LenovoLegion/LenovoLegionIco.png
+Icon=io.github.bolekjar.LenovoLegion
 Name=LenovoLegion
 NoDisplay=false
 Path=

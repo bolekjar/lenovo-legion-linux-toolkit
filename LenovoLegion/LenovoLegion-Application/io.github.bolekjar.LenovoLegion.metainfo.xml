@@ -30,6 +30,7 @@
   </description>
 
   <launchable type="desktop-id">LenovoLegion.desktop</launchable>
+  <icon type="stock">io.github.bolekjar.LenovoLegion</icon>
 
   <url type="homepage">https://github.com/bolekjar/lenovo-legion-linux-toolkit</url>
   <url type="bugtracker">https://github.com/bolekjar/lenovo-legion-linux-toolkit/issues</url>
