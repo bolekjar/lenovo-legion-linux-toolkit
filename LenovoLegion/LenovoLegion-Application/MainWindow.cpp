@@ -47,13 +47,21 @@ MainWindow::MainWindow(DataProviderManager &dataProviderManager, QWidget *parent
     setWindowIcon(QIcon(":/images/icons/LenovoLegionIco.png"));
 
     /*
-     * Initial size 1280 x 800 (16:10, the display of the notebooks), at most the available area of the screen (a
-     * display scaled to 200 % has 1280 x 800 including the panels)
+     * Initial size: 85 % of the available area of the screen, at least the size of the layout (1483 x 961), at most the
+     * available area (the logical size of a scaled display is smaller: 2560 x 1600 at 125 % is 2048 x 1280)
      */
-    const QSize initialSize(1280,800);
+    const QSize layoutSize(1483,961);
 
-    resize(QGuiApplication::primaryScreen() != nullptr ? initialSize.boundedTo(QGuiApplication::primaryScreen()->availableSize())
-                                                       : initialSize);
+    if(const QScreen* screen = QGuiApplication::primaryScreen(); screen != nullptr)
+    {
+        const QSize available = screen->availableSize();
+
+        resize((available * 0.85).expandedTo(layoutSize).boundedTo(available));
+    }
+    else
+    {
+        resize(layoutSize);
+    }
 
     registerTypes();
     DataSource::setDataProvider(m_dataProviderManager.dataProvider());

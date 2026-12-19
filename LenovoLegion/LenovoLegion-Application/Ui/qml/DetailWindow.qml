@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 // Top level window of the generic GUI with the theme of the application (detail windows of the HW monitor),
 // shown while "open" is true, closing the window sets "open" to false (checkable section of the page).
-// After opening the window grows to the height of its content (the data come in the first moments), at most to the
-// available height of the screen: no scroll bar when the content fits, a later size of the user is kept
+// The window grows to the height of its content, at most to the available height of the screen: no scroll bar when the
+// content fits, a size of the user is kept
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
@@ -29,28 +29,39 @@ Window {
 
     onClosing: open = false
 
-    // Height of the content (the page and its margins), at most the available height of the screen without the frame
+    // Height of the content (the page and its margins), at most the available height of the screen without the frame;
+    // the window grows with the content (the data come after opening, the NVIDIA GPU after the NVML is opened) until
+    // the user changes its size
+    property real fittedHeight: -1
+    property bool userSized: false
+
     function fitHeight() {
-        const wanted = Math.ceil(page.contentHeight) + 2 * page.anchors.margins + 2
+        if (!visible || userSized)
+            return
+
+        const wanted = Math.ceil(page.fullHeight) + 2 * page.anchors.margins
         const available = Screen.desktopAvailableHeight - 60
 
-        if (wanted > height)
-            height = Math.min(wanted, Math.max(available, minimumHeight))
+        if (wanted > height) {
+            fittedHeight = Math.min(wanted, Math.max(available, minimumHeight))
+            height = fittedHeight
+        }
     }
 
-    onVisibleChanged: if (visible) { fitHeight(); fitTimer.restart() }
+    onVisibleChanged: {
+        if (visible) {
+            userSized = false
+            fittedHeight = -1
+            fitHeight()
+        }
+    }
+
+    onHeightChanged: if (visible && fittedHeight >= 0 && Math.abs(height - fittedHeight) > 1) userSized = true
 
     Connections {
         target: page
 
-        function onContentHeightChanged() { if (fitTimer.running) window.fitHeight() }
-    }
-
-    // The content grows while the data come after opening; then the size is the user's
-    Timer {
-        id: fitTimer
-
-        interval: 2000
+        function onFullHeightChanged() { window.fitHeight() }
     }
 
     // Clipboard: a hidden text edit (QML has no clipboard API)

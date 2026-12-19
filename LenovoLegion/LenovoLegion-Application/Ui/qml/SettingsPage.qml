@@ -43,6 +43,9 @@ ScrollView {
     // "page" inside PageSources would be its own property
     readonly property Item pageItem: page
 
+    // Height of the whole page without scrolling: the content, the paddings and the change bar (DetailWindow)
+    readonly property real fullHeight: layout.implicitHeight + topPadding + bottomPadding
+
     PageSources {
         id: sources
 
@@ -143,6 +146,8 @@ ScrollView {
     }
 
     ColumnLayout {
+        id: layout
+
         width: page.availableWidth
         height: page.fillHeight ? Math.max(implicitHeight, page.availableHeight) : implicitHeight
         spacing: 12
