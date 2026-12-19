@@ -5,5 +5,38 @@ Source: https://github.com/bolekjar/lenovo-legion-linux-toolkit
 Files: *
 Copyright: 2025-2026 Jaroslav Bolek <jaroslav.bolek@gmail.com>
 License: GPL-2
+
+Files: LenovoLegion-dkms/legion-wmi-capdata00.c
+       LenovoLegion-dkms/legion-wmi-capdata01.c
+       LenovoLegion-dkms/legion-wmi-ddata.c
+       LenovoLegion-dkms/legion-wmi-events.c
+       LenovoLegion-dkms/legion-wmi-events.h
+       LenovoLegion-dkms/legion-wmi-fm.c
+       LenovoLegion-dkms/legion-wmi-ftable.c
+       LenovoLegion-dkms/legion-wmi-gamezone.c
+       LenovoLegion-dkms/legion-wmi-gamezone-sysfs.c
+       LenovoLegion-dkms/legion-wmi-helpers.c
+       LenovoLegion-dkms/legion-wmi-helpers.h
+       LenovoLegion-dkms/legion-wmi-other.c
+       LenovoLegion-dkms/legion-wmi-other-sysfs.c
+Copyright: 2025 Derek J. Clark <derekjohn.clark@gmail.com>
+           2025-2026 Jaroslav Bolek <jaroslav.bolek@gmail.com>
+Comment: Based on the lenovo-wmi-* drivers of the Linux kernel (drivers/platform/x86/lenovo/).
+License: GPL-2+
+
+License: GPL-2
+ This program is free software; you can redistribute it and/or modify it
+ under the terms of the GNU General Public License version 2 as published by
+ the Free Software Foundation.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in "/usr/share/common-licenses/GPL-2".
+
+License: GPL-2+
+ This program is free software; you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation; either version 2 of the License, or (at your option)
+ any later version.
+ .
  On Debian systems, the complete text of the GNU General Public License
  version 2 can be found in "/usr/share/common-licenses/GPL-2".

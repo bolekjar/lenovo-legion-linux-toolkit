@@ -35,6 +35,7 @@
 - [Troubleshooting](#troubleshooting)
 - [Uninstallation](#uninstallation)
 - [Support the project](#support-the-project)
+- [License](#license)
 - [Credits](#credits)
 
 ## Features
@@ -563,6 +564,12 @@ it going – thank you! Donations are voluntary, the toolkit stays free (GPL-2.0
 [5 €](https://paypal.me/JaroslavBolek/5EUR) · [10 €](https://paypal.me/JaroslavBolek/10EUR) ·
 [15 €](https://paypal.me/JaroslavBolek/15EUR) · [20 €](https://paypal.me/JaroslavBolek/20EUR) ·
 [custom amount](https://paypal.me/JaroslavBolek) (PayPal), also in the application: **About** (the logo in the header).
+
+## License
+
+[GPL-2.0](LICENSE) (GNU General Public License version 2). The files of the kernel module based on the `lenovo-wmi-*`
+drivers of the Linux kernel (13 files in `LenovoLegion-dkms`, `SPDX-License-Identifier: GPL-2.0-or-later` in their
+headers) keep their license GPL-2.0-or-later.
 
 ## Credits
 
