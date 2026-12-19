@@ -1,16 +1,22 @@
 #!/bin/bash
 # Setup of group legion, members of this group are allowed to connect to LenovoLegion-Daemon
 #
-# Usage: sudo lenovo-legion-setup.sh [user] [-y]
+# Usage: sudo lenovo-legion-setup.sh [user] [-y] [--installing-user]
+#
+# --installing-user (the packages): the user who installed the package - sudo (SUDO_USER), pkexec (PKEXEC_UID) or the
+# only user of the active local graphical session (a software center installs by PackageKit as root: GNOME Software,
+# Ubuntu App Center, KDE Discover); nothing asked, without the user only the instruction is printed
 
 GROUP=legion
 SYSUSERS_CONF=/usr/lib/sysusers.d/lenovo-legion.conf
 ASSUME_YES=0
 TARGET_USER=""
+INSTALLING_USER=0
 
 for arg in "$@"; do
     case "$arg" in
         -y|--yes) ASSUME_YES=1 ;;
+        --installing-user) INSTALLING_USER=1 ;;
         -h|--help)
             echo "Usage: sudo $0 [user] [-y]"
             echo "Adds user (default: user who ran sudo) to group '$GROUP' to allow using LenovoLegion GUI."
@@ -41,6 +47,41 @@ ask() {
     esac
 }
 
+# The only user (UID >= 1000) of an active local session on seat0, empty without it or with more users
+session_user() {
+    command -v loginctl > /dev/null || return 0
+
+    local users="" id name seat class remote active uid
+
+    for id in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{ print $1 }'); do
+        name="$(loginctl show-session "$id" --property=Name --value 2>/dev/null)"
+        seat="$(loginctl show-session "$id" --property=Seat --value 2>/dev/null)"
+        class="$(loginctl show-session "$id" --property=Class --value 2>/dev/null)"
+        remote="$(loginctl show-session "$id" --property=Remote --value 2>/dev/null)"
+        active="$(loginctl show-session "$id" --property=Active --value 2>/dev/null)"
+        uid="$(id -u "$name" 2>/dev/null || echo 0)"
+
+        if [ "$seat" = "seat0" ] && [ "$class" = "user" ] && [ "$remote" = "no" ] && [ "$active" = "yes" ] && [ "$uid" -ge 1000 ]; then
+            users="$(printf '%s\n%s' "$users" "$name" | sed '/^$/d' | sort -u)"
+        fi
+    done
+
+    if [ -n "$users" ] && [ "$(printf '%s\n' "$users" | wc -l)" -eq 1 ]; then
+        printf '%s\n' "$users"
+    fi
+}
+
+# User who installed the package
+installing_user() {
+    if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+        echo "$SUDO_USER"
+    elif [ -n "${PKEXEC_UID:-}" ] && [ "$PKEXEC_UID" != "0" ]; then
+        getent passwd "$PKEXEC_UID" | cut -d: -f1
+    else
+        session_user
+    fi
+}
+
 # Create group if missing
 if ! getent group "$GROUP" > /dev/null; then
     if [ -f "$SYSUSERS_CONF" ] && command -v systemd-sysusers > /dev/null; then
@@ -59,6 +100,18 @@ find /var/lib/lenovo-legion /var/log/lenovo-legion -mindepth 1 -type f -exec chg
 chown root:"$GROUP" /var/log/lenovo-legion && chmod 2750 /var/log/lenovo-legion || exit 1
 
 # Select user
+if [ -z "$TARGET_USER" ] && [ "$INSTALLING_USER" -eq 1 ]; then
+    TARGET_USER="$(installing_user)"
+
+    if [ -z "$TARGET_USER" ]; then
+        echo "Unable to detect the installing user."
+        echo "Please run 'sudo $0' to allow your user to use the GUI"
+        exit 0
+    fi
+
+    ASSUME_YES=1
+fi
+
 if [ -z "$TARGET_USER" ]; then
     TARGET_USER="${SUDO_USER:-}"
 fi

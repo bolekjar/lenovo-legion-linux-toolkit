@@ -95,6 +95,8 @@ sed -i 's/^PACKAGE_VERSION=.*/PACKAGE_VERSION="%{version}"/' %{buildroot}%{dkmsd
 install -D -m 644 LenovoLegion-dkms/blacklist-lenovo-legion.conf %{buildroot}%{_sysconfdir}/modprobe.d/blacklist-lenovo-legion.conf
 install -D -m 644 LenovoLegion-dkms/99-rapl-readonly.rules %{buildroot}%{_udevrulesdir}/99-rapl-readonly.rules
 install -D -m 644 LenovoLegion/LenovoLegion-Daemon/lenovo-legion-daemon.service %{buildroot}%{_unitdir}/lenovo-legion-daemon.service
+install -d %{buildroot}%{_presetdir}
+echo "enable lenovo-legion-daemon.service" > %{buildroot}%{_presetdir}/80-lenovo-legion.preset
 install -D -m 644 LenovoLegion/LenovoLegion-Daemon/lenovo-legion.sysusers %{buildroot}%{_sysusersdir}/lenovo-legion.conf
 install -d %{buildroot}%{_tmpfilesdir}
 printf 'd /var/lib/lenovo-legion 2750 root legion -\nd /var/log/lenovo-legion 2750 root legion -\nd %s/modules 0755 root root -\n' \
@@ -117,25 +119,14 @@ systemd-sysusers %{_sysusersdir}/lenovo-legion.conf || :
 dkms add -m LenovoLegion -v %{version} -q --rpm_safe_upgrade || :
 dkms install -m LenovoLegion -v %{version} -q --rpm_safe_upgrade || :
 
-# The service is enabled by the first installation (the same as the Debian package), started after a restart: it needs
-# the kernel modules and the blacklist
+# The service is enabled by its preset (80-lenovo-legion.preset; systemd applies the presets at the end of the
+# transaction, an enable here would be undone by the default preset "disable"), started after a restart: it needs the
+# kernel modules and the blacklist
 %systemd_post lenovo-legion-daemon.service
-if [ $1 -eq 1 ]; then
-    systemctl enable lenovo-legion-daemon.service >/dev/null 2>&1 || :
-fi
 
-# User who started the installation (sudo dnf sets SUDO_USER, pkexec PKEXEC_UID): member of the group legion
-user="${SUDO_USER:-}"
-
-if [ -z "$user" ] && [ -n "${PKEXEC_UID:-}" ]; then
-    user="$(getent passwd "$PKEXEC_UID" | cut -d: -f1)"
-fi
-
-if [ -n "$user" ] && [ "$user" != "root" ]; then
-    /opt/LenovoLegion/lenovo-legion-setup.sh "$user" -y || :
-else
-    echo "Please run 'sudo /opt/LenovoLegion/lenovo-legion-setup.sh' to allow your user to use the GUI"
-fi
+# User who installed the package (sudo dnf, pkexec, or the user of the local graphical session: GNOME Software) to the
+# group legion
+/opt/LenovoLegion/lenovo-legion-setup.sh --installing-user -y || :
 
 echo "==> Restart the system to use Lenovo Legion Linux Toolkit: the kernel modules and the daemon are loaded at the boot"
 echo "    (the application shows 'Restart needed' while an older daemon or kernel module runs)."
@@ -155,6 +146,7 @@ dkms remove -m LenovoLegion -v %{version} --all -q --rpm_safe_upgrade || :
 %config(noreplace) %{_sysconfdir}/xdg/autostart/lenovo-legion-agent.desktop
 %{_udevrulesdir}/99-rapl-readonly.rules
 %{_unitdir}/lenovo-legion-daemon.service
+%{_presetdir}/80-lenovo-legion.preset
 %{_sysusersdir}/lenovo-legion.conf
 %{_tmpfilesdir}/lenovo-legion.conf
 %{_datadir}/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf
