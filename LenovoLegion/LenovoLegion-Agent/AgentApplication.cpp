@@ -115,6 +115,16 @@ void AgentApplication::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T>)
 
     connect(m_notificationsWatcher,&QDBusServiceWatcher::serviceRegistered,this,&AgentApplication::notificationsRegistered);
 
+    /*
+     * A closed or expired notification is not replaced (KDE Plasma updates a replaced notification in its history
+     * without a popup)
+     */
+    if(!QDBusConnection::sessionBus().connect(QString(),"/org/freedesktop/Notifications",NOTIFICATIONS,"NotificationClosed",
+                                              this,SLOT(notificationClosed(uint,uint))))
+    {
+        LOG_W(QString("The signal NotificationClosed can not be received: ").append(QDBusConnection::sessionBus().lastError().message()));
+    }
+
     m_daemonCheck.setSingleShot(true);
     connect(&m_daemonCheck,&QTimer::timeout,this,&AgentApplication::checkDaemon);
     m_daemonCheck.start(DAEMON_START_MS);
@@ -396,6 +406,19 @@ void AgentApplication::showNotification(const QString &kind, const QString &titl
 
         call->deleteLater();
     });
+}
+
+void AgentApplication::notificationClosed(uint id, uint reason)
+{
+    for(auto it = m_ids.begin(); it != m_ids.end(); ++it)
+    {
+        if(it.value() == id)
+        {
+            LOG_D(QString("Notification %1 of %2 closed (reason %3), the next one is a new one").arg(id).arg(it.key()).arg(reason));
+            m_ids.erase(it);
+            return;
+        }
+    }
 }
 
 void AgentApplication::notificationFailed(const QString &kind, const QString &title, const QString &text, const QString &key, int timeout, bool transient, const QDBusError &error)

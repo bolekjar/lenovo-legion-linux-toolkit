@@ -24,9 +24,11 @@ namespace LenovoLegionAgent {
  * Notification agent of a user session: LenovoLegion-Daemon (root, system bus) tells what the user should see by the
  * D-Bus signal io.github.bolekjar.LenovoLegion.Notifications.Event(category, kind, title, text); the agent shows it as a
  * notification of the desktop (org.freedesktop.Notifications on the session bus). A notification of the same category
- * replaces the previous one (several automatic profile loads in a row show the last one). The changes made by the keys
- * or the firmware (power mode, keyboard lighting, camera, …) are short and transient (not kept by the notification
- * server); the user switches the categories off in the Settings of the GUI (NOTIFICATION_SETTINGS, shared with the GUI).
+ * replaces the previous one while it is shown (several automatic profile loads in a row show the last one; a closed or
+ * expired one is not replaced, KDE Plasma would only update it in its history without a popup). The changes made by
+ * the keys or the firmware (power mode, keyboard lighting, camera, …) are short and transient (not kept by the
+ * notification server); the user switches the categories off in the Settings of the GUI (NOTIFICATION_SETTINGS, shared
+ * with the GUI).
  *
  * Started at the login by XDG autostart (/etc/xdg/autostart/lenovo-legion-agent.desktop), one instance per user. The
  * user switches it off by the standard override ~/.config/autostart/lenovo-legion-agent.desktop with Hidden=true (the
@@ -125,6 +127,12 @@ private slots:
      * The notification server of the desktop came: the waiting notifications
      */
     void notificationsRegistered();
+
+    /*
+     * Signal NotificationClosed of the notification server (expired, dismissed, closed): the notification is not
+     * replaced any more, the next one of its key is a new one
+     */
+    void notificationClosed(uint id,uint reason);
 
 private:
 
