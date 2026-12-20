@@ -225,6 +225,7 @@ ACPI tables and the WMI descriptions of the BIOS, never the tables with the Wind
 |---|---|
 | `dkms`, `make`, `gcc`, `pkgconf` | kernel modules, build |
 | `qt6-base`, `qt6-declarative`, `qt6-5compat` | daemon and GUI (Qt 6) |
+| `qt6-svg` | SVG icons of the GUI (the image format plugin; Ubuntu `qt6-svg-plugins`) |
 | `protobuf` | protocol between the GUI and the daemon |
 | `hidapi`, `systemd-libs` (libudev) | RGB keyboard, kernel events |
 | `cuda` | NVIDIA GPU module (NVML): `nvml.h` and the stub library, build only (`CUDA_PATH`, `/opt/cuda` or `/usr/local/cuda`) |

@@ -31,7 +31,8 @@ Depends: ${shlibs:Depends},
          qml6-module-qtquick-layouts,
          qml6-module-qtquick-window,
          qml6-module-qtquick-templates,
-         qml6-module-qtqml-workerscript
+         qml6-module-qtqml-workerscript,
+         qt6-svg-plugins
 Recommends: linux-headers-generic
 Description: Control of Lenovo Legion laptops: power, fans, lights, CPU and GPU
  Lenovo Legion Linux Toolkit controls Lenovo Legion notebooks: power modes,

@@ -43,6 +43,8 @@ BuildRequires:  cuda-nvml-devel-%(echo %{cuda_version} | tr . -)
 
 Requires:       dkms
 Requires:       qt6-qtdeclarative
+# SVG icons of the GUI (image format plugin)
+Requires:       qt6-qtsvg
 Requires:       systemd-udev
 Recommends:     kernel-devel
 %{?systemd_requires}
