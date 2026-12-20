@@ -71,7 +71,7 @@ Window {
 
     // Lays the content out by the width of the window before it is shown: the layouts get their width only when they
     // are polished (drawn), before the first show a grid with its columns by its width (the thread charts) would have one
-    // column and the window would be too high
+    // column and the texts would wrap at the width 0, the window would be too high
     function polishTree(item) {
         item.ensurePolished()
 
@@ -91,7 +91,17 @@ Window {
     function fitHeight() {
         contentItem.width = width
         contentItem.height = height
-        polishTree(contentItem)
+
+        // The first pass gives the widths, the next one the heights of the texts wrapped by them to the layouts above:
+        // until the height is stable (at least two passes)
+        for (let pass = 0; pass < 6; ++pass) {
+            const before = page.fullHeight
+
+            polishTree(contentItem)
+
+            if (pass > 0 && page.fullHeight === before)
+                break
+        }
 
         const full = Math.ceil(page.fullHeight) + shrunk + 2 * page.anchors.margins
         const available = Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight - 60 : full
