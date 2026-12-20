@@ -12,8 +12,27 @@
 #include <Core/LoggerHolder.h>
 
 #include <QDebug>
+#include <QVersionNumber>
 
 #include <sys/stat.h>
+
+/*
+ * The incremental garbage collector of QML (Qt 6.8.0 - 6.8.8, 6.9, 6.10, 6.11.0 - 6.11.1) frees objects still in use and
+ * crashes in its sweep (QV4::Heap::JavaScriptFunctionObject::destroy, QTBUG-138621, QTBUG-134687; e.g. Ubuntu 26.04
+ * with Qt 6.10.2). QV4_GC_TIMELIMIT=0 finishes every collection in one step; not set by the user, only on these versions.
+ */
+static void keepQmlCollectorInOneStep()
+{
+    const QVersionNumber qt = QVersionNumber::fromString(QString::fromLatin1(qVersion()));
+
+    const bool affected = (qt >= QVersionNumber(6,8,0) && qt < QVersionNumber(6,8,9)) ||
+                          (qt >= QVersionNumber(6,9,0) && qt < QVersionNumber(6,11,2));
+
+    if(affected && !qEnvironmentVariableIsSet("QV4_GC_TIMELIMIT"))
+    {
+        qputenv("QV4_GC_TIMELIMIT","0");
+    }
+}
 
 int main(int argc, char *argv[])
 {
@@ -21,6 +40,11 @@ int main(int argc, char *argv[])
      * Files in shared directories (log, data) are writable by group legion, others have no access
      */
     umask(0007);
+
+    /*
+     * Before the QML engine is created
+     */
+    keepQmlCollectorInOneStep();
 
     try {
         bj::framework::Application app(std::make_unique<LenovoLegionGui::Application>(argc,argv),bj::framework::Application::apps_names[0]);
