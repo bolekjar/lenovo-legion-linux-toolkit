@@ -404,8 +404,16 @@ Run the commands from the root of the repository.
   embedded controller directly) and the two drivers would change it against each other. Use one of the projects.
 - The kernel modules are loaded by the kernel itself: `lenovo_legion` on a Lenovo notebook (its WMI devices),
   `legion_intel_msr` on an Intel CPU. Versions before 2.31.0 had `/etc/modules-load.d/lenovo-legion.conf`.
-- `/etc/udev/rules.d/99-rapl-readonly.rules` makes the RAPL powercap files readable only by root and the group
-  `legion` (`energy_uj`, CVE-2020-8694) and the power limits read-only for other tools; the daemon writes them.
+- `99-rapl-readonly.rules` (`/etc/udev/rules.d` on Arch, `/usr/lib/udev/rules.d` on Ubuntu and Fedora) makes the
+  RAPL powercap files readable only by root and the group `legion` (`energy_uj`, CVE-2020-8694) and the power limits
+  read-only for other tools; the daemon writes them.
+- The group `legion` (`sysusers.d/lenovo-legion.conf`): its members use the GUI and change the settings over D-Bus.
+  The package adds the installing user (`sudo`, or the user of the graphical session when a software center installed
+  it); another user: `sudo /opt/LenovoLegion/lenovo-legion-setup.sh <user>`, then log in again.
+- `lenovo-legion-daemon.service`: the Ubuntu and Fedora packages enable it (Fedora by the preset
+  `80-lenovo-legion.preset`), it starts after the restart; on Arch enable it yourself.
+- The settings, the profiles and the logs of the daemon in `/var/lib/lenovo-legion` and `/var/log/lenovo-legion`
+  (`tmpfiles.d/lenovo-legion.conf`, readable by the group `legion`).
 - `/usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf` lets the daemon own its name on the system bus
   (D-Bus interface, see below).
 - `/etc/xdg/autostart/lenovo-legion-agent.desktop` starts the notification agent in the session of every user at the
@@ -494,6 +502,7 @@ systemctl status lenovo-legion-daemon.service
 journalctl -u lenovo-legion-daemon.service -b
 groups          # must contain "legion", log in again after the installation
 ```
+Not in the group `legion`: `sudo /opt/LenovoLegion/lenovo-legion-setup.sh <user>`, then log in again.
 The log of the daemon is in `/var/log/lenovo-legion`, the log of the application and of the notification agent in
 `~/.local/state/LenovoLegion`.
 
@@ -519,7 +528,9 @@ grep -l '^legion$' /sys/class/hwmon/hwmon*/name
 ```
 - Not loaded on your model: the model is not in the DMI table (see [Supported notebooks](#supported-notebooks)).
 - Not built: check the kernel version (`uname -r`, 6.12+) and that the headers of the running kernel are installed.
-- Secure Boot: the DKMS modules must be signed by a key enrolled with `mokutil`, or Secure Boot disabled.
+- Secure Boot: the DKMS modules must be signed by an enrolled machine owner key (MOK). On Ubuntu the installation
+  asks for a password, at the next boot choose *Enroll MOK* in the MOK Manager; on Fedora and Arch
+  `sudo mokutil --import /var/lib/dkms/mok.pub` and *Enroll MOK* at the next boot. `mokutil --sb-state` shows the state.
 - `ideapad_laptop`, `lenovo_wmi_*` or `legion_laptop` loaded: the blacklist is missing, reboot after the installation.
   A package of LenovoLegionLinux may load `legion_laptop` by its own configuration: remove the package.
 
