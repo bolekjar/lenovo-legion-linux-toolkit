@@ -14,6 +14,11 @@ dev="$(git describe --long --tags --match 'release/*' | sed 's|^release/||;s/\([
 version="${tag:-$dev}"
 topdir="${RPM_TOPDIR:-$HOME/rpmbuild}"
 
+# Time of the build (reproducible): the time of the commit instead of the fixed date of %changelog (rpmbuild takes it
+# from %changelog only without the variable). The QML files are in the resources of the application with this time and
+# Qt checks its cache of the compiled QML by it: a new release would run the QML of the old one.
+export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+
 mkdir -p "$topdir/SOURCES"
 git archive --prefix="lenovo-legion-linux-toolkit-$version/" -o "$topdir/SOURCES/lenovo-legion-linux-toolkit-$version.tar.gz" HEAD
 

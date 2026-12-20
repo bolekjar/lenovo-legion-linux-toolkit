@@ -11,6 +11,10 @@ PKG     := lenovo-legion-linux-toolkit
 GIT_TAG := $(shell git describe --exact-match --tags --match 'release/*' 2>/dev/null | sed 's|^release/||')
 GIT_DEV := $(shell git describe --long --tags --match 'release/*' 2>/dev/null | sed 's|^release/||;s/\([^-]*-g\)/r\1/;s/-/./g')
 VERSION := $(or $(GIT_TAG),$(GIT_DEV),$(shell dpkg-parsechangelog -SVersion | sed 's/[~+].*//'))
+# Time of the build (reproducible): the time of the commit, without git of debian/changelog. The QML files are in the
+# resources of the application with this time and Qt checks its cache of the compiled QML by it: the fixed date of the
+# changelog (the version comes from the tag) would let a new release run the QML of the old one.
+export SOURCE_DATE_EPOCH := $(or $(shell git log -1 --format=%ct 2>/dev/null),$(SOURCE_DATE_EPOCH))
 # Version of the package: one package per Ubuntu release (2.31.0+ubuntu26.04, higher than 2.31.0)
 DEB_VERSION := $(VERSION)+ubuntu$(shell . /etc/os-release && echo $$VERSION_ID)
 OPTDIR  := opt/$(PKG)-$(VERSION)
