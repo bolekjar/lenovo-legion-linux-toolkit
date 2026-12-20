@@ -125,7 +125,9 @@ SettingsPage {
             delegate: LimitField { source: cpuPower; profileSource: power; limitPath: modelData }
         }
 
-        presets: (profilePresets(cpuPower,cpuSection.limits))
+        // Only in the custom mode: the presets fill the values of the custom mode, other modes show their own defaults
+        // (LimitField), the combo box would compare the values of the custom mode and show a wrong mode
+        presets: customMode ? profilePresets(cpuPower,cpuSection.limits) : []
     }
 
     Section {
@@ -156,6 +158,7 @@ SettingsPage {
             }
         }
 
-        presets: (profilePresets(gpuPower,gpuSection.limits))
+        // Only in the custom mode, the same as the CPU
+        presets: customMode ? profilePresets(gpuPower,gpuSection.limits) : []
     }
 }
