@@ -55,6 +55,12 @@ public:
      */
     void showAbout();
 
+    /*
+     * Quits the application (Exit of the header, Quit of the tray menu): the window is closed also with "Minimize to
+     * tray on close" (Qt 6 quit() closes the windows first, a refused close would only hide the window)
+     */
+    void quitApplication();
+
 protected:
 
     void closeEvent(QCloseEvent *event) override;
@@ -80,6 +86,7 @@ private:
 
     QQuickWidget*         m_view;
     AppState*             m_appState;
+    bool                  m_quitting = false;
 };
 
 

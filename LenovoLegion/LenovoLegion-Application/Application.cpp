@@ -153,9 +153,8 @@ void Application::trayIconActivated(QSystemTrayIcon::ActivationReason reason)
 
 void Application::onExitActionTriggered()
 {
-    m_mainWindow->close();
     m_trayIcon->setVisible(false);
-    QApplication::exit(0);
+    m_mainWindow->quitApplication();
 }
 
 void Application::loadSettings()

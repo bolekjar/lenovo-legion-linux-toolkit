@@ -91,7 +91,7 @@ MainWindow::MainWindow(DataProviderManager &dataProviderManager, QWidget *parent
 
     m_appState = new AppState(QString::fromUtf8(bj::framework::Application::app_version),
                               [this]() { m_dataProviderManager.reconnectToDaemon(); },
-                              []() { qApp->quit(); },
+                              [this]() { quitApplication(); },
                               m_view);
 
     m_view->rootContext()->setContextProperty("theme",theme);
@@ -142,23 +142,43 @@ void MainWindow::showAbout()
     emit m_appState->aboutRequested();
 }
 
+void MainWindow::quitApplication()
+{
+    LOG_D("MainWindow: quit");
+
+    m_quitting = true;
+    QApplication::quit();
+}
+
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    if (!event->spontaneous() || !isVisible())
+    /*
+     * The application quits (Exit, Quit of the tray, the end of the session): the window is closed
+     */
+    if (m_quitting || !event->spontaneous() || !isVisible())
+    {
+        event->accept();
         return;
+    }
 
-    // Check MinimizeToTray setting
     bool minimizeToTray = false;
     ApplicationSettings::instance()->loadMinimizeToTray(minimizeToTray);
 
-    if (minimizeToTray) {
+    if (minimizeToTray)
+    {
         hide();
         event->ignore();
         LOG_T("Window minimized to system tray");
-    } else {
-        // Allow the window to close normally
-        event->accept();
+        return;
     }
+
+    /*
+     * Closing the window quits the application: not left to the last closed window (the visible tray icon and the
+     * hidden detail windows keep it running on some desktops, e.g. KDE)
+     */
+    event->accept();
+    m_quitting = true;
+    QMetaObject::invokeMethod(qApp,&QCoreApplication::quit,Qt::QueuedConnection);
 }
 
 void MainWindow::dameonConnectionStatus(bool isConnected)
