@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0
 // Top level window of the generic GUI with the theme of the application (detail windows of the HW monitor),
 // shown while "open" is true, closing the window sets "open" to false (checkable section of the page).
-// Before it is shown the window takes the height of its content (fixed layout, the data change only the texts), at
-// most the available height of the screen: no scroll bar when the content fits. The height is set before the window
-// is shown, a compositor (Wayland) takes the size of a new window; a size of the user is kept while it is open.
+// The window takes the height of its content, at most the available height of the screen: no scroll bar when the
+// content fits. Estimated before the window is shown (a compositor takes the size of a new window) and fitted after its
+// first frame (the real layout); a size of the user is kept while it is open.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
@@ -33,11 +33,24 @@ Window {
     // Shown after the height is fitted
     property bool shown: false
 
+    // Fitted once more after the first frame: the texts wrapped by the width and the layouts above them get their real
+    // heights only when they are drawn (before the window is shown the height is only estimated, too high)
+    property bool fitAfterFrame: false
+
     onOpenChanged: {
-        if (open)
+        if (open) {
             fitHeight()
+            fitAfterFrame = true
+        }
 
         shown = open
+    }
+
+    onFrameSwapped: {
+        if (fitAfterFrame) {
+            fitAfterFrame = false
+            fitHeight()
+        }
     }
 
     // Pixels the content may give up on a low screen (e.g. lower charts) and the pixels given up now: the window gives
