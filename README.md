@@ -129,8 +129,8 @@
 - The settings are restored by the daemon after a reboot (can be switched off in Settings).
 - Desktop notifications by the notification agent of the session, also when the application is not running: what
   the keys and the firmware change (power mode by Fn+Q, keyboard lighting, camera, Fn lock, touchpad / Windows key,
-  logo light, power adapter), a profile loaded automatically, a low wattage power adapter, the daemon not running;
-  every category can be switched off.
+  logo light, power adapter), a profile loaded automatically, a low wattage power adapter, the daemon not running,
+  a restart needed after an update; every category can be switched off.
 - D-Bus interface of the daemon for widgets and scripts: profiles, power profile, every setting as JSON, events.
 - Themes, tray icon, system check on the Help page.
 - Command line tool `lenovo-legion-cli`.
@@ -490,7 +490,9 @@ The **notification agent** (`/opt/LenovoLegion/LenovoLegion-Agent`, started in e
 events as notifications of the desktop, also when the application is not running: the changes of the keys short and
 not kept in the history, the categories switched off in Settings → Notification Agent are skipped
 (`~/.config/LenovoLegion/notifications.conf`). Changes made in the application or by a profile are not told. It also
-tells when the daemon is not running.
+tells when the daemon is not running and when a restart is needed after an update (the daemon or the kernel modules of
+another release). A notification waits for the notification server of the desktop at the login (at most 1 minute).
+More in the [wiki](https://github.com/bolekjar/lenovo-legion-linux-toolkit/wiki/Notifications).
 
 ## Troubleshooting
 

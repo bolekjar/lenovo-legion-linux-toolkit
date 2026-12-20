@@ -330,8 +330,9 @@ theme is applied at once to all pages.
 **Notification Agent** – the agent of your session (started at the login) shows desktop notifications, also when \
 the application is not running: what the keys and the firmware change (power mode by Fn+Q, keyboard lighting, \
 camera, Fn lock, touchpad / Windows key, logo light, the power adapter – off by default), a profile loaded by the \
-automatic switching, a low wattage power adapter and the daemon not running. The switch Desktop notifications turns \
-the agent off, every category can be switched off; changes made in the application or by a profile are not told.
+automatic switching, a low wattage power adapter, the daemon not running and a restart needed after an update. The \
+switch Desktop notifications turns the agent off, every category can be switched off; changes made in the application \
+or by a profile are not told.
 
 **Power Assistant**
 
