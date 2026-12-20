@@ -49,7 +49,21 @@ Window {
 
     // Height of the content (the page and its margins), at most the available height of the screen without the frame;
     // on a low screen the content gives up what is missing (at most shrinkable)
+    // Lays the content out by the width of the window before it is shown: the layouts get their width only when they
+    // are polished (drawn), before the first show a grid with its columns by its width (the thread charts) would have one
+    // column and the window would be too high
+    function polishTree(item) {
+        item.ensurePolished()
+
+        for (let i = 0; i < item.children.length; ++i)
+            polishTree(item.children[i])
+    }
+
     function fitHeight() {
+        contentItem.width = width
+        contentItem.height = height
+        polishTree(contentItem)
+
         const full = Math.ceil(page.fullHeight) + shrunk + 2 * page.anchors.margins
         const available = Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight - 60 : full
         const given = Math.min(shrinkable, Math.max(0, full - available))
