@@ -97,11 +97,15 @@ DetailWindow {
         }
     }
 
+    // The applications first, then the system processes (by the PID)
     readonly property var processes: {
         const source = processSource.object
+        const list   = source !== null && source.available ? (source.data("processes", source.revision) ?? []) : []
 
-        return source !== null && source.available ? (source.data("processes", source.revision) ?? []) : []
+        return list.slice().sort((a, b) => (processKind(a.name) !== "") - (processKind(b.name) !== "") || a.pid - b.pid)
     }
+
+    readonly property bool applications: processes.some(process => processKind(process.name) === "")
 
     readonly property bool awake: processSource.object !== null
                                   && processSource.object.value("runtime_status", processSource.object.revision) === "active"
@@ -131,14 +135,25 @@ DetailWindow {
         return result
     }
 
-    // Compositors and X servers keep the GPU open while they run (the outputs of the GPU, the hybrid mode of the
-    // desktop); the GPU can still power down when nothing renders on it
-    readonly property var displayServers: ["hyprland", "kwin_wayland", "kwin_x11", "gnome-shell", "mutter", "xwayland",
-                                           "xorg", "x", "sway", "niri", "labwc", "wayfire", "cosmic-comp", "river",
-                                           "weston", "gamescope", "plasmashell"]
+    // System processes which hold the GPU while a graphical session runs on it, shown grey under the applications:
+    //  - compositors and X servers (the outputs of the GPU, the hybrid mode of the desktop),
+    //  - systemd-logind opens the DRM devices for the compositor (TakeDevice) and keeps a copy of them in the store of
+    //    systemd (PID 1),
+    //  - the services of the NVIDIA driver.
+    // The GPU can still power down when nothing renders on it.
+    readonly property var systemProcesses: ({
+        "hyprland": "display server", "kwin_wayland": "display server", "kwin_x11": "display server",
+        "gnome-shell": "display server", "mutter": "display server", "xwayland": "display server", "xorg": "display server",
+        "x": "display server", "sway": "display server", "niri": "display server", "labwc": "display server",
+        "wayfire": "display server", "cosmic-comp": "display server", "river": "display server", "weston": "display server",
+        "gamescope": "display server", "plasmashell": "display server",
+        "systemd": "session devices", "systemd-logind": "session devices",
+        "nvidia-powerd": "NVIDIA service", "nvidia-persistenced": "NVIDIA service"
+    })
 
-    function displayServer(name) {
-        return displayServers.indexOf(String(name).toLowerCase()) >= 0
+    // "" for an application
+    function processKind(name) {
+        return systemProcesses[String(name).toLowerCase()] ?? ""
     }
 
     function deviceText(devices) {
@@ -504,7 +519,7 @@ DetailWindow {
                     { text: "Process",      tip: "The name of the executable" },
                     { text: "PID",          tip: "The process ID" },
                     { text: "User",         tip: "The owner of the process" },
-                    { text: "Uses",         tip: "The device files of the GPU the process holds open:\nNVIDIA: the NVIDIA driver (CUDA, Vulkan, OpenGL, NVENC, NVML)\nrender: the DRM render node (Vulkan, OpenGL, VA-API)\ndisplay: the DRM card (a compositor or an X server: the outputs of the GPU)" },
+                    { text: "Uses",         tip: "The device files of the GPU the process holds open:\nNVIDIA: the NVIDIA driver (CUDA, Vulkan, OpenGL, NVENC, NVML)\nrender: the DRM render node (Vulkan, OpenGL, VA-API)\ndisplay: the DRM card (a compositor or an X server: the outputs of the GPU; systemd-logind opens it for the compositor)" },
                     { text: "Video memory", tip: "Used video memory (NVML), only while the GPU is awake; – when NVML does not report the process" }
                 ]
 
@@ -535,10 +550,10 @@ DetailWindow {
 
                     required property var modelData
 
-                    readonly property bool server: window.displayServer(modelData.name)
+                    readonly property string kind: window.processKind(modelData.name)
 
                     model: [
-                        modelData.name + (server ? "  (display server)" : ""),
+                        modelData.name + (kind !== "" ? "  (" + kind + ")" : ""),
                         String(modelData.pid),
                         modelData.user ?? "",
                         window.deviceText(modelData.devices),
@@ -551,7 +566,7 @@ DetailWindow {
 
                         Layout.fillWidth: index === 0
                         elide: index === 0 ? Text.ElideRight : Text.ElideNone
-                        color: row.server ? theme.disabledText : theme.text
+                        color: row.kind !== "" ? theme.disabledText : theme.text
                         text: modelData
                     }
                 }
@@ -563,9 +578,12 @@ DetailWindow {
             visible: window.processes.length > 0
             wrapMode: Text.Wrap
             color: theme.disabledText
-            text: window.awake
-                  ? "A process which holds the GPU open keeps it powered. Close the application (or start it on the integrated GPU) to let the GPU power down."
-                  : "The GPU is powered down although processes hold it open: they do not render on it now."
+            text: !window.awake
+                  ? "The GPU is powered down although processes hold it open: they do not render on it now."
+                  : window.applications
+                  ? "An application which holds the GPU open keeps it powered. Close it (or start it on the integrated GPU) to let the GPU power down. "
+                    + "The grey system processes hold the GPU while a graphical session runs on it."
+                  : "Only the system processes of a graphical session hold the GPU: it powers down when nothing renders on it."
         }
     }
 }
