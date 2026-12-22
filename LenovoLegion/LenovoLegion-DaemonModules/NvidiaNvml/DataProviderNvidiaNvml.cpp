@@ -191,13 +191,26 @@ void DataProviderNvidiaNvml::readDynamicData(legion::messages::NvidiaNvml &gpuDa
         gpuData.mutable_hardware_monitor()->mutable_temperature()->set_value(tempInfo.temperature);
     }
 
-    // Get memory info
-    nvmlMemory_t memory;
-    result = nvmlDeviceGetMemoryInfo(m_device, &memory);
+    // Get memory info: v2 tells the reserve of the driver and the firmware apart (v1 counts it as used, about 400 MB),
+    // v1 for an older driver
+    nvmlMemory_v2_t memoryV2 {};
+    memoryV2.version = nvmlMemory_v2;
+    result = nvmlDeviceGetMemoryInfo_v2(m_device, &memoryV2);
     if (NVML_SUCCESS == result) {
-        gpuData.mutable_hardware_monitor()->mutable_memory_use()->set_used(memory.used);
-        gpuData.mutable_hardware_monitor()->mutable_memory_use()->set_free(memory.free);
-        gpuData.mutable_hardware_monitor()->mutable_memory_use()->set_total(memory.total);
+        gpuData.mutable_hardware_monitor()->mutable_memory_use()->set_used(memoryV2.used);
+        gpuData.mutable_hardware_monitor()->mutable_memory_use()->set_free(memoryV2.free);
+        gpuData.mutable_hardware_monitor()->mutable_memory_use()->set_total(memoryV2.total);
+        gpuData.mutable_hardware_monitor()->mutable_memory_use()->set_reserved(memoryV2.reserved);
+    }
+    else
+    {
+        nvmlMemory_t memory;
+        result = nvmlDeviceGetMemoryInfo(m_device, &memory);
+        if (NVML_SUCCESS == result) {
+            gpuData.mutable_hardware_monitor()->mutable_memory_use()->set_used(memory.used);
+            gpuData.mutable_hardware_monitor()->mutable_memory_use()->set_free(memory.free);
+            gpuData.mutable_hardware_monitor()->mutable_memory_use()->set_total(memory.total);
+        }
     }
 
     // Get current power draw

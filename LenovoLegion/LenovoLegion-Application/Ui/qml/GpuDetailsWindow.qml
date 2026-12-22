@@ -33,6 +33,9 @@ DetailWindow {
 
     readonly property real pcieMax:      pcieThroughput(hm("pcie.generation_max"), hm("pcie.width_max"))
     readonly property real memoryTotal:  hm("memory_use.total") / (1024 * 1024)            // MB
+    // Reserve of the driver and the firmware (not in the used memory), 0 for a driver which does not tell it
+    readonly property real memoryReserved: (hm("memory_use.reserved") ?? 0) / (1024 * 1024)
+    readonly property real memoryUsable: memoryTotal - memoryReserved
     readonly property real powerLimit:   (hm("power.enforced_value") > 0 ? hm("power.enforced_value") : hm("power.max_value")) / 1000
     readonly property int  slowdown:     hm("temperature.slowdown")
     readonly property int  shutdown:     hm("temperature.shutdown")
@@ -119,6 +122,21 @@ DetailWindow {
             request: ({ "processes": true })
             interval: 2000
         }
+    }
+
+    // Video memory of all processes (MB), NaN without the data of NVML
+    readonly property real processMemoryTotal: {
+        const source = processMemorySource.object
+
+        if (source === null || !source.available)
+            return NaN
+
+        let total = 0
+
+        for (const pid in processMemory)
+            total += Number(processMemory[pid] ?? 0)
+
+        return total / (1024 * 1024)
     }
 
     // Video memory by the PID
@@ -278,9 +296,11 @@ DetailWindow {
                 label: "VRAM used"
                 value: window.gb(window.memoryUsedNow)
                 unit: "GB"
-                detail: "of " + window.gb(window.memoryTotal) + " GB"
+                detail: "of " + window.gb(window.memoryTotal) + " GB" + (window.memoryReserved > 0 ? " · " + window.gb(window.memoryReserved) + " GB reserved" : "")
                 fraction: window.memoryTotal > 0 ? window.memoryUsedNow / window.memoryTotal : NaN
-                level: window.memoryTotal > 0 && window.memoryUsedNow / window.memoryTotal > 0.9 ? "warning" : "normal"
+                level: window.memoryUsable > 0 && window.memoryUsedNow / window.memoryUsable > 0.9 ? "warning" : "normal"
+                tooltip: "Used video memory " + Math.round(window.memoryUsedNow) + " MB of " + Math.round(window.memoryTotal) + " MB"
+                         + (window.memoryReserved > 0 ? "\nReserved by the driver and the firmware: " + Math.round(window.memoryReserved) + " MB (not counted as used)" : "")
             }
 
             StatTile {
@@ -399,8 +419,9 @@ DetailWindow {
                         Layout.fillWidth: true
                         title: "VRAM used [%1 MB]"
                         maximum: window.memoryTotal
-                        warning: window.memoryTotal * 0.9
+                        warning: window.memoryUsable * 0.9
                         tooltip: "Memory used: " + Math.round(value) + " MB of " + Math.round(window.memoryTotal) + " MB"
+                                 + (window.memoryReserved > 0 ? "\nReserved by the driver and the firmware: " + Math.round(window.memoryReserved) + " MB" : "")
                     }
                 }
             }
@@ -471,7 +492,9 @@ DetailWindow {
                     { label: "Memory clock",        value: window.range("memory_clock", "MHz") },
                     { label: "Core clock offset",   value: window.offset("gpu_offset"),    hint: "GPU page" },
                     { label: "Memory clock offset", value: window.offset("memory_offset"), hint: "GPU page" },
-                    { label: "VRAM",                value: window.gb(window.memoryTotal) + " GB (" + Math.round(window.memoryTotal) + " MB)" }
+                    { label: "VRAM",                value: window.gb(window.memoryTotal) + " GB (" + Math.round(window.memoryTotal) + " MB)" },
+                    { label: "VRAM reserved",       value: window.memoryReserved > 0 ? Math.round(window.memoryReserved) + " MB" : "",
+                      hint: "Reserved by the driver and the firmware at the start, not used by the applications" }
                 ]
             }
 
@@ -584,6 +607,15 @@ DetailWindow {
                   ? "An application which holds the GPU open keeps it powered. Close it (or start it on the integrated GPU) to let the GPU power down. "
                     + "The grey system processes hold the GPU while a graphical session runs on it."
                   : "Only the system processes of a graphical session hold the GPU: it powers down when nothing renders on it."
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: window.awake && !isNaN(window.processMemoryTotal)
+            wrapMode: Text.Wrap
+            color: theme.disabledText
+            text: "The processes use " + Math.round(window.processMemoryTotal) + " MB of the " + Math.round(window.memoryUsedNow)
+                  + " MB used video memory; the rest is memory of the driver (e.g. the display buffers), not counted to a process."
         }
     }
 }

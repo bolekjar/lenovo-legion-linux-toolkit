@@ -21,10 +21,13 @@ message NvidiaNvml
             optional uint32  shutdown        = 4;
         }
 
+        // Bytes. used without the reserve of the driver and the firmware (nvmlDeviceGetMemoryInfo_v2, the same as
+        // nvidia-smi); a driver without v2: used includes the reserve, reserved is not sent
         message MemoryUse {
             optional uint64  used        = 1;
             optional uint64  total       = 2;
             optional uint64  free        = 3;
+            optional uint64  reserved    = 4;
         }
 
         message Power {
