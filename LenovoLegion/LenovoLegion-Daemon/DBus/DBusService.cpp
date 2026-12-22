@@ -200,7 +200,7 @@ bool DBusService::start()
     return true;
 }
 
-bool DBusService::authorize()
+bool DBusService::authorize(const QString &action)
 {
     /*
      * Only a call of D-Bus is authorized (its caller is known), anything else is refused
@@ -221,7 +221,7 @@ bool DBusService::authorize()
     LOG_W(QString("D-Bus: ").append(message().member()).append(" of ").append(message().service())
           .append(uid.isValid() ? QString(" (uid %1)").arg(uid.value()) : QString()).append(" refused, not authorized"));
 
-    sendErrorReply(QDBusError::AccessDenied,QString("Only root and the members of the group ").append(Authorization::GROUP).append(" may change the settings"));
+    sendErrorReply(QDBusError::AccessDenied,QString("Only root and the members of the group ").append(Authorization::GROUP).append(" may ").append(action));
     return false;
 }
 
@@ -935,6 +935,15 @@ QString DBusDataAdaptor::Get(const QString &type)
 
 QString DBusDataAdaptor::GetWith(const QString &type, const QString &request)
 {
+    /*
+     * The processes of all users which hold the GPU (GPU_RUNTIME_PM with processes) are read from /proc/<pid>/fd, which
+     * only the owner of a process may read: only for the users of the GUI (the socket of the GUI has the same rule)
+     */
+    if(type == "GPU_RUNTIME_PM" && !request.trimmed().isEmpty() && !m_service->authorize("read the processes of the GPU"))
+    {
+        return {};
+    }
+
     try
     {
         return m_service->getJson(type,request);

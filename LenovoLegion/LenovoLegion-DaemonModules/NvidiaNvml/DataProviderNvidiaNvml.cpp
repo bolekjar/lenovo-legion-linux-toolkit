@@ -399,7 +399,7 @@ QByteArray DataProviderNvidiaNvml::serializeAndGetData(const QByteArray &request
 
     const QByteArray data = serializeAndGetData();
 
-    if(!request.power_history())
+    if(!request.power_history() && !request.processes())
     {
         return data;
     }
@@ -411,12 +411,75 @@ QByteArray DataProviderNvidiaNvml::serializeAndGetData(const QByteArray &request
         return data;
     }
 
-    for(const float value : m_powerHistory)
+    if(request.power_history())
     {
-        gpuData.add_power_history(value);
+        for(const float value : m_powerHistory)
+        {
+            gpuData.add_power_history(value);
+        }
+    }
+
+    /*
+     * NVML is open by serializeAndGetData() only for the awake GPU
+     */
+    if(request.processes() && m_device != nullptr && !gpuData.gpu_suspended())
+    {
+        readProcessMemory(gpuData);
     }
 
     return serializeMessage(gpuData);
+}
+
+void DataProviderNvidiaNvml::readProcessMemory(legion::messages::NvidiaNvml &gpuData)
+{
+    /*
+     * A process may have a graphics and a compute context: one entry of it, the larger memory (NVML reports the memory
+     * of the process for each of them)
+     */
+    std::map<unsigned int,std::optional<unsigned long long>> memory;
+
+    for(const auto query : {nvmlDeviceGetGraphicsRunningProcesses,nvmlDeviceGetComputeRunningProcesses})
+    {
+        std::vector<nvmlProcessInfo_t> infos(64);
+        unsigned int                   count  = static_cast<unsigned int>(infos.size());
+        nvmlReturn_t                   result = query(m_device,&count,infos.data());
+
+        // more processes than the space: once again with the number NVML told (it may grow in between)
+        if(result == NVML_ERROR_INSUFFICIENT_SIZE)
+        {
+            infos.resize(count + 16);
+            count  = static_cast<unsigned int>(infos.size());
+            result = query(m_device,&count,infos.data());
+        }
+
+        if(result != NVML_SUCCESS)
+        {
+            LOG_D(QString("NVML processes of the GPU: ").append(nvmlErrorString(result)));
+            continue;
+        }
+
+        for(unsigned int i = 0; i < count && i < infos.size(); ++i)
+        {
+            auto& used = memory[infos[i].pid];
+
+            if(infos[i].usedGpuMemory != static_cast<unsigned long long>(NVML_VALUE_NOT_AVAILABLE) && (!used.has_value() || *used < infos[i].usedGpuMemory))
+            {
+                used = infos[i].usedGpuMemory;
+            }
+        }
+    }
+
+    for(const auto& [pid,used] : memory)
+    {
+        auto* process = gpuData.add_process_memory();
+
+        process->set_pid(pid);
+
+        if(used.has_value())
+        {
+            process->set_used_memory(*used);
+        }
+    }
 }
 
 QByteArray DataProviderNvidiaNvml::deserializeAndSetData(const QByteArray &data)

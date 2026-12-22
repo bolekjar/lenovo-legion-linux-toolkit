@@ -35,7 +35,8 @@ class DataProviderManager;
  *                      change, checked as a request of the GUI, the skipped values are the error), Changed(type).
  * The methods go the same way as the requests of the socket (the data providers) and send the same notifications, so
  * the GUI shows a change made over D-Bus. Reading is allowed to everybody, the methods which change something only to
- * root and the members of the group legion (the same as the socket). The properties announce their changes by
+ * root and the members of the group legion (the same as the socket), also GetWith of GPU_RUNTIME_PM (the processes of
+ * all users which hold the GPU). The properties announce their changes by
  * org.freedesktop.DBus.Properties.PropertiesChanged.
  *
  * Without the system bus or the policy (/usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf) the daemon
@@ -69,10 +70,10 @@ public:
     DataProviderManager* dataProviderManager() const { return m_dataProviderManager; }
 
     /*
-     * The caller of the current method may change the settings, otherwise an error reply (AccessDenied); false also
-     * without the context of a call (not called from D-Bus)
+     * The caller of the current method may change the settings (or do the action of the error reply), otherwise an
+     * error reply (AccessDenied); false also without the context of a call (not called from D-Bus)
      */
-    bool authorize();
+    bool authorize(const QString& action = "change the settings");
 
     /*
      * A client (the GUI, D-Bus, a profile) changed something: the events of the firmware which follow are its

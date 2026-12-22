@@ -110,6 +110,16 @@ message NvidiaNvml
     // a value every second while the statistics are collected (the last 30 minutes), W; 0 while the GPU is suspended,
     // NaN while NVML is not open (no client reads the GPU, it is not woken for it)
     repeated float power_history         = 9 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // Video memory of the processes which use the GPU (graphics and compute contexts of NVML), only for a request with
+    // them (NvidiaNvmlRequest) and only while the GPU is awake (NVML would wake it up). The processes holding the GPU
+    // are in GpuRuntimePM.processes (read without NVML), the GUI joins them by the PID.
+    message ProcessMemory {
+        optional uint32 pid         = 1;
+        optional uint64 used_memory = 2;    // bytes, not sent when NVML does not know it (e.g. without the permission)
+    }
+
+    repeated ProcessMemory process_memory = 10 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
 /*
@@ -118,6 +128,7 @@ message NvidiaNvml
 message NvidiaNvmlRequest
 {
     optional bool power_history = 1;
+    optional bool processes     = 2;    // also the video memory of the processes (process_memory)
 }
 
 
@@ -134,6 +145,27 @@ message GpuRuntimePM
                                         tooltip: "active: the GPU is powered (an application uses it, or the power management is disabled)\nsuspended: the GPU is powered down (saves power)\nIn the dGPU only mode (G-Sync) the GPU drives the display and is always active." }];
     optional string device         = 4 [(legion.ui.field) = { label: "PCI device", widget: LABEL,
                                         tooltip: "PCI address of the discrete GPU." }];
+
+    // A process which holds the GPU open (its device files: /dev/nvidiaN of the NVIDIA driver, the DRM card and render
+    // node of the GPU), found in /proc/<pid>/fd without waking the GPU; such a process keeps the GPU active. Without
+    // the daemon itself (NVML of the GPU page).
+    message Process {
+        optional uint32 pid     = 1;
+        optional string name    = 2;    // the name of the executable (the command name when it is not readable)
+        optional string user    = 3;    // the owner (the user name, the uid without the name)
+        repeated string devices = 4;    // the device files open: "nvidia0", "card1", "renderD128"
+    }
+
+    // Only for a request with them (GpuRuntimePMRequest); over D-Bus only for root and the group legion
+    repeated Process processes     = 5 [(legion.ui.field) = { widget: HIDDEN }];
+}
+
+/*
+ * Request of GET (legion.ui.request of GPU_RUNTIME_PM): processes = also the processes which hold the GPU
+ */
+message GpuRuntimePMRequest
+{
+    optional bool processes = 1;
 }
 
 

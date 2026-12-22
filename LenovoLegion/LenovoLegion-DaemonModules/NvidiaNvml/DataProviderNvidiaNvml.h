@@ -18,7 +18,9 @@
 #include <chrono>
 #include <deque>
 #include <filesystem>
+#include <map>
 #include <optional>
+#include <vector>
 namespace LenovoLegionDaemon::Kit {
 
 class DataProviderNvidiaNvml : public DataProvider
@@ -69,6 +71,11 @@ private:
      * Data read from the running GPU (NVML queries wake up a suspended GPU)
      */
     void readDynamicData(legion::messages::NvidiaNvml& gpuData);
+
+    /*
+     * Video memory of the processes using the GPU (NVML open, the GPU awake)
+     */
+    void readProcessMemory(legion::messages::NvidiaNvml& gpuData);
 
     /*
      * GPU is in runtime D3 (or going to it), unknown status is not suspended

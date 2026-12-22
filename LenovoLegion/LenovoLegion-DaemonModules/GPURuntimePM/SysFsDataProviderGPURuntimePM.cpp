@@ -7,8 +7,6 @@
  */
 #include "SysFsDataProviderGPURuntimePM.h"
 
-#include <Drivers/SysFsDriverGPURuntimePM.h>
-
 #include <KitLog.h>
 
 namespace LenovoLegionDaemon::Kit {
@@ -32,6 +30,41 @@ QByteArray SysFsDataProviderGPURuntimePM::serializeAndGetData()
     }
 
     return serializeMessage(pm);
+}
+
+QByteArray SysFsDataProviderGPURuntimePM::serializeAndGetData(const QByteArray &requestData)
+{
+    const auto request = parseMessage<legion::messages::GpuRuntimePMRequest>(requestData);
+
+    const QByteArray data = serializeAndGetData();
+
+    if(!request.processes() || !m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+    {
+        return data;
+    }
+
+    legion::messages::GpuRuntimePM pm = parseMessage<legion::messages::GpuRuntimePM>(data);
+
+    readProcesses(pm,SysFsDriverGPURuntimePM::RuntimePM(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME)));
+
+    return serializeMessage(pm);
+}
+
+void SysFsDataProviderGPURuntimePM::readProcesses(legion::messages::GpuRuntimePM &pm, const SysFsDriverGPURuntimePM::RuntimePM &driver)
+{
+    for(const auto& process : driver.processes())
+    {
+        auto* entry = pm.add_processes();
+
+        entry->set_pid(process.m_pid);
+        entry->set_name(process.m_name);
+        entry->set_user(process.m_user);
+
+        for(const auto& device : process.m_devices)
+        {
+            entry->add_devices(device);
+        }
+    }
 }
 
 QByteArray SysFsDataProviderGPURuntimePM::deserializeAndSetData(const QByteArray &data)
@@ -64,6 +97,7 @@ void SysFsDataProviderGPURuntimePM::settable(legion::messages::GpuRuntimePM &pm,
     pm.clear_present();
     pm.clear_runtime_status();
     pm.clear_device();
+    pm.clear_processes();
 
     if(!m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
     {

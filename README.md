@@ -74,6 +74,8 @@
 - GPU and memory clock offsets.
 - Runtime power management of the discrete GPU: its state (active / suspended) and a warning when it is never
   powered down.
+- The processes which hold the discrete GPU (they keep it powered), with their video memory while the GPU is awake;
+  read without waking the GPU.
 - NVIDIA Dynamic Boost after the battery: the firmware disables it on the battery and `nvidia-powerd` does not
   enable it again, the daemon restarts `nvidia-powerd` when the charger is connected (the GPU gets its full power
   again) and keeps the CPU frequency limits `nvidia-powerd` resets at its start.
@@ -472,7 +474,7 @@ the group `legion`. A change made over D-Bus is shown by the GUI at once.
 | `….Profiles` | properties `ActiveProfile`, `Profiles`; methods `Load(name)`, `Save(name, description)`; signals `ProfileLoaded(name, reason, skipped)`, `ActiveProfileChanged(name)` |
 | `….Power` | properties `PowerProfile`, `SupportedPowerProfiles`, `OnBattery`, `LowWattageAdapter`; method `SetPowerProfile(name)` (`quiet`, `balanced`, `performance`, `extreme`, `custom`); signal `PowerProfileChanged(name)` |
 | `….Notifications` | signal `Event(category, kind, title, text)`: what the user should see, shown by the notification agent – the changes made by the keys or the firmware (`power-mode`, `keyboard`, `camera`, `fn-lock`, `key-lock`, `logo`, `charger`), `profile` (loaded automatically), `adapter` (low wattage); `Notify(kind, title, text)` only the profile and the adapter (older clients) |
-| `….Data` | every setting and value of the GUI by its data type: property `DataTypes`; methods `Get(type)` (JSON), `GetWith(type, request)` (with the request message of HW_MONITORING, NVIDIA_NWML, RGB_CONTROLLER: the histories, the state of the LEDs), `Set(type, json)` (only the fields to change, checked as a change in the GUI; the values skipped by the daemon are the error of the reply; RGB_CONTROLLER takes the fields of `RGBControllerSetRequest`, e.g. `profile.current`, `britness.current`); signal `Changed(type)` |
+| `….Data` | every setting and value of the GUI by its data type: property `DataTypes`; methods `Get(type)` (JSON), `GetWith(type, request)` (with the request message of HW_MONITORING, NVIDIA_NWML, RGB_CONTROLLER, GPU_RUNTIME_PM: the histories, the state of the LEDs, the processes of the GPU – these only for root and the group `legion`), `Set(type, json)` (only the fields to change, checked as a change in the GUI; the values skipped by the daemon are the error of the reply; RGB_CONTROLLER takes the fields of `RGBControllerSetRequest`, e.g. `profile.current`, `britness.current`); signal `Changed(type)` |
 
 ```bash
 busctl get-property io.github.bolekjar.LenovoLegion /io/github/bolekjar/LenovoLegion io.github.bolekjar.LenovoLegion.Power PowerProfile

@@ -8,6 +8,7 @@
 #pragma once
 
 #include <SysFsDataProvider.h>
+#include <Drivers/SysFsDriverGPURuntimePM.h>
 
 #include <MessageRegistry.pb.h>
 #include <NvidiaNvml.pb.h>
@@ -24,6 +25,7 @@ public:
     explicit SysFsDataProviderGPURuntimePM(SysFsDriverManager* sysFsDriverManager);
 
     QByteArray serializeAndGetData()                         override;
+    QByteArray serializeAndGetData(const QByteArray &request) override;
     QByteArray deserializeAndSetData(const QByteArray &data) override;
     QByteArray settableData(const QByteArray& data,Origin origin) override;
 
@@ -32,6 +34,11 @@ public:
 private:
 
     void settable(legion::messages::GpuRuntimePM& pm,Origin origin) const;
+
+    /*
+     * The processes which hold the GPU open (SysFsDriverGPURuntimePM::RuntimePM::processes)
+     */
+    static void readProcesses(legion::messages::GpuRuntimePM& pm,const SysFsDriverGPURuntimePM::RuntimePM& driver);
 };
 
 }
