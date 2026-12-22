@@ -6,6 +6,10 @@ import QtQuick.Controls
 Switch {
     id: control
 
+    // Hover also when the platform does not enable it by default (the GUI in a QQuickWidget): the highlight and the tool
+    // tips shown by hovered
+    hoverEnabled: true
+
     indicator: Rectangle {
         implicitWidth: 42
         implicitHeight: 22

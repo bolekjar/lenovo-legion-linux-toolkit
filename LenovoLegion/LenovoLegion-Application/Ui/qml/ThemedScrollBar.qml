@@ -6,6 +6,10 @@ import QtQuick.Controls
 ScrollBar {
     id: control
 
+    // Hover also when the platform does not enable it by default (the GUI in a QQuickWidget): the highlight and the tool
+    // tips shown by hovered
+    hoverEnabled: true
+
     padding: 2
     minimumSize: horizontal ? 30 / Math.max(width,1) : 30 / Math.max(height,1)
 

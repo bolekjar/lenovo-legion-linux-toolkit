@@ -7,6 +7,10 @@ import QtQuick.Controls
 ItemDelegate {
     id: control
 
+    // Hover also when the platform does not enable it by default (the GUI in a QQuickWidget): the highlight and the tool
+    // tips shown by hovered
+    hoverEnabled: true
+
     property bool selected: false
 
     implicitHeight: 36

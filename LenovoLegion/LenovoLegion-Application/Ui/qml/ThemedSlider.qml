@@ -6,6 +6,10 @@ import QtQuick.Controls
 Slider {
     id: control
 
+    // Hover also when the platform does not enable it by default (the GUI in a QQuickWidget): the highlight and the tool
+    // tips shown by hovered
+    hoverEnabled: true
+
     background: Rectangle {
         x: control.leftPadding + (control.horizontal ? 0 : (control.availableWidth - width) / 2)
         y: control.topPadding + (control.horizontal ? (control.availableHeight - height) / 2 : 0)

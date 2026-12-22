@@ -6,6 +6,10 @@ import QtQuick.Controls
 RadioButton {
     id: control
 
+    // Hover also when the platform does not enable it by default (the GUI in a QQuickWidget): the highlight and the tool
+    // tips shown by hovered
+    hoverEnabled: true
+
     // Text color, e.g. the color of a power profile ((legion.ui.value_color))
     property color textColor: theme.text
 

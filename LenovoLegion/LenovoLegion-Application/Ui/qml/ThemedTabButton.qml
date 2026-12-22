@@ -6,6 +6,10 @@ import QtQuick.Controls
 TabButton {
     id: control
 
+    // Hover also when the platform does not enable it by default (the GUI in a QQuickWidget): the highlight and the tool
+    // tips shown by hovered
+    hoverEnabled: true
+
     readonly property bool selected: TabBar.tabBar !== null && TabBar.index === TabBar.tabBar.currentIndex
 
     // Page without data (e.g. Lenovo driver not loaded): grayed, but selectable, the reason in the tool tip

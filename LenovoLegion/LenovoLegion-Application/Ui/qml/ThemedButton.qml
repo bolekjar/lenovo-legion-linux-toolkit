@@ -6,6 +6,10 @@ import QtQuick.Controls
 Button {
     id: button
 
+    // Hover also when the platform does not enable it by default (the GUI in a QQuickWidget): the highlight and the tool
+    // tips shown by hovered
+    hoverEnabled: true
+
     // Main action of a group (Load of a profile): filled with the accent color
     property bool primary: false
 

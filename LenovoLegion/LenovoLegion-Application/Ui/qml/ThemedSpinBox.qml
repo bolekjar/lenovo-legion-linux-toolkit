@@ -6,6 +6,10 @@ import QtQuick.Controls
 SpinBox {
     id: spin
 
+    // Hover also when the platform does not enable it by default (the GUI in a QQuickWidget): the highlight and the tool
+    // tips shown by hovered
+    hoverEnabled: true
+
     // The colors of the theme also outside of the pages (a popup in the overlay of the window does not inherit the
     // palette of Shell): the text, the selection and the arrows
     palette.text:            theme.text
