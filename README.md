@@ -75,7 +75,7 @@
 - Runtime power management of the discrete GPU: its state (active / suspended) and a warning when it is never
   powered down.
 - The processes which hold the discrete GPU (they keep it powered), with their video memory while the GPU is awake;
-  read without waking the GPU.
+  read without waking the GPU (GPU Details window of the HW monitor).
 - NVIDIA Dynamic Boost after the battery: the firmware disables it on the battery and `nvidia-powerd` does not
   enable it again, the daemon restarts `nvidia-powerd` when the charger is connected (the GPU gets its full power
   again) and keeps the CPU frequency limits `nvidia-powerd` resets at its start.

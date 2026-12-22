@@ -4,7 +4,8 @@
 //    clock ranges and offsets,
 //  - live tiles: clocks, utilization, memory, temperature, power, PCIe throughput,
 //  - charts of the last 100 values grouped by clocks, load and memory, thermal and power, PCIe, next to them
-//    the specifications.
+//    the specifications,
+//  - the processes which hold the GPU (they keep it powered) with their video memory.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -80,6 +81,76 @@ DetailWindow {
         const offset = value(path + ".value")
 
         return offset === undefined ? "" : (offset > 0 ? "+" : "") + offset + " MHz"
+    }
+
+    // Processes which hold the GPU (their device files in /proc/<pid>/fd, read by the daemon without waking the GPU)
+    // and their video memory (NVML: only while the GPU is awake and a process uses it, NVML of the daemon would keep it
+    // awake otherwise), every 2 s while the window is shown
+    Instantiator {
+        id: processSource
+
+        active: window.visible
+        delegate: DataSource {
+            dataType: "GPU_RUNTIME_PM"
+            request: ({ "processes": true })
+            interval: 2000
+        }
+    }
+
+    readonly property var processes: {
+        const source = processSource.object
+
+        return source !== null && source.available ? (source.data("processes", source.revision) ?? []) : []
+    }
+
+    readonly property bool awake: processSource.object !== null
+                                  && processSource.object.value("runtime_status", processSource.object.revision) === "active"
+
+    Instantiator {
+        id: processMemorySource
+
+        active: window.visible && window.awake && window.processes.length > 0
+        delegate: DataSource {
+            dataType: "NVIDIA_NWML"
+            request: ({ "processes": true })
+            interval: 2000
+        }
+    }
+
+    // Video memory by the PID
+    readonly property var processMemory: {
+        const source = processMemorySource.object
+        const result = {}
+
+        if (source === null || !source.available)
+            return result
+
+        for (const process of (source.data("process_memory", source.revision) ?? []))
+            result[process.pid] = process.used_memory
+
+        return result
+    }
+
+    // Compositors and X servers keep the GPU open while they run (the outputs of the GPU, the hybrid mode of the
+    // desktop); the GPU can still power down when nothing renders on it
+    readonly property var displayServers: ["hyprland", "kwin_wayland", "kwin_x11", "gnome-shell", "mutter", "xwayland",
+                                           "xorg", "x", "sway", "niri", "labwc", "wayfire", "cosmic-comp", "river",
+                                           "weston", "gamescope", "plasmashell"]
+
+    function displayServer(name) {
+        return displayServers.indexOf(String(name).toLowerCase()) >= 0
+    }
+
+    function deviceText(devices) {
+        return (devices ?? []).map(device => device.startsWith("nvidia")  ? "NVIDIA"
+                                           : device.startsWith("renderD") ? "render"
+                                           : device.startsWith("card")    ? "display" : device).join(", ")
+    }
+
+    function memoryText(pid) {
+        const used = processMemory[pid]
+
+        return used === undefined ? "–" : Math.round(Number(used) / (1024 * 1024)) + " MB"
     }
 
     // Name and state of the GPU
@@ -406,6 +477,95 @@ DetailWindow {
                     { label: "PCIe max throughput", value: window.pcieMax + " MB/s" }
                 ]
             }
+        }
+    }
+
+    // Processes which hold the GPU
+    Section {
+        title: "Processes"
+
+        Label {
+            Layout.fillWidth: true
+            visible: window.processes.length === 0
+            wrapMode: Text.Wrap
+            color: theme.disabledText
+            text: "No process holds the GPU: it can power down."
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            visible: window.processes.length > 0
+            columns: 5
+            columnSpacing: 24
+            rowSpacing: 4
+
+            Repeater {
+                model: [
+                    { text: "Process",      tip: "The name of the executable" },
+                    { text: "PID",          tip: "The process ID" },
+                    { text: "User",         tip: "The owner of the process" },
+                    { text: "Uses",         tip: "The device files of the GPU the process holds open:\nNVIDIA: the NVIDIA driver (CUDA, Vulkan, OpenGL, NVENC, NVML)\nrender: the DRM render node (Vulkan, OpenGL, VA-API)\ndisplay: the DRM card (a compositor or an X server: the outputs of the GPU)" },
+                    { text: "Video memory", tip: "Used video memory (NVML), only while the GPU is awake; – when NVML does not report the process" }
+                ]
+
+                delegate: Label {
+                    required property var modelData
+                    required property int index
+
+                    Layout.fillWidth: index === 0
+                    font.bold: true
+                    color: theme.disabledText
+                    text: modelData.text
+
+                    HoverHandler { id: headerHover }
+
+                    ThemedToolTip {
+                        visible: headerHover.hovered
+                        delay: 500
+                        text: modelData.tip
+                    }
+                }
+            }
+
+            Repeater {
+                model: window.processes
+
+                delegate: Repeater {
+                    id: row
+
+                    required property var modelData
+
+                    readonly property bool server: window.displayServer(modelData.name)
+
+                    model: [
+                        modelData.name + (server ? "  (display server)" : ""),
+                        String(modelData.pid),
+                        modelData.user ?? "",
+                        window.deviceText(modelData.devices),
+                        window.memoryText(modelData.pid)
+                    ]
+
+                    delegate: Label {
+                        required property var modelData
+                        required property int index
+
+                        Layout.fillWidth: index === 0
+                        elide: index === 0 ? Text.ElideRight : Text.ElideNone
+                        color: row.server ? theme.disabledText : theme.text
+                        text: modelData
+                    }
+                }
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: window.processes.length > 0
+            wrapMode: Text.Wrap
+            color: theme.disabledText
+            text: window.awake
+                  ? "A process which holds the GPU open keeps it powered. Close the application (or start it on the integrated GPU) to let the GPU power down."
+                  : "The GPU is powered down although processes hold it open: they do not render on it now."
         }
     }
 }

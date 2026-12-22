@@ -186,7 +186,8 @@ values are the defaults. The tool tips of the values say their default." },
 **HW Monitoring** at the top shows temperatures, frequencies, power and utilization of the CPU and the GPU and the fan \
 speeds. The check box in the title of the CPU and GPU groups opens a window with the details (frequency of every CPU \
 and the temperature of its core on Intel, \
-GPU clocks and memory). The load of the integrated GPU is the share of the time it works: it sleeps between the frames, \
+GPU clocks and memory, and the processes which hold the discrete GPU: they keep it powered, a compositor or an X \
+server holds it while it runs, the GPU can still power down when nothing renders on it). The load of the integrated GPU is the share of the time it works: it sleeps between the frames, \
 the display is shown also then. The NVIDIA chart is hidden without the NVIDIA GPU (iGPU only). \
 **Time window** (1 min live, 10 min, 30 min): the daemon keeps the history of the charts (a sample every second while \
 the power statistics are collected, the length in Settings), so they show it right when the page opens; a bar of a \
@@ -210,9 +211,8 @@ shown separately on hybrid Intel CPUs
 - **CPU Freq Control** – minimum and maximum frequency of every CPU
 - **CPU Power** – power state of the CPU (Intel P-State or AMD P-State: mode, turbo / boost, energy performance \
 preference), the Intel uncore frequency, the TCC offset (throttling temperature) and the CPU voltage offsets
-- **GPU** – NVIDIA GPU and memory clock offsets with presets, the integrated GPU frequency, the power management of the \
-discrete GPU and the processes which hold it (they keep it powered; a compositor or an X server holds it while it runs, \
-the GPU can still power down when nothing renders on it), with their video memory while the GPU is awake
+- **GPU** – NVIDIA GPU and memory clock offsets with presets, the integrated GPU frequency and the power management of the \
+discrete GPU
 - **System** – power saving of the platform: PCIe ASPM policy
 - **Power** – CPU and GPU power limits and temperature limits of the current power profile
 - **Fan Curve** – fan curve with 10 points (drag the points, the curve stays rising and in the limits of the \
