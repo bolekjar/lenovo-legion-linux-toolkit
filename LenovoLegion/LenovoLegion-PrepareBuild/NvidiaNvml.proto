@@ -178,6 +178,9 @@ message GpuRuntimePM
 
     // Only for a request with them (GpuRuntimePMRequest); over D-Bus only for root and the group legion
     repeated Process processes     = 5 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // The device files of the GPU ("/dev/nvidia0", "/dev/dri/card1", "/dev/dri/renderD128"), sent with the processes
+    repeated string  device_files  = 6 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
 /*

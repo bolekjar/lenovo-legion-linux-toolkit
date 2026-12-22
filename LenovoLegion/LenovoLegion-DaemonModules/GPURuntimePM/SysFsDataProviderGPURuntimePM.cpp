@@ -52,6 +52,11 @@ QByteArray SysFsDataProviderGPURuntimePM::serializeAndGetData(const QByteArray &
 
 void SysFsDataProviderGPURuntimePM::readProcesses(legion::messages::GpuRuntimePM &pm, const SysFsDriverGPURuntimePM::RuntimePM &driver)
 {
+    for(const auto& file : driver.deviceFiles())
+    {
+        pm.add_device_files(file);
+    }
+
     for(const auto& process : driver.processes())
     {
         auto* entry = pm.add_processes();
@@ -129,6 +134,7 @@ void SysFsDataProviderGPURuntimePM::settable(legion::messages::GpuRuntimePM &pm,
     pm.clear_runtime_status();
     pm.clear_device();
     pm.clear_processes();
+    pm.clear_device_files();
 
     if(!m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
     {

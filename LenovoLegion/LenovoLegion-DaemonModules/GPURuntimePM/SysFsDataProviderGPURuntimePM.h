@@ -36,7 +36,7 @@ private:
     void settable(legion::messages::GpuRuntimePM& pm,Origin origin) const;
 
     /*
-     * The processes which hold the GPU open (SysFsDriverGPURuntimePM::RuntimePM::processes)
+     * The processes which hold the GPU open and the device files of the GPU (SysFsDriverGPURuntimePM::RuntimePM)
      */
     static void readProcesses(legion::messages::GpuRuntimePM& pm,const SysFsDriverGPURuntimePM::RuntimePM& driver);
 };

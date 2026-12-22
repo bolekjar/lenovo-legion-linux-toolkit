@@ -186,8 +186,11 @@ values are the defaults. The tool tips of the values say their default." },
 **HW Monitoring** at the top shows temperatures, frequencies, power and utilization of the CPU and the GPU and the fan \
 speeds. The check box in the title of the CPU and GPU groups opens a window with the details (frequency of every CPU \
 and the temperature of its core on Intel, \
-GPU clocks and memory, and the processes which hold the discrete GPU: they keep it powered, a compositor or an X \
-server holds it while it runs, the GPU can still power down when nothing renders on it). The load of the integrated GPU is the share of the time it works: it sleeps between the frames, \
+GPU clocks and memory, and the processes which hold the discrete GPU open: a click on a process shows its details, \
+*How to read the list* under it explains the device files – NVIDIA /dev/nvidiaN of the NVIDIA driver, display \
+/dev/dri/cardN with the outputs of the GPU, held by the compositor, render /dev/dri/renderDN for drawing – and when the \
+GPU stays powered: while a process renders or computes on it, the driver powers it down when it is idle also while \
+processes hold it open). The load of the integrated GPU is the share of the time it works: it sleeps between the frames, \
 the display is shown also then. The NVIDIA chart is hidden without the NVIDIA GPU (iGPU only). \
 **Time window** (1 min live, 10 min, 30 min): the daemon keeps the history of the charts (a sample every second while \
 the power statistics are collected, the length in Settings), so they show it right when the page opens; a bar of a \

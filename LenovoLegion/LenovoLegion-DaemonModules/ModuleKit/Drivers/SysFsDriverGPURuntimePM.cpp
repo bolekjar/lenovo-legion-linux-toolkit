@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QRegularExpression>
 
+#include <algorithm>
 #include <map>
 #include <set>
 
@@ -112,7 +113,7 @@ std::map<dev_t,std::string> gpuDeviceFiles(const std::filesystem::path& nvidiaIn
 
         if(::stat(file.c_str(),&status) == 0 && S_ISCHR(status.st_mode))
         {
-            result[status.st_rdev] = file.filename().string();
+            result[status.st_rdev] = file.string();
         }
     }
 
@@ -210,6 +211,20 @@ std::string userName(uid_t uid)
 
 }
 
+std::vector<std::string> SysFsDriverGPURuntimePM::RuntimePM::deviceFiles() const
+{
+    std::vector<std::string> result;
+
+    for(const auto& [device,file] : gpuDeviceFiles(m_nvidiaInformation,m_drm))
+    {
+        result.push_back(file);
+    }
+
+    std::sort(result.begin(),result.end());
+
+    return result;
+}
+
 std::vector<SysFsDriverGPURuntimePM::Process> SysFsDriverGPURuntimePM::RuntimePM::processes() const
 {
     std::vector<Process> result;
@@ -262,7 +277,7 @@ std::vector<SysFsDriverGPURuntimePM::Process> SysFsDriverGPURuntimePM::RuntimePM
 
             if(const auto file = files.find(status.st_rdev); file != files.end())
             {
-                devices.insert(file->second);
+                devices.insert(std::filesystem::path(file->second).filename().string());
             }
         }
 

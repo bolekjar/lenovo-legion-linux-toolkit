@@ -5,7 +5,7 @@
 //  - live tiles: clocks, utilization, memory, temperature, power, PCIe throughput,
 //  - charts of the last 100 values grouped by clocks, load and memory, thermal and power, PCIe, next to them
 //    the specifications,
-//  - the processes which hold the GPU (they keep it powered) with their video memory.
+//  - the processes which hold the GPU with their video memory and details, an explanation of the list.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -120,6 +120,16 @@ DetailWindow {
 
         return result
     }
+
+    // The device files of the GPU and its PCI address (the explanation of the list)
+    readonly property var    deviceFiles: processSource.object !== null ? (processSource.object.data("device_files", processSource.object.revision) ?? []) : []
+    readonly property string pciDevice: processSource.object !== null ? String(processSource.object.value("device", processSource.object.revision) ?? "") : ""
+
+    function deviceFile(prefix) {
+        return deviceFiles.find(file => file.startsWith(prefix)) ?? ""
+    }
+
+    property bool explanationOpen: false
 
     property var applicationPids: []
     property var systemPids: []
@@ -554,6 +564,14 @@ DetailWindow {
         }
     }
 
+    // Paragraph of the explanation of the process list
+    component Paragraph: Label {
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        textFormat: Text.StyledText
+        color: theme.text
+    }
+
     // Device file chip of a process (NVIDIA filled with the accent: the driver itself, the DRM nodes outlined)
     component DeviceChip: Rectangle {
         id: chip
@@ -872,7 +890,7 @@ DetailWindow {
             text: "No process holds the GPU: it can power down."
         }
 
-        // Summary: what keeps the GPU powered and the video memory of the processes
+        // Summary: who holds the GPU and the video memory of the processes
         RowLayout {
             Layout.fillWidth: true
             visible: window.processes.length > 0
@@ -891,8 +909,8 @@ DetailWindow {
                     font.bold: true
                     color: window.awake && window.applications ? theme.accentText : theme.disabledText
                     text: !window.awake ? "GPU powered down"
-                        : window.applications ? (window.applicationPids.length === 1 ? "1 application keeps the GPU powered"
-                                                 : window.applicationPids.length + " applications keep the GPU powered")
+                        : window.applications ? (window.applicationPids.length === 1 ? "1 application holds the GPU"
+                                                 : window.applicationPids.length + " applications hold the GPU")
                         : "Only the system processes"
                 }
             }
@@ -958,7 +976,116 @@ DetailWindow {
             wrapMode: Text.Wrap
             color: theme.disabledText
             font.pixelSize: theme.fontPixelSize - 1
-            text: "Close an application (or start it on the integrated GPU) to let the GPU power down."
+            text: "An application which renders or computes on the GPU keeps it powered: close it or start it on the integrated GPU to let the GPU power down."
+        }
+
+        // Explanation of the list, opened by its title
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            visible: window.processes.length > 0 || window.deviceFiles.length > 0
+            spacing: 6
+
+            Label {
+                text: window.explanationOpen ? "▾" : "▸"
+                color: explanationHover.hovered ? theme.accent : theme.disabledText
+                font.pixelSize: theme.fontPixelSize + 5
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: "How to read the list"
+                font.bold: true
+                color: explanationHover.hovered ? theme.accent : theme.disabledText
+            }
+
+            HoverHandler {
+                id: explanationHover
+
+                cursorShape: Qt.PointingHandCursor
+            }
+
+            TapHandler {
+                onTapped: window.explanationOpen = !window.explanationOpen
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            visible: window.explanationOpen && (window.processes.length > 0 || window.deviceFiles.length > 0)
+            implicitHeight: explanation.implicitHeight + 24
+            radius: theme.radius
+            color: theme.base
+            border.width: 1
+            border.color: theme.groupBorder
+
+            ColumnLayout {
+                id: explanation
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 12
+                spacing: 10
+
+                Paragraph {
+                    text: "<b>This GPU</b>" + (window.pciDevice.length > 0 ? " (PCI " + window.pciDevice + ")" : "") + ": "
+                          + (window.deviceFiles.length > 0 ? window.deviceFiles.join(" · ") : "–")
+                          + "<br/>The list shows the processes which hold one of these device files open, found in /proc/&lt;pid&gt;/fd "
+                          + "without waking the GPU."
+                }
+
+                Paragraph {
+                    text: "<b>NVIDIA</b> – " + (window.deviceFile("/dev/nvidia") || "/dev/nvidiaN") + ": the device of the NVIDIA driver. "
+                          + "CUDA, the video encoder and decoder (NVENC / NVDEC), NVML (nvidia-smi, monitoring) and OpenGL / Vulkan of the "
+                          + "NVIDIA driver use it."
+                }
+
+                Paragraph {
+                    text: "<b>display</b> – " + (window.deviceFile("/dev/dri/card") || "/dev/dri/cardN") + ": the primary DRM node, the "
+                          + "outputs of the GPU (the monitors, the resolution, what is shown). The compositor or the X server opens it; "
+                          + "systemd-logind opens it for them (the session has the right to it) and keeps a copy in systemd (PID 1). "
+                          + "The HDMI port (often also USB-C / DisplayPort) of many Legion notebooks is wired to the discrete GPU, "
+                          + "so the compositor holds it also without an external monitor."
+                }
+
+                Paragraph {
+                    text: "<b>render</b> – " + (window.deviceFile("/dev/dri/renderD") || "/dev/dri/renderDN") + ": the render node, "
+                          + "drawing only (OpenGL, Vulkan, VA-API) without the outputs and without special rights. The applications use it."
+                }
+
+                Paragraph {
+                    text: "<b>The numbers</b> of card and renderD are given by the order the drivers were loaded at the boot and may "
+                          + "change (e.g. after an update): the list follows the PCI device of the GPU, not the numbers "
+                          + "(ls -l /dev/dri/by-path/ shows which node is which GPU). The integrated GPU has its own nodes and is not "
+                          + "listed here: almost every application uses it."
+                }
+
+                Paragraph {
+                    text: "<b>Powered or not</b>: the driver powers the GPU down when it is idle, also while processes hold it open. "
+                          + "It stays powered while a process renders or computes on it (a context below) or uses more video memory "
+                          + "than the driver moves to the system memory for the power down. The power management can be switched on "
+                          + "the GPU page (Power down when idle)."
+                }
+
+                Paragraph {
+                    text: "<b>Context</b>: graphics (OpenGL, Vulkan) or compute (CUDA, OpenCL) of a process on the GPU (NVML). "
+                          + "A process without a context only opened the GPU, e.g. a browser finding out what the GPUs can: it does not "
+                          + "render on it and NVML reports no video memory of it."
+                }
+
+                Paragraph {
+                    text: "<b>Video memory</b>: the processes take only a part of the used memory, the rest is memory of the driver "
+                          + "(e.g. the buffers of the display). The reserve of the driver and the firmware (about 400 MB) is not counted "
+                          + "as used."
+                }
+
+                Paragraph {
+                    text: "<b>GPU choice</b>: the variables of the environment which choose the GPU at the start of a process "
+                          + "(PRIME render offload: __NV_PRIME_RENDER_OFFLOAD, __GLX_VENDOR_LIBRARY_NAME, DRI_PRIME, ...). Without them "
+                          + "the application chose the GPU itself or uses the default of the driver."
+                }
+            }
         }
     }
 }

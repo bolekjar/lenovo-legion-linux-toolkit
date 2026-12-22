@@ -59,6 +59,11 @@ public:
          */
         std::vector<Process> processes() const;
 
+        /*
+         * The device files of the GPU: /dev/nvidiaN (while the NVIDIA driver is loaded), /dev/dri/cardN, /dev/dri/renderDN
+         */
+        std::vector<std::string> deviceFiles() const;
+
         const std::filesystem::path m_control;   // power/control (rw)
         const std::filesystem::path m_status;    // power/runtime_status
         const std::filesystem::path m_device;    // the PCI device (its name is the address)
