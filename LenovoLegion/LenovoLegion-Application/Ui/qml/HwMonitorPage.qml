@@ -6,8 +6,9 @@
 //    frequency in the tool tip, the chart hidden without an iGPU,
 //  - temperatures (30..110 °C) and fan speeds (min..max + 100 RPM) of the Legion sensors,
 //  - data reloaded every 500 ms in a worker thread (DataSource.interval),
-//  - check boxes of "CPU Details" and "GPU details" open the detail windows (frequency per thread, NVIDIA GPU),
-//    the windows take the data of the page and add samples only while shown,
+//  - groups of the devices: CPU (frequencies, power) and GPU (NVIDIA power, iGPU load), a chart only with its data, the
+//    GPU group only with a GPU; their check boxes open the detail windows (frequency per thread, NVIDIA GPU), the
+//    windows take the data of the page and add samples only while shown,
 //  - the history of the daemon (a sample per second, while the power statistics are collected) fills the charts when the
 //    page opens; the time window 1 / 10 / 30 min of all charts (a longer one: 100 bars of the maximum of their part).
 import QtQuick
@@ -49,6 +50,9 @@ SettingsPage {
     // NVIDIA GPU with NVML: not in the iGPU only mode (the GPU is switched off) or without the driver, the chart and the
     // details window hidden then
     readonly property bool dgpuShown: nvml.available
+
+    // CPU power from the RAPL energy (powercap), the chart hidden without it
+    readonly property bool cpuPowerShown: hw.present("intel_power.power_cap_cpu_energy", hw.revision)
 
     onDgpuShownChanged: if (!dgpuShown) gpuWindow.open = false
 
@@ -355,13 +359,18 @@ SettingsPage {
         Layout.fillWidth: true
         spacing: 12
 
+        // Groups of the devices: the CPU (frequencies and power) and the GPU (NVIDIA power, iGPU load), every chart
+        // only when its data are there (RAPL, NVIDIA driver, integrated GPU); the check box opens the details window
         Section {
             id: cpuSection
 
-            title: "CPU Details"
-            Layout.horizontalStretchFactor: page.hybrid ? 3 : 1
-            Layout.preferredWidth: page.hybrid ? 3 : 1
+            readonly property int charts: (page.hybrid ? 3 : 1) + (page.cpuPowerShown ? 1 : 0)
+
+            title: "CPU"
+            Layout.horizontalStretchFactor: charts
+            Layout.preferredWidth: charts
             checkable: true
+            checkableTip: "CPU Details: the frequency and the core temperature of every thread, the processor and its caches"
             onCheckedChanged: cpuWindow.open = checked
             Layout.fillWidth: true
 
@@ -403,38 +412,43 @@ SettingsPage {
                     maximum: page.efficientRange.max
                     tooltip: page.frequencyText("E-Core", Math.round(value), page.efficientRange)
                 }
+
+                HistoryChart {
+                    id: cpuPowerChart
+                    windowSeconds: page.historyWindow
+                    visible: page.cpuPowerShown
+                    Layout.fillWidth: true
+                    twoLines: true
+                    title: "Power [%1 W]"
+                    minimum: 0
+                    maximum: 250
+                    tooltip: (cpuInfo.value("cpu_model", cpuInfo.revision)) + "\nPower : " + Math.round(value) + " W\nPower min: 0 W\nPower max: 250 W"
+                }
             }
         }
 
         Section {
             id: gpuSection
 
-            title: "GPU details"
-            Layout.horizontalStretchFactor: 1 + (page.dgpuShown ? 1 : 0) + (page.igpuShown ? 1 : 0)
-            Layout.preferredWidth: 1 + (page.dgpuShown ? 1 : 0) + (page.igpuShown ? 1 : 0)
+            readonly property int charts: (page.dgpuShown ? 1 : 0) + (page.igpuShown ? 1 : 0)
+
+            title: "GPU"
+            visible: charts > 0
+            Layout.horizontalStretchFactor: Math.max(charts, 1)
+            Layout.preferredWidth: Math.max(charts, 1)
             checkable: page.dgpuShown
+            checkableTip: "GPU Details: the clocks, load, memory, temperature, power and PCIe of the NVIDIA GPU"
             onCheckedChanged: gpuWindow.open = checked
             Layout.fillWidth: true
 
             RowLayout {
-                HistoryChart {
-                    id: cpuPowerChart
-                    windowSeconds: page.historyWindow
-                    Layout.fillWidth: true
-                    twoLines: true
-                    title: "CPU Power [%1 W]"
-                    minimum: 0
-                    maximum: 250
-                    tooltip: (cpuInfo.value("cpu_model", cpuInfo.revision)) + "\nPower : " + Math.round(value) + " W\nPower min: 0 W\nPower max: 250 W"
-                }
-
                 HistoryChart {
                     id: gpuPowerChart
                     windowSeconds: page.historyWindow
                     visible: page.dgpuShown
                     Layout.fillWidth: true
                     twoLines: true
-                    title: "GPU Power [%1 W]"
+                    title: "dGPU Power [%1 W]"
                     minimum: 0
                     maximum: (nvml.value("hardware_monitor.power.max_value", nvml.revision) / 1000)
                     tooltip: (nvml.value("gpu_suspended", nvml.revision)) ? nvml.value("name", nvml.revision) + "\nGPU is suspended (power saving)"
@@ -498,7 +512,7 @@ SettingsPage {
         }
 
         Section {
-            title: "FANs"
+            title: "Fans"
             visible: fans.count > 0
             Layout.horizontalStretchFactor: Math.max(fans.count, 1)
             Layout.preferredWidth: Math.max(fans.count, 1)

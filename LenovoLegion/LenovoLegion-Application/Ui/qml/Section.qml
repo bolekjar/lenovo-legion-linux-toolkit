@@ -14,6 +14,7 @@ GroupBox {
     property string     presetLabel: "Preset"
     property bool       checkable: false // check box in the title bar (checkable QGroupBox), e.g. opens a detail window
     property bool       checked: false
+    property string     checkableTip     // tool tip of the title bar of a checkable group (what the check box does)
     property url        titleIcon        // icon before the title (Lenovo Legion: PowerProfilesPanel)
 
     // Colors of a single group (thread cells: QGroupBox::title { color }, QGroupBox { background-color } of ThreadControl),
@@ -306,10 +307,19 @@ GroupBox {
         }
 
         MouseArea {
+            id: checkArea
+
             anchors.fill: parent
             enabled: section.checkable
+            hoverEnabled: section.checkable && section.checkableTip.length > 0
             cursorShape: Qt.PointingHandCursor
             onClicked: section.checked = !section.checked
+        }
+
+        ThemedToolTip {
+            visible: checkArea.containsMouse && section.checkableTip.length > 0
+            delay: 500
+            text: section.checkableTip
         }
     }
 
