@@ -11,6 +11,7 @@
 #include <SysFs.h>
 
 #include <QFile>
+#include <QRegularExpression>
 
 #include <map>
 #include <set>
@@ -118,6 +119,81 @@ std::map<dev_t,std::string> gpuDeviceFiles(const std::filesystem::path& nvidiaIn
     return result;
 }
 
+/*
+ * The name of the process: the executable, the command name when it is not readable
+ */
+std::string processName(const std::filesystem::path& process)
+{
+    std::error_code exeError;
+    std::string     name = std::filesystem::read_symlink(process / "exe",exeError).filename().string();
+
+    if(exeError || name.empty())
+    {
+        name = Module::SysFs::readOptional(process / "comm").value_or(QString()).trimmed().toStdString();
+    }
+
+    // an executable replaced by an update: "name (deleted)"
+    if(const auto deleted = name.rfind(" (deleted)"); deleted != std::string::npos && deleted + 10 == name.size())
+    {
+        name.resize(deleted);
+    }
+
+    return name;
+}
+
+/*
+ * Time of the boot (btime of /proc/stat), seconds since the epoch
+ */
+quint64 bootTime(const std::filesystem::path& proc)
+{
+    QFile stat(QString::fromStdString((proc / "stat").string()));
+
+    if(stat.open(QIODevice::ReadOnly))
+    {
+        for(const QByteArray& line : stat.readAll().split('\n'))
+        {
+            if(line.startsWith("btime "))
+            {
+                return line.mid(6).trimmed().toULongLong();
+            }
+        }
+    }
+
+    return 0;
+}
+
+/*
+ * The variables of the environment which choose the GPU (PRIME render offload of NVIDIA, Mesa), the rest of the
+ * environment is not read out (it may contain secrets)
+ */
+std::vector<std::string> offloadVariables(const std::filesystem::path& process)
+{
+    static const QList<QByteArray> NAMES = {
+        "__NV_PRIME_RENDER_OFFLOAD", "__NV_PRIME_RENDER_OFFLOAD_PROVIDER", "__GLX_VENDOR_LIBRARY_NAME",
+        "__EGL_VENDOR_LIBRARY_FILENAMES", "__VK_LAYER_NV_optimus", "DRI_PRIME", "MESA_VK_DEVICE_SELECT"
+    };
+
+    std::vector<std::string> result;
+    QFile                    environment(QString::fromStdString((process / "environ").string()));
+
+    if(!environment.open(QIODevice::ReadOnly))
+    {
+        return result;
+    }
+
+    for(const QByteArray& variable : environment.readAll().split('\0'))
+    {
+        const qsizetype equals = variable.indexOf('=');
+
+        if(equals > 0 && NAMES.contains(variable.left(equals)))
+        {
+            result.push_back(variable.toStdString());
+        }
+    }
+
+    return result;
+}
+
 std::string userName(uid_t uid)
 {
     struct passwd  entry;
@@ -145,7 +221,9 @@ std::vector<SysFsDriverGPURuntimePM::Process> SysFsDriverGPURuntimePM::RuntimePM
         return result;
     }
 
-    const std::string self = std::to_string(::getpid());
+    const std::string self  = std::to_string(::getpid());
+    const quint64     boot  = bootTime(m_proc);
+    const long        ticks = ::sysconf(_SC_CLK_TCK);
     std::error_code   error;
 
     for(const auto& process : std::filesystem::directory_iterator(m_proc,error))
@@ -198,19 +276,64 @@ std::vector<SysFsDriverGPURuntimePM::Process> SysFsDriverGPURuntimePM::RuntimePM
         entry.m_pid     = static_cast<quint32>(std::stoul(pid));
         entry.m_devices = std::vector<std::string>(devices.begin(),devices.end());
 
+        entry.m_name = processName(process.path());
+
         std::error_code exeError;
-        entry.m_name = std::filesystem::read_symlink(process.path() / "exe",exeError).filename().string();
+        entry.m_executable = std::filesystem::read_symlink(process.path() / "exe",exeError).string();
 
-        if(exeError || entry.m_name.empty())
+        if(exeError)
         {
-            entry.m_name = Module::SysFs::readOptional(process.path() / "comm").value_or(QString()).trimmed().toStdString();
+            entry.m_executable.clear();
         }
 
-        // an executable replaced by an update: "name (deleted)"
-        if(const auto deleted = entry.m_name.rfind(" (deleted)"); deleted != std::string::npos && deleted + 10 == entry.m_name.size())
+        /*
+         * /proc/<pid>/stat: the fields after the command name in parentheses (it may contain spaces), the 4th is the
+         * parent, the 22nd the start in clock ticks after the boot
+         */
+        if(const auto stat = Module::SysFs::readOptional(process.path() / "stat"); stat.has_value())
         {
-            entry.m_name.resize(deleted);
+            const QStringList fields = stat->mid(stat->lastIndexOf(')') + 2).split(' ',Qt::SkipEmptyParts);
+
+            if(fields.size() > 19)
+            {
+                entry.m_parentPid = fields[1].toUInt();
+
+                if(boot > 0 && ticks > 0)
+                {
+                    entry.m_startTime = boot + fields[19].toULongLong() / static_cast<quint64>(ticks);
+                }
+            }
         }
+
+        if(entry.m_parentPid > 0)
+        {
+            entry.m_parentName = processName(m_proc / std::to_string(entry.m_parentPid));
+        }
+
+        /*
+         * The unit of the cgroup (v2: "0::/user.slice/.../app.slice/app-flatpak-com.spotify.Client-1234.scope")
+         */
+        if(const auto cgroup = Module::SysFs::readOptional(process.path() / "cgroup"); cgroup.has_value())
+        {
+            for(const QString& line : cgroup->split('\n',Qt::SkipEmptyParts))
+            {
+                if(line.startsWith("0::"))
+                {
+                    const QString unit = line.section('/',-1);
+
+                    entry.m_unit = unit.toStdString();
+
+                    static const QRegularExpression FLATPAK("^app-flatpak-(.+)-\\d+\\.scope$");
+
+                    if(const auto match = FLATPAK.match(unit); match.hasMatch())
+                    {
+                        entry.m_flatpakId = match.captured(1).toStdString();
+                    }
+                }
+            }
+        }
+
+        entry.m_offload = offloadVariables(process.path());
 
         struct stat owner;
 

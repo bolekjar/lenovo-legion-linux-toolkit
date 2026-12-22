@@ -449,10 +449,18 @@ void DataProviderNvidiaNvml::readProcessMemory(legion::messages::NvidiaNvml &gpu
      * A process may have a graphics and a compute context: one entry of it, the larger memory (NVML reports the memory
      * of the process for each of them)
      */
-    std::map<unsigned int,std::optional<unsigned long long>> memory;
+    struct Context {
+        std::optional<unsigned long long> used;
+        bool                              graphics = false;
+        bool                              compute  = false;
+    };
 
-    for(const auto query : {nvmlDeviceGetGraphicsRunningProcesses,nvmlDeviceGetComputeRunningProcesses})
+    std::map<unsigned int,Context> contexts;
+
+    for(const bool graphics : {true,false})
     {
+        const auto query = graphics ? nvmlDeviceGetGraphicsRunningProcesses : nvmlDeviceGetComputeRunningProcesses;
+
         std::vector<nvmlProcessInfo_t> infos(64);
         unsigned int                   count  = static_cast<unsigned int>(infos.size());
         nvmlReturn_t                   result = query(m_device,&count,infos.data());
@@ -473,24 +481,74 @@ void DataProviderNvidiaNvml::readProcessMemory(legion::messages::NvidiaNvml &gpu
 
         for(unsigned int i = 0; i < count && i < infos.size(); ++i)
         {
-            auto& used = memory[infos[i].pid];
+            auto& context = contexts[infos[i].pid];
 
-            if(infos[i].usedGpuMemory != static_cast<unsigned long long>(NVML_VALUE_NOT_AVAILABLE) && (!used.has_value() || *used < infos[i].usedGpuMemory))
+            (graphics ? context.graphics : context.compute) = true;
+
+            if(infos[i].usedGpuMemory != static_cast<unsigned long long>(NVML_VALUE_NOT_AVAILABLE) && (!context.used.has_value() || *context.used < infos[i].usedGpuMemory))
             {
-                used = infos[i].usedGpuMemory;
+                context.used = infos[i].usedGpuMemory;
             }
         }
     }
 
-    for(const auto& [pid,used] : memory)
+    /*
+     * Utilization by the processes: the samples of the last seconds (the time stamps of NVML are microseconds of the
+     * real time clock), the newest one of a process. Not supported by every GPU and driver (then not sent).
+     */
+    std::map<unsigned int,nvmlProcessUtilizationSample_t> utilization;
+
+    const unsigned long long since = static_cast<unsigned long long>(
+        std::chrono::duration_cast<std::chrono::microseconds>((std::chrono::system_clock::now() - std::chrono::seconds(5)).time_since_epoch()).count());
+
+    unsigned int samplesCount = 0;
+    nvmlReturn_t result       = nvmlDeviceGetProcessUtilization(m_device,nullptr,&samplesCount,since);
+
+    if(result == NVML_ERROR_INSUFFICIENT_SIZE && samplesCount > 0)
+    {
+        std::vector<nvmlProcessUtilizationSample_t> samples(samplesCount + 16);
+
+        samplesCount = static_cast<unsigned int>(samples.size());
+        result       = nvmlDeviceGetProcessUtilization(m_device,samples.data(),&samplesCount,since);
+
+        if(result == NVML_SUCCESS)
+        {
+            for(unsigned int i = 0; i < samplesCount && i < samples.size(); ++i)
+            {
+                const auto found = utilization.find(samples[i].pid);
+
+                if(found == utilization.end() || found->second.timeStamp < samples[i].timeStamp)
+                {
+                    utilization[samples[i].pid] = samples[i];
+                }
+            }
+        }
+    }
+
+    if(result != NVML_SUCCESS && result != NVML_ERROR_NOT_FOUND && result != NVML_ERROR_INSUFFICIENT_SIZE)
+    {
+        LOG_D(QString("NVML utilization of the processes: ").append(nvmlErrorString(result)));
+    }
+
+    for(const auto& [pid,context] : contexts)
     {
         auto* process = gpuData.add_process_memory();
 
         process->set_pid(pid);
+        process->set_graphics(context.graphics);
+        process->set_compute(context.compute);
 
-        if(used.has_value())
+        if(context.used.has_value())
         {
-            process->set_used_memory(*used);
+            process->set_used_memory(*context.used);
+        }
+
+        if(const auto sample = utilization.find(pid); sample != utilization.end())
+        {
+            process->set_sm_util(sample->second.smUtil);
+            process->set_memory_util(sample->second.memUtil);
+            process->set_encoder_util(sample->second.encUtil);
+            process->set_decoder_util(sample->second.decUtil);
         }
     }
 }

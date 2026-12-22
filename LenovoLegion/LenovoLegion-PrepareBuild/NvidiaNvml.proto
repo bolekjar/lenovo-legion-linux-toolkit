@@ -120,6 +120,15 @@ message NvidiaNvml
     message ProcessMemory {
         optional uint32 pid         = 1;
         optional uint64 used_memory = 2;    // bytes, not sent when NVML does not know it (e.g. without the permission)
+        optional bool   graphics    = 3;    // a graphics context (OpenGL, Vulkan)
+        optional bool   compute     = 4;    // a compute context (CUDA, OpenCL)
+
+        // Utilization of the GPU by the process (nvmlDeviceGetProcessUtilization, the last sample of the last
+        // seconds), %; not sent when the driver does not report it
+        optional uint32 sm_util      = 5;
+        optional uint32 memory_util  = 6;
+        optional uint32 encoder_util = 7;
+        optional uint32 decoder_util = 8;
     }
 
     repeated ProcessMemory process_memory = 10 [(legion.ui.field) = { widget: HIDDEN }];
@@ -157,6 +166,14 @@ message GpuRuntimePM
         optional string name    = 2;    // the name of the executable (the command name when it is not readable)
         optional string user    = 3;    // the owner (the user name, the uid without the name)
         repeated string devices = 4;    // the device files open: "nvidia0", "card1", "renderD128"
+        optional string executable  = 5;    // the path of the executable
+        optional uint64 start_time  = 6;    // start of the process, seconds since the epoch
+        optional uint32 parent_pid  = 7;
+        optional string parent_name = 8;
+        optional string unit        = 9;    // the systemd unit of its cgroup (app-...-1234.scope)
+        optional string flatpak_id  = 10;   // the application ID of a Flatpak
+        repeated string offload_env = 11;   // the variables of the GPU choice at its start ("__NV_PRIME_RENDER_OFFLOAD=1"),
+                                            // only these are read from its environment
     }
 
     // Only for a request with them (GpuRuntimePMRequest); over D-Bus only for root and the group legion

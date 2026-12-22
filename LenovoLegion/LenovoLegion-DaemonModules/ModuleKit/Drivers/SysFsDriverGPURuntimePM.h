@@ -30,6 +30,14 @@ public:
         std::string              m_name;      // the name of the executable (the command name when it is not readable)
         std::string              m_user;      // the owner (the user name, the uid without the name)
         std::vector<std::string> m_devices;   // the device files open: "nvidia0", "card1", "renderD128"
+        std::string              m_executable;  // the path of the executable, empty when it is not readable
+        quint64                  m_startTime = 0; // start of the process, seconds since the epoch (0 unknown)
+        quint32                  m_parentPid = 0;
+        std::string              m_parentName;
+        std::string              m_unit;        // the systemd unit of its cgroup (e.g. app-Hyprland-chrome-1234.scope)
+        std::string              m_flatpakId;   // the application ID of a Flatpak (from the unit app-flatpak-<id>-<n>.scope)
+        std::vector<std::string> m_offload;     // the variables of the GPU choice at its start ("__NV_PRIME_RENDER_OFFLOAD=1"),
+                                                // only these are read from /proc/<pid>/environ
     };
 
     struct RuntimePM {

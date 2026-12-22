@@ -110,6 +110,31 @@ DetailWindow {
 
     readonly property bool applications: processes.some(process => processKind(process.name) === "")
 
+    // The data of the processes by the PID; the cards are made by the lists of the PIDs, which change only with the
+    // processes (not with every reload: a card keeps its selection and hover)
+    readonly property var processByPid: {
+        const result = {}
+
+        for (const process of processes)
+            result[process.pid] = process
+
+        return result
+    }
+
+    property var applicationPids: []
+    property var systemPids: []
+
+    onProcessesChanged: {
+        const applicationList = processes.filter(process => processKind(process.name) === "").map(process => process.pid)
+        const systemList      = processes.filter(process => processKind(process.name) !== "").map(process => process.pid)
+
+        if (applicationList.join() !== applicationPids.join())
+            applicationPids = applicationList
+
+        if (systemList.join() !== systemPids.join())
+            systemPids = systemList
+    }
+
     readonly property bool awake: processSource.object !== null
                                   && processSource.object.value("runtime_status", processSource.object.revision) === "active"
 
@@ -134,12 +159,12 @@ DetailWindow {
         let total = 0
 
         for (const pid in processMemory)
-            total += Number(processMemory[pid] ?? 0)
+            total += Number(processMemory[pid].used_memory ?? 0)
 
         return total / (1024 * 1024)
     }
 
-    // Video memory by the PID
+    // NVML data of the processes by the PID (process_memory: the video memory, the contexts, the utilization)
     readonly property var processMemory: {
         const source = processMemorySource.object
         const result = {}
@@ -148,9 +173,32 @@ DetailWindow {
             return result
 
         for (const process of (source.data("process_memory", source.revision) ?? []))
-            result[process.pid] = process.used_memory
+            result[process.pid] = process
 
         return result
+    }
+
+    // Expanded process cards by the PID (the cards are created again with every list)
+    property var expandedPids: ({})
+
+    function toggleExpanded(pid) {
+        const expanded = Object.assign({}, expandedPids)
+
+        if (expanded[pid])
+            delete expanded[pid]
+        else
+            expanded[pid] = true
+
+        expandedPids = expanded
+    }
+
+    // "2 h 5 min" of seconds
+    function duration(seconds) {
+        const days    = Math.floor(seconds / 86400)
+        const hours   = Math.floor(seconds % 86400 / 3600)
+        const minutes = Math.floor(seconds % 3600 / 60)
+
+        return days > 0 ? days + " d " + hours + " h" : hours > 0 ? hours + " h " + minutes + " min" : Math.max(minutes, 0) + " min"
     }
 
     // System processes which hold the GPU while a graphical session runs on it, shown grey under the applications:
@@ -172,18 +220,6 @@ DetailWindow {
     // "" for an application
     function processKind(name) {
         return systemProcesses[String(name).toLowerCase()] ?? ""
-    }
-
-    function deviceText(devices) {
-        return (devices ?? []).map(device => device.startsWith("nvidia")  ? "NVIDIA"
-                                           : device.startsWith("renderD") ? "render"
-                                           : device.startsWith("card")    ? "display" : device).join(", ")
-    }
-
-    function memoryText(pid) {
-        const used = processMemory[pid]
-
-        return used === undefined ? "–" : Math.round(Number(used) / (1024 * 1024)) + " MB"
     }
 
     // Name and state of the GPU
@@ -518,9 +554,315 @@ DetailWindow {
         }
     }
 
-    // Processes which hold the GPU
+    // Device file chip of a process (NVIDIA filled with the accent: the driver itself, the DRM nodes outlined)
+    component DeviceChip: Rectangle {
+        id: chip
+
+        required property string device
+
+        readonly property bool   nvidia: device.startsWith("nvidia")
+        readonly property string text: nvidia ? "NVIDIA" : device.startsWith("renderD") ? "render" : device.startsWith("card") ? "display" : device
+        readonly property string tip: nvidia ? "/dev/" + device + ": the NVIDIA driver (CUDA, Vulkan, OpenGL, NVENC, NVML)"
+                                    : device.startsWith("renderD") ? "/dev/dri/" + device + ": the DRM render node (Vulkan, OpenGL, VA-API)"
+                                    : "/dev/dri/" + device + ": the DRM card, the outputs of the GPU (a compositor or an X server; systemd-logind opens it for the compositor)"
+
+        implicitWidth: chipLabel.implicitWidth + 14
+        implicitHeight: chipLabel.implicitHeight + 4
+        radius: height / 2
+        color: nvidia ? theme.accent : "transparent"
+        border.width: nvidia ? 0 : 1
+        border.color: theme.groupBorder
+
+        Label {
+            id: chipLabel
+
+            anchors.centerIn: parent
+            text: chip.text
+            font.pixelSize: theme.fontPixelSize - 2
+            font.bold: chip.nvidia
+            color: chip.nvidia ? theme.accentText : theme.disabledText
+        }
+
+        HoverHandler { id: chipHover }
+
+        ThemedToolTip {
+            visible: chipHover.hovered
+            delay: 500
+            text: chip.tip
+        }
+    }
+
+    // A process: the initial in a circle, the name with the PID and the user, the device files, the video memory with a
+    // bar of its share of the used memory. A system process is lower and dimmed.
+    component ProcessCard: Rectangle {
+        id: card
+
+        required property var modelData     // the PID
+
+        readonly property var    info: window.processByPid[modelData] ?? ({})
+        readonly property string kind: window.processKind(info.name)
+        readonly property bool   system: kind !== ""
+        readonly property var    nvml: window.processMemory[modelData]
+        readonly property var    used: nvml !== undefined ? nvml.used_memory : undefined
+        readonly property bool   expanded: window.expandedPids[modelData] === true
+
+        function contextText() {
+            if (!window.awake)
+                return "Not read: the GPU is powered down"
+
+            if (isNaN(window.processMemoryTotal))
+                return ""
+
+            if (nvml === undefined)
+                return "None: the process only holds the GPU open"
+
+            return [nvml.graphics ? "graphics (OpenGL, Vulkan)" : "", nvml.compute ? "compute (CUDA, OpenCL)" : ""].filter(text => text.length > 0).join(", ")
+        }
+
+        function utilizationText() {
+            if (nvml === undefined || nvml.sm_util === undefined)
+                return ""
+
+            return "SM " + nvml.sm_util + " % · memory " + (nvml.memory_util ?? 0) + " % · encoder " + (nvml.encoder_util ?? 0)
+                   + " % · decoder " + (nvml.decoder_util ?? 0) + " %"
+        }
+
+        function startText() {
+            const start = Number(info.start_time ?? 0)
+
+            if (start <= 0)
+                return ""
+
+            return new Date(start * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat) + " (running " + window.duration(Date.now() / 1000 - start) + ")"
+        }
+        readonly property var    avatarColors: ["#e8833a", "#4f9de8", "#4fbf86", "#b77be0", "#e0607e", "#d4b03f"]
+
+        // The color of the initial by the name (the same application keeps its color)
+        function nameColor(name) {
+            let hash = 0
+
+            for (let i = 0; i < name.length; ++i)
+                hash = (hash * 31 + name.charCodeAt(i)) >>> 0
+
+            return avatarColors[hash % avatarColors.length]
+        }
+
+        Layout.fillWidth: true
+        implicitHeight: cardColumn.implicitHeight + (system && !expanded ? 10 : 16)
+        radius: theme.radius
+        color: theme.base
+        border.width: 1
+        border.color: cardHover.hovered || expanded ? theme.accent : theme.groupBorder
+        opacity: system && !expanded ? 0.7 : 1
+
+        HoverHandler {
+            id: cardHover
+
+            cursorShape: Qt.PointingHandCursor
+        }
+
+        ColumnLayout {
+            id: cardColumn
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: 10
+            anchors.rightMargin: 12
+            spacing: 10
+
+        // The header: a click expands the details
+        RowLayout {
+            id: cardLayout
+
+            Layout.fillWidth: true
+            spacing: 12
+
+            TapHandler {
+                onTapped: window.toggleExpanded(card.modelData)
+            }
+
+            Rectangle {
+                readonly property int size: card.system ? 26 : 34
+
+                implicitWidth: size
+                implicitHeight: size
+                radius: size / 2
+                color: card.system ? theme.disabledBackground : card.nameColor(String(card.info.name ?? ""))
+
+                Label {
+                    anchors.centerIn: parent
+                    text: String(card.info.name ?? "").charAt(0).toUpperCase()
+                    font.bold: true
+                    font.pixelSize: card.system ? theme.fontPixelSize : theme.fontPixelSize + 3
+                    color: card.system ? theme.disabledText : "white"
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Label {
+                        Layout.fillWidth: card.kind === ""
+                        text: card.info.name
+                        font.bold: !card.system
+                        font.pixelSize: card.system ? theme.fontPixelSize : theme.fontPixelSize + 1
+                        elide: Text.ElideRight
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: card.system
+                        text: card.kind
+                        font.pixelSize: theme.fontPixelSize - 1
+                        color: theme.disabledText
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: !card.system
+                    text: "PID " + card.info.pid + " · " + (card.info.user ?? "")
+                    font.pixelSize: theme.fontPixelSize - 1
+                    color: theme.disabledText
+                    elide: Text.ElideRight
+                }
+            }
+
+            // PID and user of a system process on its line (one line card)
+            Label {
+                visible: card.system
+                text: "PID " + card.info.pid + " · " + (card.info.user ?? "")
+                font.pixelSize: theme.fontPixelSize - 1
+                color: theme.disabledText
+            }
+
+            Row {
+                Layout.preferredWidth: 190
+                layoutDirection: Qt.RightToLeft
+                spacing: 4
+
+                Repeater {
+                    model: (card.info.devices ?? []).slice().reverse()
+
+                    delegate: DeviceChip {
+                        required property var modelData
+
+                        device: String(modelData)
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.preferredWidth: 120
+                Layout.maximumWidth: 120
+                spacing: 3
+
+                Label {
+                    Layout.alignment: Qt.AlignRight
+                    text: card.used === undefined ? "–" : Math.round(Number(card.used) / (1024 * 1024)) + " MB"
+                    font.bold: card.used !== undefined && !card.system
+                    color: card.used === undefined ? theme.disabledText : theme.text
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: !card.system
+                    implicitHeight: 4
+                    radius: 2
+                    color: theme.trackBackground
+
+                    Rectangle {
+                        width: card.used === undefined || window.memoryUsedNow <= 0 ? 0
+                             : parent.width * Math.min(1, Number(card.used) / (1024 * 1024) / window.memoryUsedNow)
+                        height: parent.height
+                        radius: parent.radius
+                        color: theme.accent
+
+                        Behavior on width { NumberAnimation { duration: 200 } }
+                    }
+                }
+
+                HoverHandler { id: memoryHover }
+
+                ThemedToolTip {
+                    visible: memoryHover.hovered
+                    delay: 500
+                    text: card.used === undefined
+                          ? (window.awake ? "NVML does not report the process: it has no context on the GPU (it only opened it)"
+                                          : "The GPU is powered down, the video memory is not read")
+                          : "Video memory of the process (NVML); the bar is its share of the " + Math.round(window.memoryUsedNow) + " MB used"
+                }
+            }
+
+            Label {
+                text: card.expanded ? "▾" : "▸"
+                color: cardHover.hovered || card.expanded ? theme.accent : theme.disabledText
+                font.pixelSize: theme.fontPixelSize + 7
+            }
+        }
+
+        // Details: the process (from /proc) and its use of the GPU (NVML)
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.bottomMargin: 2
+            visible: card.expanded
+            spacing: 12
+
+            InfoSection {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+
+                title: "Process"
+                onCopyRequested: (label, value) => window.copy(value)
+
+                rows: [
+                    { label: "Executable", value: card.info.executable ?? "" },
+                    { label: "Started",    value: card.startText() },
+                    { label: "Parent",     value: card.info.parent_pid !== undefined ? (card.info.parent_name ?? "") + " (PID " + card.info.parent_pid + ")" : "" },
+                    { label: "User",       value: card.info.user ?? "" },
+                    { label: "Unit",       value: card.info.unit ?? "",
+                      hint: "The systemd unit of the process (its cgroup): the launcher of the desktop starts every application in its own scope" },
+                    { label: "Flatpak",    value: card.info.flatpak_id ?? "", hint: "The application ID of the Flatpak" }
+                ]
+            }
+
+            InfoSection {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+
+                title: "GPU"
+                onCopyRequested: (label, value) => window.copy(value)
+
+                rows: [
+                    { label: "Device files", value: (card.info.devices ?? []).map(device => (device.startsWith("nvidia") ? "/dev/" : "/dev/dri/") + device).join(", ") },
+                    { label: "Context",      value: card.contextText(),
+                      hint: "The contexts of the process on the GPU (NVML): a process without a context only opened the GPU (e.g. to find out what it can), it does not render on it" },
+                    { label: "Utilization",  value: card.utilizationText(), hint: "The use of the GPU by the process in the last seconds (NVML)" },
+                    { label: "Video memory", value: card.used !== undefined ? Math.round(Number(card.used) / (1024 * 1024)) + " MB" : "" },
+                    { label: "GPU choice",   value: (card.info.offload_env ?? []).length > 0 ? card.info.offload_env.join("\n")
+                                                    : "No variable of the GPU choice at the start: the application or the default of the driver chose the GPU",
+                      hint: "The variables of the environment which choose the GPU (PRIME render offload: __NV_PRIME_RENDER_OFFLOAD, DRI_PRIME, ...), as the process was started" }
+                ]
+            }
+        }
+        }
+    }
+
+    // Processes which hold the GPU: a summary, the applications, the system processes of the graphical session
     Section {
+        id: processSection
+
         title: "Processes"
+
 
         Label {
             Layout.fillWidth: true
@@ -530,92 +872,93 @@ DetailWindow {
             text: "No process holds the GPU: it can power down."
         }
 
-        GridLayout {
+        // Summary: what keeps the GPU powered and the video memory of the processes
+        RowLayout {
             Layout.fillWidth: true
             visible: window.processes.length > 0
-            columns: 5
-            columnSpacing: 24
-            rowSpacing: 4
+            spacing: 10
 
-            Repeater {
-                model: [
-                    { text: "Process",      tip: "The name of the executable" },
-                    { text: "PID",          tip: "The process ID" },
-                    { text: "User",         tip: "The owner of the process" },
-                    { text: "Uses",         tip: "The device files of the GPU the process holds open:\nNVIDIA: the NVIDIA driver (CUDA, Vulkan, OpenGL, NVENC, NVML)\nrender: the DRM render node (Vulkan, OpenGL, VA-API)\ndisplay: the DRM card (a compositor or an X server: the outputs of the GPU; systemd-logind opens it for the compositor)" },
-                    { text: "Video memory", tip: "Used video memory (NVML), only while the GPU is awake; – when NVML does not report the process" }
-                ]
+            Rectangle {
+                implicitWidth: summaryLabel.implicitWidth + 20
+                implicitHeight: summaryLabel.implicitHeight + 6
+                radius: height / 2
+                color: window.awake && window.applications ? theme.accent : theme.disabledBackground
 
-                delegate: Label {
-                    required property var modelData
-                    required property int index
+                Label {
+                    id: summaryLabel
 
-                    Layout.fillWidth: index === 0
+                    anchors.centerIn: parent
                     font.bold: true
-                    color: theme.disabledText
-                    text: modelData.text
-
-                    HoverHandler { id: headerHover }
-
-                    ThemedToolTip {
-                        visible: headerHover.hovered
-                        delay: 500
-                        text: modelData.tip
-                    }
+                    color: window.awake && window.applications ? theme.accentText : theme.disabledText
+                    text: !window.awake ? "GPU powered down"
+                        : window.applications ? (window.applicationPids.length === 1 ? "1 application keeps the GPU powered"
+                                                 : window.applicationPids.length + " applications keep the GPU powered")
+                        : "Only the system processes"
                 }
             }
 
-            Repeater {
-                model: window.processes
-
-                delegate: Repeater {
-                    id: row
-
-                    required property var modelData
-
-                    readonly property string kind: window.processKind(modelData.name)
-
-                    model: [
-                        modelData.name + (kind !== "" ? "  (" + kind + ")" : ""),
-                        String(modelData.pid),
-                        modelData.user ?? "",
-                        window.deviceText(modelData.devices),
-                        window.memoryText(modelData.pid)
-                    ]
-
-                    delegate: Label {
-                        required property var modelData
-                        required property int index
-
-                        Layout.fillWidth: index === 0
-                        elide: index === 0 ? Text.ElideRight : Text.ElideNone
-                        color: row.kind !== "" ? theme.disabledText : theme.text
-                        text: modelData
-                    }
-                }
+            Label {
+                Layout.fillWidth: true
+                visible: window.awake && !isNaN(window.processMemoryTotal)
+                color: theme.disabledText
+                elide: Text.ElideRight
+                text: "Processes " + Math.round(window.processMemoryTotal) + " MB of " + Math.round(window.memoryUsedNow)
+                      + " MB used · the rest is memory of the driver (display buffers)"
             }
         }
 
         Label {
             Layout.fillWidth: true
-            visible: window.processes.length > 0
-            wrapMode: Text.Wrap
+            Layout.topMargin: 4
+            visible: window.applicationPids.length > 0
+            text: "APPLICATIONS"
+            font.pixelSize: theme.fontPixelSize - 2
+            font.bold: true
+            font.letterSpacing: 1
             color: theme.disabledText
-            text: !window.awake
-                  ? "The GPU is powered down although processes hold it open: they do not render on it now."
-                  : window.applications
-                  ? "An application which holds the GPU open keeps it powered. Close it (or start it on the integrated GPU) to let the GPU power down. "
-                    + "The grey system processes hold the GPU while a graphical session runs on it."
-                  : "Only the system processes of a graphical session hold the GPU: it powers down when nothing renders on it."
+        }
+
+        Repeater {
+            model: window.applicationPids
+
+            delegate: ProcessCard {}
         }
 
         Label {
             Layout.fillWidth: true
-            visible: window.awake && !isNaN(window.processMemoryTotal)
+            Layout.topMargin: 6
+            visible: window.systemPids.length > 0
+            text: "SYSTEM · THE GRAPHICAL SESSION"
+            font.pixelSize: theme.fontPixelSize - 2
+            font.bold: true
+            font.letterSpacing: 1
+            color: theme.disabledText
+
+            HoverHandler { id: systemHover }
+
+            ThemedToolTip {
+                visible: systemHover.hovered
+                delay: 500
+                text: "They hold the GPU while a graphical session runs on it: the compositor and the X server (the outputs of the GPU), "
+                      + "systemd-logind opens the DRM devices for the compositor and keeps a copy in systemd, the services of the NVIDIA driver. "
+                      + "The GPU can still power down when nothing renders on it."
+            }
+        }
+
+        Repeater {
+            model: window.systemPids
+
+            delegate: ProcessCard {}
+        }
+
+        Label {
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            visible: window.awake && window.applications
             wrapMode: Text.Wrap
             color: theme.disabledText
-            text: "The processes use " + Math.round(window.processMemoryTotal) + " MB of the " + Math.round(window.memoryUsedNow)
-                  + " MB used video memory; the rest is memory of the driver (e.g. the display buffers), not counted to a process."
+            font.pixelSize: theme.fontPixelSize - 1
+            text: "Close an application (or start it on the integrated GPU) to let the GPU power down."
         }
     }
 }

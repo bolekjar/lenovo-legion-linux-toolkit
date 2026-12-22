@@ -64,6 +64,37 @@ void SysFsDataProviderGPURuntimePM::readProcesses(legion::messages::GpuRuntimePM
         {
             entry->add_devices(device);
         }
+
+        if(!process.m_executable.empty())
+        {
+            entry->set_executable(process.m_executable);
+        }
+
+        if(process.m_startTime > 0)
+        {
+            entry->set_start_time(process.m_startTime);
+        }
+
+        if(process.m_parentPid > 0)
+        {
+            entry->set_parent_pid(process.m_parentPid);
+            entry->set_parent_name(process.m_parentName);
+        }
+
+        if(!process.m_unit.empty())
+        {
+            entry->set_unit(process.m_unit);
+        }
+
+        if(!process.m_flatpakId.empty())
+        {
+            entry->set_flatpak_id(process.m_flatpakId);
+        }
+
+        for(const auto& variable : process.m_offload)
+        {
+            entry->add_offload_env(variable);
+        }
     }
 }
 
