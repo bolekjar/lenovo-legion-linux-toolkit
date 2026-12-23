@@ -23,7 +23,7 @@
 
 namespace LenovoLegionDaemon::Kit {
 
-SysFsDriverGPURuntimePM::SysFsDriverGPURuntimePM() : SysFsDriver(DRIVER_NAME,"/sys/bus/pci/devices",{}) {}
+SysFsDriverGPURuntimePM::SysFsDriverGPURuntimePM() : SysFsDriver(DRIVER_NAME,"/sys/bus/pci/devices",{"drm",{}}) {}
 
 void SysFsDriverGPURuntimePM::init()
 {
@@ -49,9 +49,6 @@ void SysFsDriverGPURuntimePM::init()
         m_descriptor["device"]         = device;
         m_descriptor["control"]        = device / "power" / "control";
         m_descriptor["runtime_status"] = device / "power" / "runtime_status";
-        m_descriptor["nvidia_information"] = std::filesystem::path("/proc/driver/nvidia/gpus") / device.filename() / "information";
-        m_descriptor["drm"]            = device / "drm";
-        m_descriptor["proc"]           = "/proc";
 
         if(std::filesystem::exists(device / "power" / "runtime_active_time") && std::filesystem::exists(device / "power" / "runtime_suspended_time"))
         {
@@ -59,8 +56,53 @@ void SysFsDriverGPURuntimePM::init()
             m_descriptor["runtime_suspended_time"] = device / "power" / "runtime_suspended_time";
         }
 
+        /*
+         * The device files of the GPU exist only while the NVIDIA driver is loaded (the GPU without it is still managed
+         * by power/control): its information of the NVIDIA driver (/dev/nvidiaN), the DRM nodes of nvidia_drm. The
+         * driver is initialized again when they come or go (handleKernelEvent).
+         */
+        if(const auto information = std::filesystem::path("/proc/driver/nvidia/gpus") / device.filename() / "information"; std::filesystem::exists(information))
+        {
+            m_descriptor["nvidia_information"] = information;
+        }
+
+        if(std::filesystem::exists(device / "drm"))
+        {
+            m_descriptor["drm"] = device / "drm";
+        }
+
+        m_descriptor["proc"] = "/proc";
+
         LOG_D(QString("Discrete NVIDIA GPU found: ") + device.c_str());
         break;
+    }
+}
+
+void SysFsDriverGPURuntimePM::handleKernelEvent(const KernelEvent::Event &event)
+{
+    LOG_D(__PRETTY_FUNCTION__ + QString(": Kernel event received ACTION=") + event.m_action + ", DRIVER=" + event.m_driver + ", SYSNAME=" + event.m_sysName + ", SUBSYSTEM=" + event.m_subSystem + ", DEVPATH=" + event.m_devPath);
+
+    if(m_blockKernelEvent)
+    {
+        LOG_T(QString("Kernel event blocked for driver: ") + m_name);
+        return;
+    }
+
+    /*
+     * A DRM node of the GPU came or went (nvidia_drm loaded / unloaded): its device files again
+     */
+    if((event.m_action == "add" || event.m_action == "remove") && m_descriptor.contains("device") &&
+       event.m_devPath.contains(QString("/").append(QString::fromStdString(m_descriptor.value("device").filename().string())).append("/drm/")))
+    {
+        init();
+        validate();
+
+        emit kernelEvent({
+            .m_driverName = DRIVER_NAME,
+            .m_action = SubsystemEvent::Action::RELOADED,
+            .m_DriverSpecificEventType = "reloaded",
+            .m_DriverSpecificEventValue = {}
+        });
     }
 }
 
@@ -74,9 +116,10 @@ std::map<dev_t,std::string> gpuDeviceFiles(const std::filesystem::path& nvidiaIn
 {
     std::vector<std::filesystem::path> files;
 
+    // empty paths: the NVIDIA driver (nvidia_drm) is not loaded
     QFile information(QString::fromStdString(nvidiaInformation.string()));
 
-    if(information.open(QIODevice::ReadOnly))
+    if(!nvidiaInformation.empty() && information.open(QIODevice::ReadOnly))
     {
         for(const QByteArray& line : information.readAll().split('\n'))
         {
@@ -95,7 +138,7 @@ std::map<dev_t,std::string> gpuDeviceFiles(const std::filesystem::path& nvidiaIn
 
     std::error_code error;
 
-    for(const auto& entry : std::filesystem::directory_iterator(drm,error))
+    for(const auto& entry : drm.empty() ? std::filesystem::directory_iterator() : std::filesystem::directory_iterator(drm,error))
     {
         const std::string name = entry.path().filename().string();
 

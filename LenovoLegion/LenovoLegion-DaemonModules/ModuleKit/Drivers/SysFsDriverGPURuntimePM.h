@@ -69,8 +69,8 @@ public:
         const std::filesystem::path m_device;    // the PCI device (its name is the address)
         const std::filesystem::path m_activeTime;    // power/runtime_active_time (ms, monotonic), empty path without it
         const std::filesystem::path m_suspendedTime; // power/runtime_suspended_time (ms, monotonic)
-        const std::filesystem::path m_nvidiaInformation; // /proc/driver/nvidia/gpus/<address>/information (its "Device Minor": /dev/nvidiaN), only while the NVIDIA driver is loaded
-        const std::filesystem::path m_drm;           // drm of the PCI device (cardN, renderDN: /dev/dri/...)
+        const std::filesystem::path m_nvidiaInformation; // /proc/driver/nvidia/gpus/<address>/information (its "Device Minor": /dev/nvidiaN), empty path without the NVIDIA driver
+        const std::filesystem::path m_drm;           // drm of the PCI device (cardN, renderDN: /dev/dri/...), empty path without nvidia_drm
         const std::filesystem::path m_proc;          // /proc (the processes)
     };
 
@@ -80,6 +80,7 @@ public:
     ~SysFsDriverGPURuntimePM() override = default;
 
     void init() override;
+    void handleKernelEvent(const KernelEvent::Event& event) override;
 
 public:
 
