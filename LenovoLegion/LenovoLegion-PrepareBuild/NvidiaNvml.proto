@@ -241,9 +241,19 @@ message GpuConfig
         optional string title  = 3;     // what was checked / found
         optional string detail = 4;     // why it matters, the files and lines found
         optional string advice = 5;     // what to do, empty when it is OK
+        repeated string fix    = 6;     // what the fix of the daemon does, step by step (GpuConfigCommand), none without a fix
     }
 
     // The check ran (the NVIDIA driver is installed)
     optional bool  checked = 1 [(legion.ui.field) = { widget: HIDDEN }];
     repeated Check checks  = 2 [(legion.ui.field) = { widget: HIDDEN }];
+}
+
+/*
+ * Command of GPU_CONFIG (legion.ui.command): the fixes of the checks (Check.id with a fix) applied by the daemon, in
+ * their order (another GPU manager stopped first); the result in the next GpuConfig, a failed step is the error
+ */
+message GpuConfigCommand
+{
+    repeated string apply_fixes = 1;
 }

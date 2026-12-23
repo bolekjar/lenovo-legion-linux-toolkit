@@ -332,14 +332,45 @@ SettingsPage {
 
         readonly property var stateColors: ["#4fbf86", "#ffb347", "#ff5c5c"]
 
-        Label {
+        // The problems the daemon can fix (the steps of the fix in check.fix)
+        readonly property var fixable: problems.filter(check => (check.fix ?? []).length > 0)
+
+        // Confirmation of the fixes: what they do step by step, then the command of the daemon
+        function confirmFixes(checks) {
+            const steps = []
+
+            for (const check of checks)
+                for (const step of check.fix)
+                    steps.push("• " + step)
+
+            fixConfirm.ask(checks.length === 1 ? "Fix: " + checks[0].title : "Fix " + checks.length + " problems",
+                           "The daemon changes the configuration of the system:\n\n" + steps.join("\n"),
+                           "Fix", true,
+                           () => {
+                               gpuConfig.sendCommand({ "apply_fixes": checks.map(check => check.id) })
+                               gpuConfig.reload()
+                           })
+        }
+
+        RowLayout {
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: gpuConfigSection.problems.length > 0 ? theme.text : theme.disabledText
-            text: gpuConfigSection.problems.length === 0
-                  ? "✓ The configuration of the system is fine for the discrete GPU."
-                  : gpuConfigSection.problems.length === 1 ? "1 problem of the configuration for the discrete GPU:"
-                  : gpuConfigSection.problems.length + " problems of the configuration for the discrete GPU:"
+            spacing: 10
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: gpuConfigSection.problems.length > 0 ? theme.text : theme.disabledText
+                text: gpuConfigSection.problems.length === 0
+                      ? "✓ The configuration of the system is fine for the discrete GPU."
+                      : gpuConfigSection.problems.length === 1 ? "1 problem of the configuration for the discrete GPU:"
+                      : gpuConfigSection.problems.length + " problems of the configuration for the discrete GPU:"
+            }
+
+            ThemedButton {
+                visible: gpuConfigSection.fixable.length > 1
+                text: "Fix all (" + gpuConfigSection.fixable.length + ")…"
+                onClicked: gpuConfigSection.confirmFixes(gpuConfigSection.fixable)
+            }
         }
 
         // A problem: its state, title, the details (files and lines found) and the advice
@@ -432,6 +463,19 @@ SettingsPage {
                         font.pixelSize: theme.fontPixelSize - 1
                         color: theme.disabledText
                     }
+
+                    // The fix of the daemon: its steps shown in the confirmation
+                    ThemedButton {
+                        visible: (problem.modelData.fix ?? []).length > 0
+                        text: "Fix…"
+                        onClicked: gpuConfigSection.confirmFixes([problem.modelData])
+
+                        ThemedToolTip {
+                            visible: parent.hovered
+                            delay: 500
+                            text: (problem.modelData.fix ?? []).join("\n")
+                        }
+                    }
                 }
             }
         }
@@ -480,6 +524,10 @@ SettingsPage {
                 }
             }
         }
+    }
+
+    ConfirmDialog {
+        id: fixConfirm
     }
 
     ConfirmDialog {
