@@ -86,18 +86,23 @@ public:
         };
 
         /*
-         * dGPU of the firmware (gpu/dgpu_hwid: "PCI\\VEN_10DE&DEV_2C58&...", only with a vendor and a device) and its
-         * device on the PCI bus (/sys/bus/pci/devices/..., empty when it is not on the bus: switched off in the BIOS)
+         * dGPU of the firmware (gpu/dgpu_hwid: "PCI\\VEN_10DE&DEV_2C58&...", only with a vendor and a device), its
+         * device on the PCI bus (/sys/bus/pci/devices/..., empty when it is not on the bus: switched off in the BIOS or
+         * removed by the firmware in the iGPU mode iGPU only; followed by the events of the PCI bus) and the notification
+         * of the firmware whether the system sees the dGPU (gpu/notify_dgpu_satus, NotifyDGPUStatus: 1 present, 0 not;
+         * after the iGPU mode Default the firmware brings the dGPU back only with it), empty path without it
          */
         struct Dgpu {
 
             Dgpu(const SysFsDriver::DescriptorType& descriptor) :
                 m_hwid(descriptor["dgpu_hwid"]),
-                m_device(descriptor["dgpu_device"])
+                m_device(descriptor["dgpu_device"]),
+                m_notify(descriptor["dgpu_notify"])
             {}
 
             const std::filesystem::path m_hwid;
             const std::filesystem::path m_device;
+            const std::filesystem::path m_notify;
         };
 
         struct Other {

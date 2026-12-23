@@ -15,6 +15,7 @@
 
 #include <Drivers/SysFsDriverLegionGameZone.h>
 
+#include <functional>
 #include <optional>
 
 namespace LenovoLegionDaemon::Kit {
@@ -40,6 +41,12 @@ class SysFsDataProviderOtherGpuSwitch : public SysFsDataProvider
 public:
 
     SysFsDataProviderOtherGpuSwitch(SysFsDriverManager* sysFsDriverManager);
+
+    /*
+     * Called after the iGPU mode was written (0 Default, 1 iGPU only, 2 Auto): the module notifies the firmware about the
+     * dGPU (NotifyDGPUStatus) as Lenovo Legion Toolkit
+     */
+    void setIGPUModeWritten(std::function<void(int)> callback) { m_iGPUModeWritten = std::move(callback); }
 
 
     virtual QByteArray serializeAndGetData()                    override;
@@ -97,6 +104,8 @@ private:
      * Mode active since the start of the system, read before the first change (restart_required)
      */
     std::optional<legion::messages::GpuSwitchValue_HybridModeState> m_active;
+
+    std::function<void(int)> m_iGPUModeWritten;
 
 public:
 

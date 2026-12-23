@@ -148,6 +148,11 @@ QByteArray SysFsDataProviderOtherGpuSwitch::deserializeAndSetData(const QByteArr
     if(parts.m_iGPUMode && (pending || getData(gameZone.m_igpuMode.m_current_value).toShort() != packedSettings.m_iGPUModeState))
     {
         setData(gameZone.m_igpuMode.m_current_value, packedSettings.m_iGPUModeState);
+
+        if(m_iGPUModeWritten)
+        {
+            m_iGPUModeWritten(packedSettings.m_iGPUModeState);
+        }
     }
 
     m_requested = gpuSwitchMsg.current();

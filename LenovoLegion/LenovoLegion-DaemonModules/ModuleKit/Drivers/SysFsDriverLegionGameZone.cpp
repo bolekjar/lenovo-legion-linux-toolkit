@@ -20,7 +20,10 @@
 namespace LenovoLegionDaemon::Kit {
 
 SysFsDriverLegionGameZone::SysFsDriverLegionGameZone() : SysFsDriver(DRIVER_NAME,"/sys/class/legion-firmware-attributes/legion-wmi-gamezone-0/attributes/",{"wmi",{"EVENT_TYPE","EVENT_VALUE"}},MODULE_NAME)
-{}
+{
+    // The dGPU removed from the PCI bus by the firmware (iGPU only) and plugged in again
+    addKernelEventFilter({"pci",{}});
+}
 
 
 void SysFsDriverLegionGameZone::init()
@@ -98,6 +101,11 @@ void SysFsDriverLegionGameZone::init()
 
             m_descriptor["dgpu_hwid"] = path;
 
+            if(const auto notify = std::filesystem::path(m_path).append("gpu").append("notify_dgpu_satus"); std::filesystem::exists(notify))
+            {
+                m_descriptor["dgpu_notify"] = notify;
+            }
+
             std::error_code error;
 
             for(const auto& entry : std::filesystem::directory_iterator("/sys/bus/pci/devices",error))
@@ -110,7 +118,7 @@ void SysFsDriverLegionGameZone::init()
                 }
             }
 
-            LOG_D(QString("Legion Game Zone dGPU %1:%2 ").arg(vendor,device).append(m_descriptor.contains("dgpu_device") ? "on the PCI bus" : "not on the PCI bus (switched off in the BIOS)"));
+            LOG_D(QString("Legion Game Zone dGPU %1:%2 ").arg(vendor,device).append(m_descriptor.contains("dgpu_device") ? "on the PCI bus" : "not on the PCI bus (switched off in the BIOS or removed by the firmware)"));
         }
     }
 
@@ -140,6 +148,34 @@ void SysFsDriverLegionGameZone::handleKernelEvent(const KernelEvent::Event &even
         return;
     }
 
+
+    /*
+     * A device added to / removed from the PCI bus: the dGPU of the firmware found again, its presence changed is the
+     * event of the driver (DRIVER_SPECIFIC "dgpu_presence": "1" on the bus, "0" not)
+     */
+    if(event.m_subSystem == "pci")
+    {
+        if((event.m_action == "add" || event.m_action == "remove") && m_descriptor.contains("dgpu_hwid"))
+        {
+            const bool present = m_descriptor.contains("dgpu_device");
+
+            init();
+
+            if(const bool now = m_descriptor.contains("dgpu_device"); now != present)
+            {
+                LOG_I(QString("Legion Game Zone: the dGPU ").append(now ? "is on the PCI bus again" : "was removed from the PCI bus"));
+
+                emit kernelEvent({
+                    .m_driverName = DRIVER_NAME,
+                    .m_action = SubsystemEvent::Action::DRIVER_SPECIFIC,
+                    .m_DriverSpecificEventType = "dgpu_presence",
+                    .m_DriverSpecificEventValue = now ? "1" : "0"
+                });
+            }
+        }
+
+        return;
+    }
 
     if(event.m_driver == DRIVER_NAME)
     {
