@@ -100,26 +100,95 @@ DetailWindow {
         }
     }
 
-    // The applications first, then the system processes (by the PID)
-    readonly property var processes: {
-        const source = processSource.object
-        const list   = source !== null && source.available ? (source.data("processes", source.revision) ?? []) : []
+    // The applications first, then the system processes, each by the chosen order (sortKey); optionally the processes
+    // of the same name in one card (grouped: e.g. the scripts of a shell which inherited a device file)
+    property string sortKey: "memory"
+    property bool   grouped: false
 
-        return list.slice().sort((a, b) => (processKind(a.name) !== "") - (processKind(b.name) !== "") || a.pid - b.pid)
+    readonly property var sortKeys: [
+        { key: "memory",  text: "Memory",  tip: "Video memory, the largest first (NVML, while the GPU is awake)" },
+        { key: "load",    text: "Load",    tip: "Utilization of the GPU by the process, the highest first (NVML, while the GPU is awake)" },
+        { key: "name",    text: "Name",    tip: "Name of the process" },
+        { key: "started", text: "Started", tip: "Start of the process, the newest first" },
+        { key: "pid",     text: "PID",     tip: "Process ID" }
+    ]
+
+    // Sums of NVML over the processes of a card (undefined: NVML reports none of them)
+    function nvmlSum(members, field) {
+        let total = undefined
+
+        for (const process of members) {
+            const value = (processMemory[process.pid] ?? {})[field]
+
+            if (value !== undefined)
+                total = (total ?? 0) + Number(value)
+        }
+
+        return total
     }
+
+    function compareEntries(a, b) {
+        const byName  = () => String(a.name).localeCompare(String(b.name)) || a.pid - b.pid
+        const memory  = entry => nvmlSum(entry.members, "used_memory") ?? -1
+        const load    = entry => nvmlSum(entry.members, "sm_util") ?? -1
+        const started = entry => Math.max(...entry.members.map(process => Number(process.start_time ?? 0)))
+
+        switch (sortKey) {
+        case "memory":  return memory(b) - memory(a) || byName()
+        case "load":    return load(b) - load(a) || memory(b) - memory(a) || byName()
+        case "name":    return byName()
+        case "started": return started(b) - started(a) || a.pid - b.pid
+        default:        return a.pid - b.pid
+        }
+    }
+
+    // The list of the daemon (the NVML source follows it: the order by the memory reads NVML, no loop)
+    readonly property var processList: {
+        const source = processSource.object
+
+        return source !== null && source.available ? (source.data("processes", source.revision) ?? []) : []
+    }
+
+    readonly property var processes: processList.slice().sort((a, b) => a.pid - b.pid)
 
     readonly property bool applications: processes.some(process => processKind(process.name) === "")
 
-    // The data of the processes by the PID; the cards are made by the lists of the PIDs, which change only with the
-    // processes (not with every reload: a card keeps its selection and hover)
-    readonly property var processByPid: {
+    // Applications holding the GPU: the different names (the processes of one application counted once)
+    readonly property int applicationCount: new Set(processes.filter(process => processKind(process.name) === "").map(process => process.name)).size
+
+    // The cards: a process, or the processes of one name (grouped); key, name, kind, the processes (by the PID), the
+    // lowest PID; sorted, the applications first
+    readonly property var entries: {
+        const result = []
+        const groups = {}
+
+        for (const process of processes) {
+            const kind = processKind(process.name)
+            const key  = grouped ? kind + "|" + String(process.name) : String(process.pid)
+
+            if (groups[key] === undefined) {
+                groups[key] = { key: key, name: String(process.name ?? ""), kind: kind, members: [], pid: process.pid }
+                result.push(groups[key])
+            }
+
+            groups[key].members.push(process)
+        }
+
+        return result.sort((a, b) => (a.kind !== "") - (b.kind !== "") || compareEntries(a, b))
+    }
+
+    readonly property var entryByKey: {
         const result = {}
 
-        for (const process of processes)
-            result[process.pid] = process
+        for (const entry of entries)
+            result[entry.key] = entry
 
         return result
     }
+
+    // The cards are made by the models of their keys, changed only by the cards which came or went (not with every
+    // reload: a card keeps its selection and hover, short living processes which inherited a device file, e.g. the
+    // scripts of a shell, do not make all cards again)
 
     // The device files of the GPU and its PCI address (the explanation of the list)
     readonly property var    deviceFiles: processSource.object !== null ? (processSource.object.data("device_files", processSource.object.revision) ?? []) : []
@@ -131,18 +200,39 @@ DetailWindow {
 
     property bool explanationOpen: false
 
-    property var applicationPids: []
-    property var systemPids: []
+    ListModel { id: applicationModel }
+    ListModel { id: systemModel }
 
-    onProcessesChanged: {
-        const applicationList = processes.filter(process => processKind(process.name) === "").map(process => process.pid)
-        const systemList      = processes.filter(process => processKind(process.name) !== "").map(process => process.pid)
+    // The model of the keys the same as the list (sorted): only the removed, moved and new keys are changed
+    function syncKeys(model, keys) {
+        for (let i = model.count - 1; i >= 0; --i) {
+            if (!keys.includes(model.get(i).key))
+                model.remove(i)
+        }
 
-        if (applicationList.join() !== applicationPids.join())
-            applicationPids = applicationList
+        for (let i = 0; i < keys.length; ++i) {
+            if (i < model.count && model.get(i).key === keys[i])
+                continue
 
-        if (systemList.join() !== systemPids.join())
-            systemPids = systemList
+            let found = -1
+
+            for (let j = i + 1; j < model.count; ++j) {
+                if (model.get(j).key === keys[i]) {
+                    found = j
+                    break
+                }
+            }
+
+            if (found >= 0)
+                model.move(found, i, 1)
+            else
+                model.insert(i, { "key": keys[i] })
+        }
+    }
+
+    onEntriesChanged: {
+        syncKeys(applicationModel, entries.filter(entry => entry.kind === "").map(entry => entry.key))
+        syncKeys(systemModel, entries.filter(entry => entry.kind !== "").map(entry => entry.key))
     }
 
     readonly property bool awake: processSource.object !== null
@@ -151,7 +241,7 @@ DetailWindow {
     Instantiator {
         id: processMemorySource
 
-        active: window.visible && window.awake && window.processes.length > 0
+        active: window.visible && window.awake && window.processList.length > 0
         delegate: DataSource {
             dataType: "NVIDIA_NWML"
             request: ({ "processes": true })
@@ -188,18 +278,18 @@ DetailWindow {
         return result
     }
 
-    // Expanded process cards by the PID (the cards are created again with every list)
-    property var expandedPids: ({})
+    // Expanded cards by their keys
+    property var expandedKeys: ({})
 
-    function toggleExpanded(pid) {
-        const expanded = Object.assign({}, expandedPids)
+    function toggleExpanded(key) {
+        const expanded = Object.assign({}, expandedKeys)
 
-        if (expanded[pid])
-            delete expanded[pid]
+        if (expanded[key])
+            delete expanded[key]
         else
-            expanded[pid] = true
+            expanded[key] = true
 
-        expandedPids = expanded
+        expandedKeys = expanded
     }
 
     // "2 h 5 min" of seconds
@@ -759,19 +849,14 @@ DetailWindow {
         }
     }
 
-    // A process: the initial in a circle, the name with the PID and the user, the device files, the video memory with a
-    // bar of its share of the used memory. A system process is lower and dimmed.
-    component ProcessCard: Rectangle {
-        id: card
+    // Details of one process: the process (from /proc) and its use of the GPU (NVML)
+    component ProcessDetails: RowLayout {
+        id: details
 
-        required property var modelData     // the PID
+        property var process: ({})
 
-        readonly property var    info: window.processByPid[modelData] ?? ({})
-        readonly property string kind: window.processKind(info.name)
-        readonly property bool   system: kind !== ""
-        readonly property var    nvml: window.processMemory[modelData]
-        readonly property var    used: nvml !== undefined ? nvml.used_memory : undefined
-        readonly property bool   expanded: window.expandedPids[modelData] === true
+        readonly property var nvml: window.processMemory[process.pid]
+        readonly property var used: nvml !== undefined ? nvml.used_memory : undefined
 
         function contextText() {
             if (!window.awake)
@@ -795,13 +880,98 @@ DetailWindow {
         }
 
         function startText() {
-            const start = Number(info.start_time ?? 0)
+            const start = Number(process.start_time ?? 0)
 
             if (start <= 0)
                 return ""
 
             return new Date(start * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat) + " (running " + window.duration(Date.now() / 1000 - start) + ")"
         }
+
+        spacing: 12
+
+        InfoSection {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            Layout.alignment: Qt.AlignTop
+
+            title: "Process"
+            onCopyRequested: (label, value) => window.copy(value)
+
+            rows: [
+                { label: "Executable", value: details.process.executable ?? "" },
+                { label: "Started",    value: details.startText() },
+                { label: "Parent",     value: details.process.parent_pid !== undefined ? (details.process.parent_name ?? "") + " (PID " + details.process.parent_pid + ")" : "" },
+                { label: "User",       value: details.process.user ?? "" },
+                { label: "Unit",       value: details.process.unit ?? "",
+                  hint: "The systemd unit of the process (its cgroup): the launcher of the desktop starts every application in its own scope" },
+                { label: "Flatpak",    value: details.process.flatpak_id ?? "", hint: "The application ID of the Flatpak" }
+            ]
+        }
+
+        InfoSection {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            Layout.alignment: Qt.AlignTop
+
+            title: "GPU"
+            onCopyRequested: (label, value) => window.copy(value)
+
+            rows: [
+                { label: "Device files", value: (details.process.devices ?? []).map(device => (device.startsWith("nvidia") ? "/dev/" : "/dev/dri/") + device).join(", ") },
+                { label: "Context",      value: details.contextText(),
+                  hint: "The contexts of the process on the GPU (NVML): a process without a context only opened the GPU (e.g. to find out what it can), it does not render on it" },
+                { label: "Utilization",  value: details.utilizationText(), hint: "The use of the GPU by the process in the last seconds (NVML)" },
+                { label: "Video memory", value: details.used !== undefined ? Math.round(Number(details.used) / (1024 * 1024)) + " MB" : "" },
+                { label: "GPU choice",   value: (details.process.offload_env ?? []).length > 0 ? details.process.offload_env.join("\n")
+                                                : "No variable of the GPU choice at the start: the application or the default of the driver chose the GPU",
+                  hint: "The variables of the environment which choose the GPU (PRIME render offload: __NV_PRIME_RENDER_OFFLOAD, DRI_PRIME, ...), as the process was started" }
+            ]
+        }
+    }
+
+    // A process, or the processes of one name (grouped): the initial in a circle, the name with the PID and the user (the
+    // number and the PIDs of a group), the device files, the video memory with a bar of its share of the used memory.
+    // A system process is lower and dimmed.
+    component ProcessCard: Rectangle {
+        id: card
+
+        required property string key
+
+        // ({}) while the model is not synchronized yet (the processes ended)
+        readonly property var    entry: window.entryByKey[key] ?? ({ name: "", kind: "", members: [] })
+        readonly property var    members: entry.members
+        readonly property bool   group: members.length > 1
+        readonly property var    info: members.length > 0 ? members[0] : ({})
+        readonly property string kind: entry.kind
+        readonly property bool   system: kind !== ""
+        readonly property var    nvml: group ? undefined : window.processMemory[info.pid]
+        readonly property var    used: window.nvmlSum(members, "used_memory")
+        readonly property bool   expanded: window.expandedKeys[key] === true
+
+        // The device files of all its processes
+        readonly property var    devices: {
+            const result = new Set()
+
+            for (const process of members)
+                for (const device of (process.devices ?? []))
+                    result.add(String(device))
+
+            return Array.from(result).sort()
+        }
+
+        // "PID 3143 · bojar", a group: "10 processes · PIDs 3001, 3003, 3005, … · bojar"
+        readonly property string subtitle: {
+            const users = Array.from(new Set(members.map(process => process.user ?? ""))).join(", ")
+
+            if (!group)
+                return "PID " + (info.pid ?? "") + " · " + users
+
+            const pids = members.slice(0, 4).map(process => process.pid).join(", ") + (members.length > 4 ? ", …" : "")
+
+            return members.length + " processes · PIDs " + pids + " · " + users
+        }
+
         readonly property var    avatarColors: ["#e8833a", "#4f9de8", "#4fbf86", "#b77be0", "#e0607e", "#d4b03f"]
 
         // The color of the initial by the name (the same application keeps its color)
@@ -846,7 +1016,7 @@ DetailWindow {
             spacing: 12
 
             TapHandler {
-                onTapped: window.toggleExpanded(card.modelData)
+                onTapped: window.toggleExpanded(card.key)
             }
 
             Rectangle {
@@ -855,11 +1025,11 @@ DetailWindow {
                 implicitWidth: size
                 implicitHeight: size
                 radius: size / 2
-                color: card.system ? theme.disabledBackground : card.nameColor(String(card.info.name ?? ""))
+                color: card.system ? theme.disabledBackground : card.nameColor(card.entry.name)
 
                 Label {
                     anchors.centerIn: parent
-                    text: String(card.info.name ?? "").charAt(0).toUpperCase()
+                    text: card.entry.name.charAt(0).toUpperCase()
                     font.bold: true
                     font.pixelSize: card.system ? theme.fontPixelSize : theme.fontPixelSize + 3
                     color: card.system ? theme.disabledText : "white"
@@ -875,11 +1045,37 @@ DetailWindow {
                     spacing: 8
 
                     Label {
-                        Layout.fillWidth: card.kind === ""
-                        text: card.info.name
+                        Layout.fillWidth: card.kind === "" && !card.group
+                        text: card.entry.name
                         font.bold: !card.system
                         font.pixelSize: card.system ? theme.fontPixelSize : theme.fontPixelSize + 1
                         elide: Text.ElideRight
+                    }
+
+                    // Number of the processes of a group
+                    Rectangle {
+                        visible: card.group
+                        implicitWidth: countLabel.implicitWidth + 12
+                        implicitHeight: countLabel.implicitHeight + 2
+                        radius: height / 2
+                        color: card.system ? theme.disabledBackground : theme.trackBackground
+                        border.width: 1
+                        border.color: theme.groupBorder
+
+                        Label {
+                            id: countLabel
+
+                            anchors.centerIn: parent
+                            text: "×" + card.members.length
+                            font.pixelSize: theme.fontPixelSize - 1
+                            font.bold: true
+                            color: card.system ? theme.disabledText : theme.text
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        visible: card.kind === "" && card.group
                     }
 
                     Label {
@@ -895,7 +1091,7 @@ DetailWindow {
                 Label {
                     Layout.fillWidth: true
                     visible: !card.system
-                    text: "PID " + card.info.pid + " · " + (card.info.user ?? "")
+                    text: card.subtitle
                     font.pixelSize: theme.fontPixelSize - 1
                     color: theme.disabledText
                     elide: Text.ElideRight
@@ -905,7 +1101,7 @@ DetailWindow {
             // PID and user of a system process on its line (one line card)
             Label {
                 visible: card.system
-                text: "PID " + card.info.pid + " · " + (card.info.user ?? "")
+                text: card.subtitle
                 font.pixelSize: theme.fontPixelSize - 1
                 color: theme.disabledText
             }
@@ -916,7 +1112,7 @@ DetailWindow {
                 spacing: 4
 
                 Repeater {
-                    model: (card.info.devices ?? []).slice().reverse()
+                    model: card.devices.slice().reverse()
 
                     delegate: DeviceChip {
                         required property var modelData
@@ -964,7 +1160,7 @@ DetailWindow {
                     text: card.used === undefined
                           ? (window.awake ? "NVML does not report the process: it has no context on the GPU (it only opened it)"
                                           : "The GPU is powered down, the video memory is not read")
-                          : "Video memory of the process (NVML); the bar is its share of the " + Math.round(window.memoryUsedNow) + " MB used"
+                          : "Video memory of the " + (card.group ? "processes" : "process") + " (NVML); the bar is the share of the " + Math.round(window.memoryUsedNow) + " MB used"
                 }
             }
 
@@ -975,51 +1171,167 @@ DetailWindow {
             }
         }
 
-        // Details: the process (from /proc) and its use of the GPU (NVML)
-        RowLayout {
+        // Details: the process (from /proc) and its use of the GPU (NVML), made only for an expanded card
+        Loader {
             Layout.fillWidth: true
             Layout.bottomMargin: 2
-            visible: card.expanded
-            spacing: 12
+            active: card.expanded
+            visible: active
 
-            InfoSection {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                Layout.alignment: Qt.AlignTop
+            sourceComponent: card.group ? groupDetails : processDetails
+        }
 
-                title: "Process"
-                onCopyRequested: (label, value) => window.copy(value)
+        // The processes of a group: a line of each, a click shows its details; the lines follow a model of the PIDs (the
+        // processes of a group come and go often, the other lines keep their state)
+        Component {
+            id: groupDetails
 
-                rows: [
-                    { label: "Executable", value: card.info.executable ?? "" },
-                    { label: "Started",    value: card.startText() },
-                    { label: "Parent",     value: card.info.parent_pid !== undefined ? (card.info.parent_name ?? "") + " (PID " + card.info.parent_pid + ")" : "" },
-                    { label: "User",       value: card.info.user ?? "" },
-                    { label: "Unit",       value: card.info.unit ?? "",
-                      hint: "The systemd unit of the process (its cgroup): the launcher of the desktop starts every application in its own scope" },
-                    { label: "Flatpak",    value: card.info.flatpak_id ?? "", hint: "The application ID of the Flatpak" }
-                ]
+            ColumnLayout {
+                id: memberList
+
+                spacing: 4
+
+                ListModel { id: memberModel }
+
+                readonly property var memberByPid: {
+                    const result = {}
+
+                    for (const process of card.members)
+                        result[process.pid] = process
+
+                    return result
+                }
+
+                function syncMembers() {
+                    window.syncKeys(memberModel, card.members.map(process => String(process.pid)))
+                }
+
+                Component.onCompleted: syncMembers()
+
+                Connections {
+                    target: card
+
+                    function onMembersChanged() {
+                        memberList.syncMembers()
+                    }
+                }
+
+                Repeater {
+                    model: memberModel
+
+                    delegate: Rectangle {
+                        id: memberRow
+
+                        required property string key
+
+                        readonly property var  process: memberList.memberByPid[key] ?? ({})
+                        readonly property var  memory: (window.processMemory[process.pid] ?? {}).used_memory
+                        readonly property bool expanded: window.expandedKeys["process:" + key] === true
+
+                        Layout.fillWidth: true
+                        implicitHeight: memberColumn.implicitHeight + 10
+                        radius: 4
+                        color: theme.trackBackground
+                        border.width: memberHover.hovered || expanded ? 1 : 0
+                        border.color: theme.accent
+
+                        HoverHandler {
+                            id: memberHover
+
+                            cursorShape: Qt.PointingHandCursor
+                        }
+
+                        ColumnLayout {
+                            id: memberColumn
+
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.topMargin: 5
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 14
+
+                                TapHandler {
+                                    onTapped: window.toggleExpanded("process:" + memberRow.key)
+                                }
+
+                                Label {
+                                    Layout.preferredWidth: 90
+                                    text: "PID " + (memberRow.process.pid ?? memberRow.key)
+                                    font.bold: true
+                                    font.pixelSize: theme.fontPixelSize - 1
+                                }
+
+                                Label {
+                                    Layout.preferredWidth: 80
+                                    text: memberRow.process.user ?? ""
+                                    font.pixelSize: theme.fontPixelSize - 1
+                                    color: theme.disabledText
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: memberRow.process.parent_pid !== undefined
+                                          ? "parent " + (memberRow.process.parent_name ?? "") + " (" + memberRow.process.parent_pid + ")" : ""
+                                    font.pixelSize: theme.fontPixelSize - 1
+                                    color: theme.disabledText
+                                    elide: Text.ElideRight
+                                }
+
+                                Label {
+                                    text: Number(memberRow.process.start_time ?? 0) > 0
+                                          ? "running " + window.duration(Date.now() / 1000 - Number(memberRow.process.start_time)) : ""
+                                    font.pixelSize: theme.fontPixelSize - 1
+                                    color: theme.disabledText
+                                }
+
+                                Label {
+                                    Layout.preferredWidth: 150
+                                    horizontalAlignment: Text.AlignRight
+                                    text: (memberRow.process.devices ?? []).join(", ")
+                                    font.pixelSize: theme.fontPixelSize - 1
+                                    color: theme.disabledText
+                                    elide: Text.ElideLeft
+                                }
+
+                                Label {
+                                    Layout.preferredWidth: 70
+                                    horizontalAlignment: Text.AlignRight
+                                    text: memberRow.memory !== undefined ? Math.round(Number(memberRow.memory) / (1024 * 1024)) + " MB" : "–"
+                                    font.pixelSize: theme.fontPixelSize - 1
+                                }
+
+                                Label {
+                                    text: memberRow.expanded ? "▾" : "▸"
+                                    color: memberHover.hovered || memberRow.expanded ? theme.accent : theme.disabledText
+                                    font.pixelSize: theme.fontPixelSize + 3
+                                }
+                            }
+
+                            Loader {
+                                Layout.fillWidth: true
+                                Layout.bottomMargin: 4
+                                active: memberRow.expanded
+                                visible: active
+
+                                sourceComponent: ProcessDetails { process: memberRow.process }
+                            }
+                        }
+                    }
+                }
             }
+        }
 
-            InfoSection {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                Layout.alignment: Qt.AlignTop
+        // Details of one process
+        Component {
+            id: processDetails
 
-                title: "GPU"
-                onCopyRequested: (label, value) => window.copy(value)
-
-                rows: [
-                    { label: "Device files", value: (card.info.devices ?? []).map(device => (device.startsWith("nvidia") ? "/dev/" : "/dev/dri/") + device).join(", ") },
-                    { label: "Context",      value: card.contextText(),
-                      hint: "The contexts of the process on the GPU (NVML): a process without a context only opened the GPU (e.g. to find out what it can), it does not render on it" },
-                    { label: "Utilization",  value: card.utilizationText(), hint: "The use of the GPU by the process in the last seconds (NVML)" },
-                    { label: "Video memory", value: card.used !== undefined ? Math.round(Number(card.used) / (1024 * 1024)) + " MB" : "" },
-                    { label: "GPU choice",   value: (card.info.offload_env ?? []).length > 0 ? card.info.offload_env.join("\n")
-                                                    : "No variable of the GPU choice at the start: the application or the default of the driver chose the GPU",
-                      hint: "The variables of the environment which choose the GPU (PRIME render offload: __NV_PRIME_RENDER_OFFLOAD, DRI_PRIME, ...), as the process was started" }
-                ]
-            }
+            ProcessDetails { process: card.info }
         }
         }
     }
@@ -1058,8 +1370,8 @@ DetailWindow {
                     font.bold: true
                     color: window.awake && window.applications ? theme.accentText : theme.disabledText
                     text: !window.awake ? "GPU powered down"
-                        : window.applications ? (window.applicationPids.length === 1 ? "1 application holds the GPU"
-                                                 : window.applicationPids.length + " applications hold the GPU")
+                        : window.applications ? (window.applicationCount === 1 ? "1 application holds the GPU"
+                                                 : window.applicationCount + " applications hold the GPU")
                         : "Only the system processes"
                 }
             }
@@ -1072,12 +1384,110 @@ DetailWindow {
                 text: "Processes " + Math.round(window.processMemoryTotal) + " MB of " + Math.round(window.memoryUsedNow)
                       + " MB used · the rest is memory of the driver (display buffers)"
             }
+
+            Item {
+                Layout.fillWidth: true
+                visible: !window.awake || isNaN(window.processMemoryTotal)
+            }
+
+            // The processes of one name in one card
+            AbstractButton {
+                id: groupButton
+
+                hoverEnabled: true
+                implicitWidth: groupLabel.implicitWidth + 16
+                implicitHeight: groupLabel.implicitHeight + 6
+                onClicked: window.grouped = !window.grouped
+
+                background: Rectangle {
+                    radius: height / 2
+                    color: window.grouped ? theme.accent : "transparent"
+                    border.width: window.grouped ? 0 : 1
+                    border.color: groupButton.hovered ? theme.accent : theme.groupBorder
+                }
+
+                contentItem: Label {
+                    id: groupLabel
+
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: "Group by name"
+                    font.pixelSize: theme.fontPixelSize - 1
+                    font.bold: window.grouped
+                    color: window.grouped ? theme.accentText : groupButton.hovered ? theme.accent : theme.disabledText
+                }
+
+                ThemedToolTip {
+                    visible: groupButton.hovered
+                    delay: 500
+                    text: "The processes of the same name in one card (e.g. the scripts of a shell which inherited a device file of the GPU); "
+                          + "the card shows their number, the sum of their video memory and their list when it is expanded"
+                }
+            }
+
+            Rectangle {
+                implicitWidth: 1
+                implicitHeight: groupButton.implicitHeight
+                color: theme.groupBorder
+            }
+
+            // Order of the cards
+            Label {
+                text: "Sort by"
+                color: theme.disabledText
+                font.pixelSize: theme.fontPixelSize - 1
+            }
+
+            Row {
+                spacing: 4
+
+                Repeater {
+                    model: window.sortKeys
+
+                    delegate: AbstractButton {
+                        id: sortButton
+
+                        required property var modelData
+
+                        readonly property bool current: window.sortKey === modelData.key
+
+                        hoverEnabled: true
+                        implicitWidth: sortLabel.implicitWidth + 16
+                        implicitHeight: sortLabel.implicitHeight + 6
+                        onClicked: window.sortKey = modelData.key
+
+                        background: Rectangle {
+                            radius: height / 2
+                            color: sortButton.current ? theme.accent : "transparent"
+                            border.width: sortButton.current ? 0 : 1
+                            border.color: sortButton.hovered ? theme.accent : theme.groupBorder
+                        }
+
+                        contentItem: Label {
+                            id: sortLabel
+
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: sortButton.modelData.text
+                            font.pixelSize: theme.fontPixelSize - 1
+                            font.bold: sortButton.current
+                            color: sortButton.current ? theme.accentText : sortButton.hovered ? theme.accent : theme.disabledText
+                        }
+
+                        ThemedToolTip {
+                            visible: sortButton.hovered
+                            delay: 500
+                            text: sortButton.modelData.tip
+                        }
+                    }
+                }
+            }
         }
 
         Label {
             Layout.fillWidth: true
             Layout.topMargin: 4
-            visible: window.applicationPids.length > 0
+            visible: applicationModel.count > 0
             text: "APPLICATIONS"
             font.pixelSize: theme.fontPixelSize - 2
             font.bold: true
@@ -1086,7 +1496,7 @@ DetailWindow {
         }
 
         Repeater {
-            model: window.applicationPids
+            model: applicationModel
 
             delegate: ProcessCard {}
         }
@@ -1094,7 +1504,7 @@ DetailWindow {
         Label {
             Layout.fillWidth: true
             Layout.topMargin: 6
-            visible: window.systemPids.length > 0
+            visible: systemModel.count > 0
             text: "SYSTEM · THE GRAPHICAL SESSION"
             font.pixelSize: theme.fontPixelSize - 2
             font.bold: true
@@ -1113,7 +1523,7 @@ DetailWindow {
         }
 
         Repeater {
-            model: window.systemPids
+            model: systemModel
 
             delegate: ProcessCard {}
         }
