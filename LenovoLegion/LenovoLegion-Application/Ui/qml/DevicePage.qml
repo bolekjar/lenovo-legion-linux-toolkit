@@ -309,6 +309,132 @@ SettingsPage {
                 }
             }
         }
+
+        // iGPU only while the discrete GPU is still in the system: the firmware removes it when nothing uses it, the
+        // processes which hold it (the daemon itself releases NVML and stops the NVIDIA services); a compositor holds it
+        // while it runs: how to keep it on the integrated GPU
+        Instantiator {
+            id: holdersSource
+
+            active: page.visible && gpuControl.mode === 1
+            delegate: DataSource {
+                dataType: "GPU_RUNTIME_PM"
+                request: ({ "processes": true })
+                interval: 3000
+            }
+        }
+
+        Rectangle {
+            id: holders
+
+            readonly property var source: holdersSource.object
+            readonly property bool present: source !== null && source.available && source.value("present", source.revision) === true
+            readonly property var processes: present ? (source.data("processes", source.revision) ?? []) : []
+
+            // The names, once each with the number of their processes
+            readonly property var names: {
+                const counts = {}
+
+                for (const process of processes)
+                    counts[process.name] = (counts[process.name] ?? 0) + 1
+
+                return Object.keys(counts).sort().map(name => counts[name] > 1 ? name + " ×" + counts[name] : name)
+            }
+
+            readonly property var lowerNames: processes.map(process => String(process.name).toLowerCase())
+
+            // The advice for the compositor which holds the discrete GPU
+            readonly property string compositorAdvice: {
+                const card = "the card of the integrated GPU (ls -l /dev/dri/by-path/)"
+
+                if (lowerNames.includes("hyprland"))
+                    return "Hyprland opens every GPU: set env = AQ_DRM_DEVICES," + card + " in hyprland.conf."
+                if (lowerNames.includes("kwin_wayland"))
+                    return "KWin opens every GPU: set KWIN_DRM_DEVICES=" + card + " in /etc/environment."
+                if (["sway", "labwc", "wayfire", "river"].some(name => lowerNames.includes(name)))
+                    return "The compositor (wlroots) opens every GPU: set WLR_DRM_DEVICES=" + card + "."
+                return ""
+            }
+
+            Layout.fillWidth: true
+            Layout.topMargin: 8
+            visible: gpuControl.mode === 1 && present
+            implicitHeight: holdersColumn.implicitHeight + 24
+            radius: theme.radius
+            color: theme.base
+            border.width: 1
+            border.color: "#ffb347"
+
+            ColumnLayout {
+                id: holdersColumn
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 12
+                spacing: 8
+
+                Label {
+                    Layout.fillWidth: true
+                    text: "The discrete GPU is still in the system"
+                    font.bold: true
+                    color: "#ffb347"
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: holders.names.length > 0
+                          ? "The firmware switches it off when nothing uses it. These programs hold it now:"
+                          : "The firmware switches it off when nothing uses it; no program holds it now, it should go in a moment."
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    visible: holders.names.length > 0
+                    spacing: 6
+
+                    Repeater {
+                        model: holders.names
+
+                        delegate: Rectangle {
+                            required property var modelData
+
+                            implicitWidth: nameLabel.implicitWidth + 16
+                            implicitHeight: nameLabel.implicitHeight + 6
+                            radius: height / 2
+                            color: theme.trackBackground
+                            border.width: 1
+                            border.color: theme.groupBorder
+
+                            Label {
+                                id: nameLabel
+
+                                anchors.centerIn: parent
+                                text: String(parent.modelData)
+                                font.pixelSize: theme.fontPixelSize - 1
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: holders.compositorAdvice.length > 0
+                    wrapMode: Text.Wrap
+                    font.pixelSize: theme.fontPixelSize - 1
+                    text: "→ " + holders.compositorAdvice + " The outputs of the discrete GPU (e.g. HDMI) then do not work."
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    font.pixelSize: theme.fontPixelSize - 1
+                    color: theme.disabledText
+                    text: "Close the other programs or start them on the integrated GPU. The daemon itself releases the GPU (NVML) and stops nvidia-powerd and nvidia-persistenced in this mode; the details are in GPU Details of the HW monitor."
+                }
+            }
+        }
     }
 
     // Check of the configuration of the system for the discrete GPU (another GPU manager, the driver blacklisted, Vulkan

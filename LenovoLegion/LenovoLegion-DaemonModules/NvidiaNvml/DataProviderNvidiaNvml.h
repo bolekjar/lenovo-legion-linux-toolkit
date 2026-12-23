@@ -18,6 +18,7 @@
 #include <chrono>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <vector>
@@ -49,6 +50,12 @@ public:
 
     virtual void init() override;
     virtual void clean() override;
+
+    /*
+     * The GPU is released (the iGPU mode iGPU only of the firmware): NVML is closed and not opened, the firmware removes
+     * the dGPU from the system only when nothing holds it (/dev/nvidia0 of NVML too)
+     */
+    void setReleased(std::function<bool()> released) { m_released = std::move(released); }
 
 protected:
 
@@ -133,6 +140,8 @@ private:
     std::deque<float>           m_powerHistory;
     bool                        m_statisticsEnabled = true;
     int                         m_statisticsTimerId = -1;
+
+    std::function<bool()>       m_released;
 
     int                         m_idleTimerId;
     clock_T::time_point         m_lastUse;          // last request which used NVML

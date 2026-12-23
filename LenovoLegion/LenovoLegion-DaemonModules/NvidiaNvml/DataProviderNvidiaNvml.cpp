@@ -43,9 +43,20 @@ QByteArray DataProviderNvidiaNvml::serializeAndGetData()
      * Suspended GPU (runtime D3) is not queried and NVML is not opened for it, every NVML query (and nvmlInit)
      * would wake it up. Static data are known after the first open.
      */
-    const bool suspended = m_hasGpu && isSuspended();
+    /*
+     * Released for the iGPU mode iGPU only: closed, reported as suspended (the static data of the last open)
+     */
+    const bool released = m_released && m_released();
 
-    if(!suspended)
+    if(released && m_device != nullptr)
+    {
+        LOG_I("NVML closed: the dGPU is released for the iGPU mode iGPU only");
+        close();
+    }
+
+    const bool suspended = m_hasGpu && (released || isSuspended());
+
+    if(!suspended && !released)
     {
         open();
     }

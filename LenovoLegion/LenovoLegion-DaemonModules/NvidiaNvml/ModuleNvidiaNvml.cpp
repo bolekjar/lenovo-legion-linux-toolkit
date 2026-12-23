@@ -13,6 +13,7 @@
 #include <SysFsDataProvider.h>
 
 #include <Drivers/SysFsDriverCPUXList.h>
+#include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 
 #include <QProcess>
@@ -30,7 +31,11 @@ namespace LenovoLegionDaemon::Kit {
  *    the adapter, the GPU stays at the power of the battery until powerd starts again (16IAX10H, NVIDIA 615, also
  *    without any change of the daemon),
  *  - after CPUs were switched on / off: powerd reads the MSRs of the CPUs it found at its start ("Error opening msr").
- * Once POWERD_RESTART_DELAY after the last such event, only when the service is enabled (installed).
+ * Once POWERD_RESTART_DELAY after the last such event, only when the service is enabled (installed); not in the iGPU
+ * mode iGPU only of the firmware (the GPU module stops powerd there).
+ *
+ * In the iGPU mode iGPU only NVML is closed (released): the firmware removes the dGPU from the system only when nothing
+ * holds it.
  */
 class ModuleNvidiaNvml : public ProviderModule
 {
@@ -43,8 +48,13 @@ public:
     {
         drivers().addDriver(std::make_unique<SysFsDriverCPUXList>());
         drivers().addDriver(std::make_unique<SysFsDriverPowerSuplyBattery0>());
+        drivers().addDriver(std::make_unique<SysFsDriverLegionGameZone>());
 
-        setProvider(std::make_unique<DataProviderNvidiaNvml>());
+        auto provider = std::make_unique<DataProviderNvidiaNvml>();
+
+        provider->setReleased([this] { return iGpuOnly(); });
+
+        setProvider(std::move(provider));
     }
 
     void init() override
@@ -134,8 +144,30 @@ private:
         return online.has_value() ? std::optional<bool>(online->trimmed() == "1") : std::nullopt;
     }
 
+    /*
+     * The iGPU mode of the firmware is iGPU only (the Lenovo driver, no other notebook)
+     */
+    bool iGpuOnly()
+    {
+        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+        {
+            return false;
+        }
+
+        const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+
+        return !gameZone.m_igpuMode.m_current_value.empty() &&
+               SysFsDataProvider::getOptionalData(gameZone.m_igpuMode.m_current_value).value_or("0").trimmed() == "1";
+    }
+
     void schedulePowerdRestart(const QString& reason)
     {
+        if(iGpuOnly())
+        {
+            LOG_D(QString("nvidia-powerd not restarted in the iGPU mode iGPU only: ").append(reason));
+            return;
+        }
+
         cancelPowerdRestart();
 
         m_powerdRestart = host().addTimer(POWERD_RESTART_DELAY,[this,reason] {

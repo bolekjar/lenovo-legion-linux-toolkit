@@ -65,6 +65,9 @@ private:
     void checkGraphicsDrivers(legion::messages::GpuConfig& config,const SysFsDriverGpuConfig::Config& system) const;
     void checkPowerManagement(legion::messages::GpuConfig& config,const SysFsDriverGpuConfig::Config& system) const;
     void checkVariables(legion::messages::GpuConfig& config,const SysFsDriverGpuConfig::Config& system) const;
+
+    // The iGPU mode of the firmware is iGPU only (nvidia-powerd is stopped by the GPU switch module then)
+    bool iGpuOnly() const;
 };
 
 }

@@ -13,6 +13,10 @@
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 
+#include <KitLog.h>
+
+#include <QProcess>
+
 namespace LenovoLegionDaemon::Kit {
 
 /*
@@ -25,6 +29,9 @@ namespace LenovoLegionDaemon::Kit {
  *  - the iGPU mode Default or Auto set,
  *  - the power adapter connected (Auto plugs the dGPU in on the charger),
  * and in iGPU only up to EJECT_RETRIES times every NOTIFY_DELAY while the dGPU is still on the bus.
+ *
+ * In iGPU only the services of NVIDIA which hold the dGPU (nvidia-powerd, nvidia-persistenced) are stopped (also at the
+ * start of the daemon), with Default or Auto started again when they are enabled; NVML is closed by the NVIDIA module.
  */
 class ModuleOtherGpuSwitch : public ProviderModule
 {
@@ -48,6 +55,8 @@ public:
         auto provider = std::make_unique<SysFsDataProviderOtherGpuSwitch>(&drivers());
 
         provider->setIGPUModeWritten([this](int mode) {
+            nvidiaServices(mode != IGPU_MODE_IGPUONLY);
+
             if(mode == IGPU_MODE_IGPUONLY)
             {
                 scheduleNotify("iGPU only set",EJECT_RETRIES,true);
@@ -66,6 +75,11 @@ public:
         ProviderModule::init();
 
         m_acOnline = acOnline();
+
+        if(iGpuMode() == IGPU_MODE_IGPUONLY)
+        {
+            nvidiaServices(false);
+        }
 
         scheduleNotify("start",1,false);
     }
@@ -155,6 +169,35 @@ private:
         }
     }
 
+    int iGpuMode()
+    {
+        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+        {
+            return IGPU_MODE_DEFAULT;
+        }
+
+        const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+
+        return gameZone.m_igpuMode.m_current_value.empty() ? IGPU_MODE_DEFAULT
+                                                           : SysFsDataProvider::getOptionalData(gameZone.m_igpuMode.m_current_value).value_or("0").trimmed().toInt();
+    }
+
+    /*
+     * The services of NVIDIA holding the dGPU: stopped (iGPU only), started again when they are enabled
+     */
+    void nvidiaServices(bool run)
+    {
+        LOG_I(QString(run ? "Starting" : "Stopping").append(" the NVIDIA services holding the dGPU (nvidia-powerd, nvidia-persistenced)"));
+
+        const QString script = run ? "for s in nvidia-powerd nvidia-persistenced; do systemctl is-enabled --quiet $s.service && systemctl start --no-block $s.service; done; true"
+                                   : "systemctl stop --no-block nvidia-powerd.service nvidia-persistenced.service 2>/dev/null; true";
+
+        if(!QProcess::startDetached("/bin/sh",{ "-c", script }))
+        {
+            LOG_W("systemctl can not be started, the NVIDIA services not changed");
+        }
+    }
+
     void notifyDgpu(const QString& reason)
     {
         if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
@@ -171,8 +214,7 @@ private:
         }
 
         const bool present = !gameZone.m_dgpu.m_device.empty();
-        const int  mode    = gameZone.m_igpuMode.m_current_value.empty() ? IGPU_MODE_DEFAULT
-                                                                         : SysFsDataProvider::getOptionalData(gameZone.m_igpuMode.m_current_value).value_or("0").trimmed().toInt();
+        const int  mode    = iGpuMode();
 
         /*
          * iGPU only: notified only while the dGPU is still on the bus in this mode, the retries end when it left the bus

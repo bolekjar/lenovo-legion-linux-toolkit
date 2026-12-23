@@ -8,6 +8,7 @@
 #include "SysFsDataProviderGPUConfig.h"
 
 #include <Drivers/SysFsDriverGPURuntimePM.h>
+#include <Drivers/SysFsDriverLegionGameZone.h>
 
 #include <KitLog.h>
 
@@ -290,7 +291,7 @@ SysFsDataProviderGPUConfig::Fixes SysFsDataProviderGPUConfig::fixes(const SysFsD
         }
     }
 
-    if(const auto powerd = system.service("nvidia-powerd","nvidia-powerd"); powerd.m_installed && system.nvidiaLoaded())
+    if(const auto powerd = system.service("nvidia-powerd","nvidia-powerd"); powerd.m_installed && system.nvidiaLoaded() && !iGpuOnly())
     {
         if(!powerd.m_enabled)
         {
@@ -498,7 +499,12 @@ void SysFsDataProviderGPUConfig::checkPowerManagement(legion::messages::GpuConfi
 
     if(const auto powerd = system.service("nvidia-powerd","nvidia-powerd"); powerd.m_installed && system.nvidiaLoaded())
     {
-        if(!powerd.m_enabled)
+        if(iGpuOnly())
+        {
+            add(config,"dynamic-boost",OK,"nvidia-powerd is stopped for iGPU only",
+                "The GPU mode iGPU only: the daemon stops nvidia-powerd, it would hold the discrete GPU.");
+        }
+        else if(!powerd.m_enabled)
         {
             add(config,"dynamic-boost",WARNING,"nvidia-powerd is not enabled",
                 "nvidia-powerd moves power between the CPU and the GPU (Dynamic Boost): without it the GPU does not get its full power in games.",
@@ -515,6 +521,18 @@ void SysFsDataProviderGPUConfig::checkPowerManagement(legion::messages::GpuConfi
             add(config,"dynamic-boost",OK,"nvidia-powerd runs","Dynamic Boost: the power moves between the CPU and the GPU.");
         }
     }
+}
+
+bool SysFsDataProviderGPUConfig::iGpuOnly() const
+{
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+    {
+        return false;
+    }
+
+    const SysFsDriverLegionGameZone::GameZone gameZone(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+
+    return !gameZone.m_igpuMode.m_current_value.empty() && getData(gameZone.m_igpuMode.m_current_value).trimmed() == "1";
 }
 
 void SysFsDataProviderGPUConfig::checkVariables(legion::messages::GpuConfig &config,const SysFsDriverGpuConfig::Config &system) const
