@@ -75,11 +75,13 @@ private:
 
     /*
      * The dGPU of the firmware is not on the PCI bus (the game zone driver): switched off in the BIOS (GPU Working
-     * Mode: Integrated)
+     * Mode: Integrated). Not in the iGPU modes iGPU only and Auto: the firmware removes the dGPU from the bus itself
+     * there once nothing uses it (measured on 16IAX10H), the mode stays settable.
      */
     static bool dgpuDisabled(const SysFsDriverLegionGameZone::GameZone& gameZone)
     {
-        return !gameZone.m_dgpu.m_hwid.empty() && gameZone.m_dgpu.m_device.empty();
+        return !gameZone.m_dgpu.m_hwid.empty() && gameZone.m_dgpu.m_device.empty() &&
+               (gameZone.m_igpuMode.m_current_value.empty() || getData(gameZone.m_igpuMode.m_current_value).toShort() == IGPU_MODE_DEFAULT);
     }
 
 private:
