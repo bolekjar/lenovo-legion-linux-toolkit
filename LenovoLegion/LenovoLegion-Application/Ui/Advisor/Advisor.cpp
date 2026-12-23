@@ -35,6 +35,10 @@ constexpr int EVALUATE_DELAY_MS = 200;
  */
 const QSet<QString> PERIODIC = { "POWER_STATISTICS", "NVIDIA_NWML" };
 
+// The configuration of the system changes rarely (another program installed or switched): read again every 30 s
+const QSet<QString> CONFIGURATION = { "GPU_CONFIG" };
+constexpr int CONFIGURATION_REFRESH_MS = 30000;
+
 }
 
 Advisor::Advisor(QObject *parent) :
@@ -75,7 +79,7 @@ Advisor::Advisor(QObject *parent) :
             m_dataTypes.insert(dataType);
             m_ownSources.insert(dataType,source);
             source->setDataType(dataType);
-            source->setInterval(PERIODIC.contains(dataType) ? m_statisticsRefreshMs : 0);
+            source->setInterval(PERIODIC.contains(dataType) ? m_statisticsRefreshMs : CONFIGURATION.contains(dataType) ? CONFIGURATION_REFRESH_MS : 0);
         }
     }
 

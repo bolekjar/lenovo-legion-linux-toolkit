@@ -222,3 +222,28 @@ message IGpuFrequency
     // sleep time per the growth of this time (the time the data come to a client differs by its delays)
     optional uint64 idle_read_at_ms   = 12 [(legion.ui.field) = { widget: HIDDEN }];
 }
+
+
+// Check of the configuration of the system for the discrete NVIDIA GPU (read only): other managers of the GPU, the NVIDIA
+// driver blacklisted or the GPU removed by udev, the Vulkan / EGL drivers of NVIDIA, its runtime power management, the
+// modesetting for Wayland, Dynamic Boost, global variables choosing the GPU. Sent only with the NVIDIA driver installed.
+message GpuConfig
+{
+    enum State {
+        STATE_OK       = 0;
+        STATE_WARNING  = 1;    // a waste or a risk (the GPU never sleeps, a manager installed)
+        STATE_CONFLICT = 2;    // something does not work (the driver blacklisted, Vulkan off, another manager runs)
+    }
+
+    message Check {
+        optional string id     = 1;     // "manager-supergfxd", "driver-blacklist", "vulkan-icd", ...
+        optional State  state  = 2;
+        optional string title  = 3;     // what was checked / found
+        optional string detail = 4;     // why it matters, the files and lines found
+        optional string advice = 5;     // what to do, empty when it is OK
+    }
+
+    // The check ran (the NVIDIA driver is installed)
+    optional bool  checked = 1 [(legion.ui.field) = { widget: HIDDEN }];
+    repeated Check checks  = 2 [(legion.ui.field) = { widget: HIDDEN }];
+}

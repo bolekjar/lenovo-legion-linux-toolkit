@@ -6,6 +6,8 @@ import QtQuick.Layouts
 import LenovoLegion.Ui 1.0
 
 SettingsPage {
+    id: page
+
     title: "Device"
 
     // Groups next to each other on a wide page
@@ -277,7 +279,7 @@ SettingsPage {
                         { value: 2, text: "Auto – the discrete GPU off on the battery",
                           tooltip: "On the charger the same as Default, on the battery the firmware switches the discrete GPU off." },
                         { value: 1, text: "iGPU – the discrete GPU off",
-                          tooltip: "The firmware switches the discrete GPU off, applications use the integrated GPU only. On Linux the GPU stays in the system and sleeps (it is not ejected as on Windows)." }
+                          tooltip: "The firmware switches the discrete GPU off and removes it from the system as soon as nothing uses it (the compositor, applications, nvidia-powerd, the NVIDIA driver); until then it stays and sleeps. Applications use the integrated GPU only." }
                     ]
 
                     delegate: ThemedRadioButton {
@@ -304,6 +306,177 @@ SettingsPage {
                     text: "Set at once, no restart."
                     color: theme.disabledText
                     font.pixelSize: theme.fontPixelSize - 1
+                }
+            }
+        }
+    }
+
+    // Check of the configuration of the system for the discrete GPU (another GPU manager, the driver blacklisted, Vulkan
+    // off, ...): the problems with their advice, the checks which are OK folded; read again every 10 s while shown
+    Section {
+        id: gpuConfigSection
+
+        title: "GPU Configuration"
+        hideWhenAbsent: true
+        source: DataSource {
+            id: gpuConfig
+
+            dataType: "GPU_CONFIG"
+            interval: page.visible ? 10000 : 0
+        }
+
+        readonly property var checks: gpuConfig.available ? (gpuConfig.data("checks", gpuConfig.revision) ?? []) : []
+        readonly property var problems: checks.filter(check => (check.state ?? 0) > 0).sort((a, b) => (b.state ?? 0) - (a.state ?? 0))
+        readonly property var passed: checks.filter(check => (check.state ?? 0) === 0)
+        property bool showPassed: false
+
+        readonly property var stateColors: ["#4fbf86", "#ffb347", "#ff5c5c"]
+
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: gpuConfigSection.problems.length > 0 ? theme.text : theme.disabledText
+            text: gpuConfigSection.problems.length === 0
+                  ? "✓ The configuration of the system is fine for the discrete GPU."
+                  : gpuConfigSection.problems.length === 1 ? "1 problem of the configuration for the discrete GPU:"
+                  : gpuConfigSection.problems.length + " problems of the configuration for the discrete GPU:"
+        }
+
+        // A problem: its state, title, the details (files and lines found) and the advice
+        Repeater {
+            model: gpuConfigSection.problems
+
+            delegate: Rectangle {
+                id: problem
+
+                required property var modelData
+
+                readonly property color stateColor: gpuConfigSection.stateColors[modelData.state ?? 1]
+
+                Layout.fillWidth: true
+                implicitHeight: problemColumn.implicitHeight + 20
+                radius: theme.radius
+                color: theme.base
+                border.width: 1
+                border.color: stateColor
+                clip: true
+
+                Rectangle {
+                    width: 3
+                    height: parent.height
+                    color: problem.stateColor
+                }
+
+                ColumnLayout {
+                    id: problemColumn
+
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 10
+                    anchors.topMargin: 10
+                    spacing: 6
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: ((problem.modelData.state ?? 1) >= 2 ? "✖ " : "⚠ ") + (problem.modelData.title ?? "")
+                        font.bold: true
+                        color: problem.stateColor
+                        wrapMode: Text.Wrap
+                    }
+
+                    // The explanation and below it the files and lines found (after the first line break)
+                    Label {
+                        readonly property string detail: String(problem.modelData.detail ?? "")
+
+                        Layout.fillWidth: true
+                        text: detail.split("\n")[0]
+                        wrapMode: Text.Wrap
+                        font.pixelSize: theme.fontPixelSize - 1
+                    }
+
+                    Rectangle {
+                        readonly property var found: String(problem.modelData.detail ?? "").split("\n").slice(1)
+
+                        Layout.fillWidth: true
+                        visible: found.length > 0
+                        implicitHeight: foundText.implicitHeight + 10
+                        radius: 4
+                        color: theme.trackBackground
+
+                        TextEdit {
+                            id: foundText
+
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.margins: 8
+                            readOnly: true
+                            selectByMouse: true
+                            wrapMode: TextEdit.WrapAnywhere
+                            text: parent.found.join("\n")
+                            font.family: "monospace"
+                            font.pixelSize: theme.fontPixelSize - 2
+                            color: theme.text
+                            selectionColor: theme.accent
+                            selectedTextColor: theme.accentText
+                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: problem.modelData.advice ? "→ " + problem.modelData.advice : ""
+                        wrapMode: Text.Wrap
+                        font.pixelSize: theme.fontPixelSize - 1
+                        color: theme.disabledText
+                    }
+                }
+            }
+        }
+
+        // The checks which are OK, folded
+        Label {
+            visible: gpuConfigSection.passed.length > 0
+            text: (gpuConfigSection.showPassed ? "▾ " : "▸ ") + gpuConfigSection.passed.length + " checks OK"
+            color: passedHover.hovered ? theme.accent : theme.disabledText
+            font.pixelSize: theme.fontPixelSize - 1
+
+            HoverHandler {
+                id: passedHover
+
+                cursorShape: Qt.PointingHandCursor
+            }
+
+            TapHandler {
+                onTapped: gpuConfigSection.showPassed = !gpuConfigSection.showPassed
+            }
+        }
+
+        Repeater {
+            model: gpuConfigSection.showPassed ? gpuConfigSection.passed : []
+
+            delegate: RowLayout {
+                required property var modelData
+
+                Layout.fillWidth: true
+                spacing: 8
+
+                Label {
+                    Layout.alignment: Qt.AlignTop
+                    text: "✓"
+                    color: gpuConfigSection.stateColors[0]
+                    font.bold: true
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: "<b>" + (modelData.title ?? "") + "</b> – " + (modelData.detail ?? "")
+                    textFormat: Text.StyledText
+                    wrapMode: Text.Wrap
+                    font.pixelSize: theme.fontPixelSize - 1
+                    color: theme.disabledText
                 }
             }
         }

@@ -53,6 +53,7 @@ HEADERS += \
     Drivers/SysFsDriverCPUThermal.h \
     Drivers/SysFsDriverCPUIntelUncore.h \
     Drivers/SysFsDriverGPURuntimePM.h \
+    Drivers/SysFsDriverGpuConfig.h \
     Drivers/SysFsDriverIGpuFrequency.h \
     Drivers/SysFsDriverPcieAspm.h \
     Drivers/SysFsDriverCPUXList.h \
@@ -85,6 +86,7 @@ SOURCES += \
     Drivers/SysFsDriverCPUThermal.cpp \
     Drivers/SysFsDriverCPUIntelUncore.cpp \
     Drivers/SysFsDriverGPURuntimePM.cpp \
+    Drivers/SysFsDriverGpuConfig.cpp \
     Drivers/SysFsDriverIGpuFrequency.cpp \
     Drivers/SysFsDriverPcieAspm.cpp \
     Drivers/SysFsDriverCPUXList.cpp \

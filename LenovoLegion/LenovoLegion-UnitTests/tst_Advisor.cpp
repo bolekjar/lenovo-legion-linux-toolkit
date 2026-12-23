@@ -263,6 +263,25 @@ private slots:
     }
 
     /*
+     * Check of the GPU configuration: a finding for every check which is not OK, its severity by the state
+     */
+    void gpuConfig()
+    {
+        MapSnapshot snapshot = notebook(BALANCED);
+
+        snapshot.set("GPU_CONFIG","checks[0].id","managers").set("GPU_CONFIG","checks[0].state",0)
+                .set("GPU_CONFIG","checks[1].id","vulkan-icd").set("GPU_CONFIG","checks[1].state",2).set("GPU_CONFIG","checks[1].title","Vulkan on the NVIDIA GPU is off")
+                .set("GPU_CONFIG","checks[2].id","runtime-pm").set("GPU_CONFIG","checks[2].state",1);
+
+        const auto found = findings("gpu-config",snapshot);
+
+        QCOMPARE(found.size(),2);
+        QCOMPARE(found[0].title,QString("Vulkan on the NVIDIA GPU is off"));
+        QVERIFY(found[0].severity == Severity::Conflict);
+        QVERIFY(found[1].severity == Severity::Warning);
+    }
+
+    /*
      * Sustained power: the lower short term limit and the power source limit it
      */
     void sustainedPower()

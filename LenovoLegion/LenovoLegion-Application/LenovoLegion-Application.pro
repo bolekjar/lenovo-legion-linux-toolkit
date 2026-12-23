@@ -69,6 +69,7 @@ SOURCES += \
         Ui/Advisor/Rules/RuleLowWattageAdapter.cpp \
         Ui/Advisor/Rules/RuleMeasuredGpu.cpp \
         Ui/Advisor/Rules/RuleMeasuredThrottling.cpp \
+        Ui/Advisor/Rules/RuleGpuConfig.cpp \
         Ui/Advisor/Rules/RuleShortTermBelowLongTerm.cpp \
         Ui/AppSettings.cpp \
         Ui/AppState.cpp \

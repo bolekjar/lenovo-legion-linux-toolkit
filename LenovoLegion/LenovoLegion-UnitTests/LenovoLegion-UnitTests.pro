@@ -35,6 +35,7 @@ SOURCES += \
     $${ADVISOR_PATH}/Rules/RuleLowWattageAdapter.cpp \
     $${ADVISOR_PATH}/Rules/RuleMeasuredGpu.cpp \
     $${ADVISOR_PATH}/Rules/RuleMeasuredThrottling.cpp \
+    $${ADVISOR_PATH}/Rules/RuleGpuConfig.cpp \
     $${ADVISOR_PATH}/Rules/RuleShortTermBelowLongTerm.cpp
 
 HEADERS += \

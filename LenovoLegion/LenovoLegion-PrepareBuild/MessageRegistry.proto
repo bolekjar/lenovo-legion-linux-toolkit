@@ -52,4 +52,6 @@ enum DataType {
                             (legion.ui.available_from) = "enabled"];
   AUTOMATION          = 30 [(legion.ui.message) = "legion.messages.Automation"];   // automatic switching of the profiles
   DIAGNOSTICS         = 31 [(legion.ui.message) = "legion.messages.Diagnostics"];  // files for a bug report (export on About)
+  GPU_CONFIG          = 32 [(legion.ui.module) = "GPUConfig", (legion.ui.message) = "legion.messages.GpuConfig",
+                            (legion.ui.available_from) = "checked", (legion.ui.unavailable_reason) = "No NVIDIA driver is installed"];
 }
