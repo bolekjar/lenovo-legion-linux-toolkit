@@ -564,12 +564,161 @@ DetailWindow {
         }
     }
 
-    // Paragraph of the explanation of the process list
-    component Paragraph: Label {
+    // A path in a monospace font on a dark chip (the explanation of the process list)
+    component CodeChip: Rectangle {
+        id: codeChip
+
+        property alias text: codeLabel.text
+
+        implicitWidth: codeLabel.implicitWidth + 14
+        implicitHeight: codeLabel.implicitHeight + 6
+        radius: 4
+        color: theme.trackBackground
+        border.width: 1
+        border.color: theme.groupBorder
+
+        Label {
+            id: codeLabel
+
+            anchors.centerIn: parent
+            font.family: "monospace"
+            font.pixelSize: theme.fontPixelSize - 1
+            color: theme.text
+        }
+    }
+
+    // A kind of device file: its chip, the path, what it is and who opens it
+    component DeviceCard: Rectangle {
+        id: deviceCard
+
+        property string device
+        property string path
+        property string heading
+        property string description
+        property string users
+
         Layout.fillWidth: true
-        wrapMode: Text.Wrap
-        textFormat: Text.StyledText
-        color: theme.text
+        Layout.preferredWidth: 1
+        Layout.fillHeight: true
+        implicitHeight: deviceColumn.implicitHeight + 24
+        radius: theme.radius
+        color: theme.base
+        border.width: 1
+        border.color: theme.groupBorder
+
+        ColumnLayout {
+            id: deviceColumn
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 12
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                DeviceChip { device: deviceCard.device }
+
+                CodeChip { text: deviceCard.path }
+
+                Item { Layout.fillWidth: true }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: deviceCard.heading
+                font.bold: true
+                wrapMode: Text.Wrap
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: deviceCard.description
+                wrapMode: Text.Wrap
+                color: theme.text
+                font.pixelSize: theme.fontPixelSize - 1
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: "Opened by: " + deviceCard.users
+                wrapMode: Text.Wrap
+                color: theme.disabledText
+                font.pixelSize: theme.fontPixelSize - 1
+            }
+        }
+    }
+
+    // A topic of the explanation: an accent stripe, the heading and its points
+    component TopicTile: Rectangle {
+        id: topic
+
+        property string heading
+        property var    points: []
+
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.fillHeight: true
+        implicitHeight: topicColumn.implicitHeight + 22
+        radius: theme.radius
+        color: theme.base
+        border.width: 1
+        border.color: theme.groupBorder
+        clip: true
+
+        Rectangle {
+            width: 3
+            height: parent.height
+            color: theme.accent
+        }
+
+        ColumnLayout {
+            id: topicColumn
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: 16
+            anchors.rightMargin: 12
+            anchors.topMargin: 11
+            spacing: 6
+
+            Label {
+                Layout.fillWidth: true
+                text: topic.heading
+                font.bold: true
+            }
+
+            Repeater {
+                model: topic.points
+
+                delegate: RowLayout {
+                    required property var modelData
+
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: 6
+                        implicitWidth: 5
+                        implicitHeight: 5
+                        radius: 2.5
+                        color: theme.accent
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: String(modelData)
+                        wrapMode: Text.Wrap
+                        color: theme.text
+                        font.pixelSize: theme.fontPixelSize - 1
+                    }
+                }
+            }
+        }
     }
 
     // Device file chip of a process (NVIDIA filled with the accent: the driver itself, the DRM nodes outlined)
@@ -1010,80 +1159,134 @@ DetailWindow {
             }
         }
 
-        Rectangle {
+        // The explanation: this GPU with its device files, a card per kind of device file, tiles of the topics
+        ColumnLayout {
             Layout.fillWidth: true
             visible: window.explanationOpen && (window.processes.length > 0 || window.deviceFiles.length > 0)
-            implicitHeight: explanation.implicitHeight + 24
-            radius: theme.radius
-            color: theme.base
-            border.width: 1
-            border.color: theme.groupBorder
+            spacing: 10
 
-            ColumnLayout {
-                id: explanation
+            // This GPU: the PCI address and the device files
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: gpuRow.implicitHeight + 20
+                radius: theme.radius
+                color: theme.base
+                border.width: 1
+                border.color: theme.groupBorder
 
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 12
-                spacing: 10
+                RowLayout {
+                    id: gpuRow
 
-                Paragraph {
-                    text: "<b>This GPU</b>" + (window.pciDevice.length > 0 ? " (PCI " + window.pciDevice + ")" : "") + ": "
-                          + (window.deviceFiles.length > 0 ? window.deviceFiles.join(" · ") : "–")
-                          + "<br/>The list shows the processes which hold one of these device files open, found in /proc/&lt;pid&gt;/fd "
-                          + "without waking the GPU."
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 12
+
+                    TintedIcon {
+                        Layout.preferredWidth: 28
+                        Layout.preferredHeight: 28
+                        source: "qrc:/ui/icons/gpu.svg"
+                        color: theme.accent
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Label {
+                            text: String(window.value("name") ?? "Discrete GPU") + (window.pciDevice.length > 0 ? "  ·  PCI " + window.pciDevice : "")
+                            font.bold: true
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: "The list shows the processes which hold one of its device files open (read from /proc without waking the GPU)."
+                            color: theme.disabledText
+                            font.pixelSize: theme.fontPixelSize - 1
+                            wrapMode: Text.Wrap
+                        }
+                    }
+
+                    Repeater {
+                        model: window.deviceFiles
+
+                        delegate: CodeChip {
+                            required property var modelData
+
+                            text: String(modelData)
+                        }
+                    }
+                }
+            }
+
+            // What the device files are
+            GridLayout {
+                Layout.fillWidth: true
+                columns: width > 900 ? 3 : 1
+                columnSpacing: 10
+                rowSpacing: 10
+
+                DeviceCard {
+                    device: "nvidia0"
+                    path: window.deviceFile("/dev/nvidia") || "/dev/nvidiaN"
+                    heading: "NVIDIA driver"
+                    description: "The device of the proprietary driver."
+                    users: "CUDA, NVENC / NVDEC (video), NVML (nvidia-smi, monitoring), OpenGL and Vulkan of the NVIDIA driver"
                 }
 
-                Paragraph {
-                    text: "<b>NVIDIA</b> – " + (window.deviceFile("/dev/nvidia") || "/dev/nvidiaN") + ": the device of the NVIDIA driver. "
-                          + "CUDA, the video encoder and decoder (NVENC / NVDEC), NVML (nvidia-smi, monitoring) and OpenGL / Vulkan of the "
-                          + "NVIDIA driver use it."
+                DeviceCard {
+                    device: "card"
+                    path: window.deviceFile("/dev/dri/card") || "/dev/dri/cardN"
+                    heading: "Outputs (DRM primary node)"
+                    description: "The monitors of the GPU: modes, resolution, what is shown. HDMI (often also USB-C / DP) of many Legion notebooks is wired to the discrete GPU."
+                    users: "the compositor or the X server; systemd-logind opens it for them and keeps a copy in systemd (PID 1)"
                 }
 
-                Paragraph {
-                    text: "<b>display</b> – " + (window.deviceFile("/dev/dri/card") || "/dev/dri/cardN") + ": the primary DRM node, the "
-                          + "outputs of the GPU (the monitors, the resolution, what is shown). The compositor or the X server opens it; "
-                          + "systemd-logind opens it for them (the session has the right to it) and keeps a copy in systemd (PID 1). "
-                          + "The HDMI port (often also USB-C / DisplayPort) of many Legion notebooks is wired to the discrete GPU, "
-                          + "so the compositor holds it also without an external monitor."
+                DeviceCard {
+                    device: "renderD"
+                    path: window.deviceFile("/dev/dri/renderD") || "/dev/dri/renderDN"
+                    heading: "Rendering (DRM render node)"
+                    description: "Drawing only, without the outputs and without special rights."
+                    users: "the applications: OpenGL, Vulkan, VA-API"
+                }
+            }
+
+            // The topics
+            GridLayout {
+                Layout.fillWidth: true
+                columns: width > 700 ? 2 : 1
+                columnSpacing: 10
+                rowSpacing: 10
+
+                TopicTile {
+                    heading: "When the GPU is powered"
+                    points: ["The driver powers the GPU down when it is idle, also while processes hold it open.",
+                             "It stays powered while a process renders or computes on it (it has a context) or uses more video memory than the driver can move away.",
+                             "Switched on the GPU page: Power down when idle."]
                 }
 
-                Paragraph {
-                    text: "<b>render</b> – " + (window.deviceFile("/dev/dri/renderD") || "/dev/dri/renderDN") + ": the render node, "
-                          + "drawing only (OpenGL, Vulkan, VA-API) without the outputs and without special rights. The applications use it."
+                TopicTile {
+                    heading: "Context"
+                    points: ["Graphics (OpenGL, Vulkan) or compute (CUDA, OpenCL) work of a process on the GPU, reported by NVML.",
+                             "Without a context the process only opened the GPU (e.g. a browser finding out what the GPUs can): it does not render on it."]
                 }
 
-                Paragraph {
-                    text: "<b>The numbers</b> of card and renderD are given by the order the drivers were loaded at the boot and may "
-                          + "change (e.g. after an update): the list follows the PCI device of the GPU, not the numbers "
-                          + "(ls -l /dev/dri/by-path/ shows which node is which GPU). The integrated GPU has its own nodes and is not "
-                          + "listed here: almost every application uses it."
+                TopicTile {
+                    heading: "Video memory"
+                    points: ["The processes take only a part of the used memory: the rest belongs to the driver (e.g. the buffers of the display).",
+                             "The reserve of the driver and the firmware (about 400 MB) is not counted as used."]
                 }
 
-                Paragraph {
-                    text: "<b>Powered or not</b>: the driver powers the GPU down when it is idle, also while processes hold it open. "
-                          + "It stays powered while a process renders or computes on it (a context below) or uses more video memory "
-                          + "than the driver moves to the system memory for the power down. The power management can be switched on "
-                          + "the GPU page (Power down when idle)."
+                TopicTile {
+                    heading: "GPU choice"
+                    points: ["The variables which choose the GPU at the start of a process: __NV_PRIME_RENDER_OFFLOAD, __GLX_VENDOR_LIBRARY_NAME, DRI_PRIME, ...",
+                             "Without them the application chose the GPU itself or uses the default of the driver."]
                 }
 
-                Paragraph {
-                    text: "<b>Context</b>: graphics (OpenGL, Vulkan) or compute (CUDA, OpenCL) of a process on the GPU (NVML). "
-                          + "A process without a context only opened the GPU, e.g. a browser finding out what the GPUs can: it does not "
-                          + "render on it and NVML reports no video memory of it."
-                }
-
-                Paragraph {
-                    text: "<b>Video memory</b>: the processes take only a part of the used memory, the rest is memory of the driver "
-                          + "(e.g. the buffers of the display). The reserve of the driver and the firmware (about 400 MB) is not counted "
-                          + "as used."
-                }
-
-                Paragraph {
-                    text: "<b>GPU choice</b>: the variables of the environment which choose the GPU at the start of a process "
-                          + "(PRIME render offload: __NV_PRIME_RENDER_OFFLOAD, __GLX_VENDOR_LIBRARY_NAME, DRI_PRIME, ...). Without them "
-                          + "the application chose the GPU itself or uses the default of the driver."
+                TopicTile {
+                    Layout.columnSpan: parent.columns
+                    heading: "Numbers of the device files"
+                    points: ["card and renderD are numbered in the order the drivers were loaded at the boot and may change (e.g. after an update): the list follows the PCI device of the GPU, not the numbers. ls -l /dev/dri/by-path/ shows which node is which GPU.",
+                             "The integrated GPU has its own nodes and is not listed here: almost every application uses it."]
                 }
             }
         }
