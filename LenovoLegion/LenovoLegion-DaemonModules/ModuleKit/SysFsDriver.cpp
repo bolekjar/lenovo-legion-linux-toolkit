@@ -12,9 +12,18 @@ namespace LenovoLegionDaemon::Kit {
 SysFsDriver::SysFsDriver(const QString& name,const std::filesystem::path& path,const KernelEvent::Filter& filter,QString module) :
     m_name(name),
     m_path(path),
-    m_filter(filter),
     m_module(module.isEmpty() ? name : module)
-{}
+{
+    addKernelEventFilter(filter);
+}
+
+void SysFsDriver::addKernelEventFilter(const KernelEvent::Filter &filter)
+{
+    if(!filter.m_subSystem.isEmpty())
+    {
+        m_filters.push_back(filter);
+    }
+}
 
 void SysFsDriver::clean()
 {

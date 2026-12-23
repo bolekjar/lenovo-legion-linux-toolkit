@@ -7,6 +7,7 @@
  */
 #include "SysFsDriverManager.h"
 
+#include <algorithm>
 #include <vector>
 
 namespace LenovoLegionDaemon::Kit {
@@ -201,9 +202,9 @@ void SysFsDriverManager::initDrivers()
     {
         initDriver(*driver.second);
 
-        if(!driver.second->m_filter.m_subSystem.isEmpty())
+        for(const auto& filter : driver.second->filters())
         {
-            filters[driver.second->m_filter.m_subSystem].unite(driver.second->m_filter.m_properties);
+            filters[filter.m_subSystem].unite(filter.m_properties);
         }
     }
 
@@ -244,7 +245,7 @@ void SysFsDriverManager::handleKernelEvent(const Module::KernelEvent &event)
 
     for(auto& driver : m_drivers)
     {
-        if(driver.second->m_filter.m_subSystem == event.m_subSystem)
+        if(std::any_of(driver.second->filters().begin(),driver.second->filters().end(),[&event](const auto& filter) { return filter.m_subSystem == event.m_subSystem; }))
         {
             driver.second->handleKernelEvent(event);
         }

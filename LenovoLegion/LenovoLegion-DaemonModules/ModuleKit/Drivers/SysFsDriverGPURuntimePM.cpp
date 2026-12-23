@@ -23,7 +23,11 @@
 
 namespace LenovoLegionDaemon::Kit {
 
-SysFsDriverGPURuntimePM::SysFsDriverGPURuntimePM() : SysFsDriver(DRIVER_NAME,"/sys/bus/pci/devices",{"drm",{}}) {}
+// The PCI device (plugged out and in by the firmware: GPU mode iGPU only) and its DRM nodes (nvidia_drm)
+SysFsDriverGPURuntimePM::SysFsDriverGPURuntimePM() : SysFsDriver(DRIVER_NAME,"/sys/bus/pci/devices",{"pci",{}})
+{
+    addKernelEventFilter({"drm",{}});
+}
 
 void SysFsDriverGPURuntimePM::init()
 {
@@ -88,11 +92,23 @@ void SysFsDriverGPURuntimePM::handleKernelEvent(const KernelEvent::Event &event)
         return;
     }
 
+    if(event.m_action != "add" && event.m_action != "remove")
+    {
+        return;
+    }
+
+    const QString address = m_descriptor.contains("device") ? QString::fromStdString(m_descriptor.value("device").filename().string()) : QString();
+
     /*
-     * A DRM node of the GPU came or went (nvidia_drm loaded / unloaded): its device files again
+     * The GPU found again:
+     *  - pci: the GPU plugged out by the firmware (GPU mode iGPU only, it is not used) or in (Hybrid); a PCI device added
+     *    while no GPU is known may be it,
+     *  - drm: a DRM node of the GPU came or went (nvidia_drm loaded / unloaded), its device files.
      */
-    if((event.m_action == "add" || event.m_action == "remove") && m_descriptor.contains("device") &&
-       event.m_devPath.contains(QString("/").append(QString::fromStdString(m_descriptor.value("device").filename().string())).append("/drm/")))
+    const bool pci = event.m_subSystem == "pci" && (address.isEmpty() ? event.m_action == "add" : event.m_sysName == address);
+    const bool drm = event.m_subSystem == "drm" && !address.isEmpty() && event.m_devPath.contains(QString("/").append(address).append("/drm/"));
+
+    if(pci || drm)
     {
         init();
         validate();

@@ -95,6 +95,11 @@ protected:
      */
     void kernelEvent(const SubsystemEvent& event);
 
+    /*
+     * Kernel events of another subsystem too (e.g. the PCI device and its DRM nodes), in the constructor of the driver
+     */
+    void addKernelEventFilter(const KernelEvent::Filter& filter);
+
 protected:
 
     DescriptorType          m_descriptor;
@@ -105,12 +110,16 @@ public:
 
     const QString               m_name;
     const std::filesystem::path m_path;
-    const KernelEvent::Filter   m_filter;
+    /*
+     * Subsystems of the kernel events (handleKernelEvent): the filter of the constructor and the added ones
+     */
+    const QVector<KernelEvent::Filter>& filters() const { return m_filters; }
     const QString               m_module;
 
 private:
 
     EventSink                   m_sink;
+    QVector<KernelEvent::Filter> m_filters;
 };
 
 }
