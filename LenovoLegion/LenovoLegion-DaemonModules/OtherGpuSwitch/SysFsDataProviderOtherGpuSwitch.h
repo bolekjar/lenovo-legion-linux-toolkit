@@ -82,13 +82,24 @@ private:
 
     /*
      * The dGPU of the firmware is not on the PCI bus (the game zone driver): switched off in the BIOS (GPU Working
-     * Mode: Integrated). Not in the iGPU modes iGPU only and Auto: the firmware removes the dGPU from the bus itself
-     * there once nothing uses it (measured on 16IAX10H), the mode stays settable.
+     * Mode: Integrated). The BIOS switches off also the PCIe port of the dGPU and the firmware reports its id without
+     * the subsystem ("...&SUBSYS_FFFFFFFF", 16IAX10H, the iGPU mode then reads iGPU only); a dGPU removed in iGPU only
+     * (by the firmware or the daemon) keeps its subsystem. Without that mark the iGPU mode Default tells it (the dGPU
+     * missing in iGPU only / Auto is expected, the modes stay settable).
      */
     static bool dgpuDisabled(const SysFsDriverLegionGameZone::GameZone& gameZone)
     {
-        return !gameZone.m_dgpu.m_hwid.empty() && gameZone.m_dgpu.m_device.empty() &&
-               (gameZone.m_igpuMode.m_current_value.empty() || getData(gameZone.m_igpuMode.m_current_value).toShort() == IGPU_MODE_DEFAULT);
+        if(gameZone.m_dgpu.m_hwid.empty() || !gameZone.m_dgpu.m_device.empty())
+        {
+            return false;
+        }
+
+        if(getData(gameZone.m_dgpu.m_hwid).toUpper().contains("SUBSYS_FFFFFFFF"))
+        {
+            return true;
+        }
+
+        return gameZone.m_igpuMode.m_current_value.empty() || getData(gameZone.m_igpuMode.m_current_value).toShort() == IGPU_MODE_DEFAULT;
     }
 
 private:
