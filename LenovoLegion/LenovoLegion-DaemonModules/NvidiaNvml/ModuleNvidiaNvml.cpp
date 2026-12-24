@@ -37,12 +37,18 @@ namespace LenovoLegionDaemon::Kit {
  *
  * While the dGPU is released (iGPU only, Auto on the battery: DgpuPolicy) NVML is closed: the dGPU is removed from the
  * system only when nothing holds it.
+ *
+ * The first open of NVML is notified (NVIDIA_GPU_AVAILABLE, the clients read the data again): after the dGPU came back
+ * to the PCI bus (the daemon started without it, iGPU only) its driver binds later than the event of the PCI bus, the
+ * reload of DGPU_PRESENCE_CHANGED finds no GPU; NVML is tried every PROBE_INTERVAL up to PROBE_TIME then.
  */
 class ModuleNvidiaNvml : public ProviderModule
 {
 public:
 
     static constexpr std::chrono::milliseconds POWERD_RESTART_DELAY{3000};
+    static constexpr std::chrono::milliseconds PROBE_INTERVAL{5000};
+    static constexpr int                       PROBE_TRIES = 12;   // PROBE_TIME 60 s
 
     explicit ModuleNvidiaNvml(Module::IModuleHost& host) :
         ProviderModule(host)
@@ -54,6 +60,9 @@ public:
         auto provider = std::make_unique<DataProviderNvidiaNvml>();
 
         provider->setReleased([this] { return DgpuPolicy::released(drivers()); });
+        provider->setOpened([this] { notify(notification(legion::messages::Notification::NVIDIA_GPU_AVAILABLE)); });
+
+        m_provider = provider.get();
 
         setProvider(std::move(provider));
     }
@@ -68,6 +77,7 @@ public:
     void clean() override
     {
         cancelPowerdRestart();
+        cancelProbe();
 
         ProviderModule::clean();
     }
@@ -81,6 +91,17 @@ protected:
 
     void onDriverEvent(const SysFsDriver::SubsystemEvent& event) override
     {
+        if(event.m_driverName == SysFsDriverLegionGameZone::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::DRIVER_SPECIFIC &&
+           event.m_DriverSpecificEventType == "dgpu_presence")
+        {
+            if(event.m_DriverSpecificEventValue == "1")
+            {
+                startProbe();
+            }
+
+            return;
+        }
+
         if(event.m_driverName == SysFsDriverCPUXList::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::RELOADED)
         {
             schedulePowerdRestart("CPUs switched on / off");
@@ -173,6 +194,31 @@ private:
         });
     }
 
+    /*
+     * NVML tried while its static data are not known (the dGPU back on the PCI bus, its driver not bound yet)
+     */
+    void startProbe()
+    {
+        cancelProbe();
+
+        m_probeLeft = PROBE_TRIES;
+        m_probe     = host().addTimer(PROBE_INTERVAL,[this] {
+            if(--m_probeLeft <= 0 || m_provider->probe())
+            {
+                cancelProbe();
+            }
+        });
+    }
+
+    void cancelProbe()
+    {
+        if(m_probe.has_value())
+        {
+            host().removeTimer(*m_probe);
+            m_probe.reset();
+        }
+    }
+
     void cancelPowerdRestart()
     {
         if(m_powerdRestart.has_value())
@@ -186,6 +232,9 @@ private:
 
     std::optional<bool>             m_acOnline;
     std::optional<Module::TimerId>  m_powerdRestart;
+    std::optional<Module::TimerId>  m_probe;
+    DataProviderNvidiaNvml*         m_provider  = nullptr;   // owned by ProviderModule
+    int                             m_probeLeft = 0;
 };
 
 }

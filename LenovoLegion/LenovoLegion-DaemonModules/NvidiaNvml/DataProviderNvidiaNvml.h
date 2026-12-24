@@ -57,6 +57,17 @@ public:
      */
     void setReleased(std::function<bool()> released) { m_released = std::move(released); }
 
+    /*
+     * Called when NVML was opened for the first time (the static data known, a client reads the data again)
+     */
+    void setOpened(std::function<void()> opened) { m_opened = std::move(opened); }
+
+    /*
+     * NVML opened when the static data are not known yet and the GPU is not released (the dGPU back on the PCI bus,
+     * nobody reads the data); true when they are known
+     */
+    bool probe();
+
 protected:
 
     void timerEvent(QTimerEvent *event) override;
@@ -142,6 +153,7 @@ private:
     int                         m_statisticsTimerId = -1;
 
     std::function<bool()>       m_released;
+    std::function<void()>       m_opened;
 
     int                         m_idleTimerId;
     clock_T::time_point         m_lastUse;          // last request which used NVML

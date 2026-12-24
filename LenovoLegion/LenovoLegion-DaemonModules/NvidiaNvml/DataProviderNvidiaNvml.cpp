@@ -947,6 +947,8 @@ bool DataProviderNvidiaNvml::open()
         return false;
     }
 
+    const bool first = !m_hasGpu;
+
     m_hasGpu            = true;
     m_openFailureLogged = false;
     m_lastFailedOpen.reset();
@@ -954,7 +956,27 @@ bool DataProviderNvidiaNvml::open()
 
     LOG_D(QString("NVIDIA NVML opened: ").append(m_GPUName));
 
+    if(first && m_opened)
+    {
+        m_opened();
+    }
+
     return true;
+}
+
+bool DataProviderNvidiaNvml::probe()
+{
+    if(m_hasGpu)
+    {
+        return true;
+    }
+
+    if(m_released && m_released())
+    {
+        return false;
+    }
+
+    return open();
 }
 
 void DataProviderNvidiaNvml::close()

@@ -72,6 +72,7 @@ message Notification
         PROFILES_CHANGED                        = 20 [(legion.ui.reload) = "PROFILES"];   // a profile saved or deleted by a client
         DATA_CHANGED                            = 21;   // data of data_type set by D-Bus: the type read again (and its legion.ui.reload_after_set)
         DGPU_PRESENCE_CHANGED                   = 22 [(legion.ui.reload) = "OTHER_GPU_SWITCH,GPU_RUNTIME_PM,GPU_CONFIG,NVIDIA_NWML,POWER_STATISTICS"];   // the dGPU removed from / plugged into the PCI bus by the firmware
+        NVIDIA_GPU_AVAILABLE                    = 23 [(legion.ui.reload) = "NVIDIA_NWML"];   // NVML opened for the first time (the dGPU back after iGPU only, its driver bound later than the PCI event)
     }
 
 
