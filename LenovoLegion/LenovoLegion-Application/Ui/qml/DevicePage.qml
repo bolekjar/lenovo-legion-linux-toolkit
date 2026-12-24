@@ -324,8 +324,12 @@ SettingsPage {
             }
         }
 
+        // Folded to one line (the title, who holds it): the groups next to each other keep their height; a click shows the
+        // details
         Rectangle {
             id: holders
+
+            property bool open: false
 
             readonly property var source: holdersSource.object
             readonly property bool present: source !== null && source.available && source.value("present", source.revision) === true
@@ -374,15 +378,34 @@ SettingsPage {
                 anchors.margins: 12
                 spacing: 8
 
-                Label {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: "The discrete GPU is still in the system"
-                    font.bold: true
-                    color: "#ffb347"
+                    spacing: 8
+
+                    Label {
+                        text: holders.open ? "▾" : "▸"
+                        color: "#ffb347"
+                        font.pixelSize: theme.fontPixelSize + 3
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: "⚠ The discrete GPU is still in the system" + (holders.names.length > 0 ? " – held by " + holders.names.join(", ") : "")
+                        font.bold: true
+                        color: "#ffb347"
+                        elide: Text.ElideRight
+                    }
+
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                    TapHandler {
+                        onTapped: holders.open = !holders.open
+                    }
                 }
 
                 Label {
                     Layout.fillWidth: true
+                    visible: holders.open
                     wrapMode: Text.Wrap
                     text: holders.names.length > 0
                           ? "The daemon removes it from the system as soon as no program holds it, at the latest at the next start of the system (before the graphical session opens it). These programs hold it now:"
@@ -391,7 +414,7 @@ SettingsPage {
 
                 Flow {
                     Layout.fillWidth: true
-                    visible: holders.names.length > 0
+                    visible: holders.open && holders.names.length > 0
                     spacing: 6
 
                     Repeater {
@@ -420,7 +443,7 @@ SettingsPage {
 
                 Label {
                     Layout.fillWidth: true
-                    visible: holders.compositorAdvice.length > 0
+                    visible: holders.open && holders.compositorAdvice.length > 0
                     wrapMode: Text.Wrap
                     font.pixelSize: theme.fontPixelSize - 1
                     text: "→ A restart of the system is the simple way. Without it: " + holders.compositorAdvice + " The outputs of the discrete GPU (e.g. HDMI) then do not work."
@@ -428,6 +451,7 @@ SettingsPage {
 
                 Label {
                     Layout.fillWidth: true
+                    visible: holders.open
                     wrapMode: Text.Wrap
                     font.pixelSize: theme.fontPixelSize - 1
                     color: theme.disabledText
