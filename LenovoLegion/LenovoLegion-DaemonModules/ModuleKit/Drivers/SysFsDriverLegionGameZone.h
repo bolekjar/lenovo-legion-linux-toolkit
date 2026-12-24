@@ -103,6 +103,17 @@ public:
             const std::filesystem::path m_hwid;
             const std::filesystem::path m_device;
             const std::filesystem::path m_notify;
+
+            /*
+             * The dGPU removed from the PCI bus (all functions of its slot: the GPU and its HDMI audio), false with the
+             * error; the kernel unbinds its drivers, the root port powers it down
+             */
+            bool remove(QString& error) const;
+
+            /*
+             * The PCI bus scanned again (a dGPU powered on again by the firmware is found)
+             */
+            static bool rescan(QString& error);
         };
 
         struct Other {

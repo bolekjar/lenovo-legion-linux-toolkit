@@ -10,6 +10,7 @@
 #include <ModuleEntry.h>
 #include <ProviderModule.h>
 
+#include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 
@@ -32,12 +33,20 @@ namespace LenovoLegionDaemon::Kit {
  *
  * In iGPU only the services of NVIDIA which hold the dGPU (nvidia-powerd, nvidia-persistenced) are stopped (also at the
  * start of the daemon), with Default or Auto started again when they are enabled; NVML is closed by the NVIDIA module.
+ *
+ * The firmware removes the dGPU only when nothing uses it at all (a monitor polling nvidia-smi or a compositor opening
+ * every GPU keeps it awake): in iGPU only the daemon removes the dGPU from the PCI bus itself as soon as no process holds
+ * it (checked every RELEASE_CHECK, never a process killed; at the start of the daemon at once: the daemon is ready for
+ * systemd before the display manager starts, the session does not open the dGPU). With Default or Auto the firmware is
+ * notified and the PCI bus scanned again: the dGPU is back.
  */
 class ModuleOtherGpuSwitch : public ProviderModule
 {
 public:
 
     static constexpr std::chrono::milliseconds NOTIFY_DELAY{5000};
+    static constexpr std::chrono::milliseconds RELEASE_CHECK{5000};
+    static constexpr std::chrono::milliseconds RESCAN_DELAY{3000};
     static constexpr int                       EJECT_RETRIES = 5;
 
     enum IGPUMode : int {
@@ -51,11 +60,13 @@ public:
     {
         drivers().addDriver(std::make_unique<SysFsDriverLegionGameZone>());
         drivers().addDriver(std::make_unique<SysFsDriverPowerSuplyBattery0>());
+        drivers().addDriver(std::make_unique<SysFsDriverGPURuntimePM>());
 
         auto provider = std::make_unique<SysFsDataProviderOtherGpuSwitch>(&drivers());
 
         provider->setIGPUModeWritten([this](int mode) {
             nvidiaServices(mode != IGPU_MODE_IGPUONLY);
+            releaseChecks(mode == IGPU_MODE_IGPUONLY);
 
             if(mode == IGPU_MODE_IGPUONLY)
             {
@@ -79,6 +90,8 @@ public:
         if(iGpuMode() == IGPU_MODE_IGPUONLY)
         {
             nvidiaServices(false);
+            releaseDgpu();
+            releaseChecks(true);
         }
 
         scheduleNotify("start",1,false);
@@ -87,6 +100,8 @@ public:
     void clean() override
     {
         cancelNotify();
+        releaseChecks(false);
+        cancelRescan();
 
         ProviderModule::clean();
     }
@@ -169,6 +184,113 @@ private:
         }
     }
 
+    /*
+     * iGPU only: the dGPU removed from the PCI bus once no process holds it (also not the daemon), checked every
+     * RELEASE_CHECK while it is on the bus
+     */
+    void releaseChecks(bool run)
+    {
+        if(m_release.has_value())
+        {
+            host().removeTimer(*m_release);
+            m_release.reset();
+        }
+
+        if(run)
+        {
+            m_release = host().addTimer(RELEASE_CHECK,[this] { releaseDgpu(); });
+        }
+    }
+
+    void releaseDgpu()
+    {
+        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME) || iGpuMode() != IGPU_MODE_IGPUONLY)
+        {
+            releaseChecks(false);
+            return;
+        }
+
+        const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+
+        // Not on the bus (removed, the firmware switched it off): the check goes on (it may come back)
+        if(gameZone.m_dgpu.m_device.empty())
+        {
+            return;
+        }
+
+        if(drivers().isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+        {
+            const SysFsDriverGPURuntimePM::RuntimePM pm(drivers().getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
+            const auto                               holders = pm.processes(true);
+
+            if(!holders.empty())
+            {
+                QStringList names;
+
+                for(const auto& process : holders)
+                {
+                    names << QString("%1 (%2)").arg(QString::fromStdString(process.m_name)).arg(process.m_pid);
+                }
+
+                if(names != m_lastHolders)
+                {
+                    LOG_I(QString("iGPU only: the dGPU is not removed, it is held by ").append(names.join(", ")));
+                    m_lastHolders = names;
+                }
+
+                return;
+            }
+        }
+
+        m_lastHolders.clear();
+
+        LOG_I("iGPU only: no process holds the dGPU, removing it from the PCI bus");
+
+        if(QString error; !gameZone.m_dgpu.remove(error))
+        {
+            LOG_W(QString("iGPU only: the dGPU can not be removed: ").append(error));
+        }
+    }
+
+    /*
+     * Default / Auto: the PCI bus scanned again RESCAN_DELAY after the notification when the dGPU did not come back
+     * through the hotplug of the firmware
+     */
+    void scheduleRescan()
+    {
+        cancelRescan();
+
+        m_rescan = host().addTimer(RESCAN_DELAY,[this] {
+            cancelRescan();
+
+            if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME) || iGpuMode() == IGPU_MODE_IGPUONLY)
+            {
+                return;
+            }
+
+            const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+
+            if(gameZone.m_dgpu.m_device.empty() && !gameZone.m_dgpu.m_hwid.empty())
+            {
+                LOG_I("The dGPU is not on the PCI bus, scanning it again");
+
+                if(QString error; !SysFsDriverLegionGameZone::GameZone::Dgpu::rescan(error))
+                {
+                    LOG_W(error);
+                }
+            }
+        });
+    }
+
+    void cancelRescan()
+    {
+        if(m_rescan.has_value())
+        {
+            host().removeTimer(*m_rescan);
+            m_rescan.reset();
+        }
+    }
+
     int iGpuMode()
     {
         if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
@@ -226,10 +348,21 @@ private:
             return;
         }
 
+        // iGPU only without the dGPU: nothing to tell (the firmware would be asked for the dGPU)
+        if(mode == IGPU_MODE_IGPUONLY && !present)
+        {
+            return;
+        }
+
         LOG_I(QString("Notifying the firmware: the dGPU is %1 the PCI bus (%2)").arg(present ? "on" : "not on",reason));
 
         try {
             SysFsDataProvider::setData(gameZone.m_dgpu.m_notify,std::string_view(present ? "1" : "0"));
+
+            if(!present)
+            {
+                scheduleRescan();
+            }
         }
         catch(const std::exception& ex)
         {
@@ -239,6 +372,9 @@ private:
 
     std::optional<bool>             m_acOnline;
     std::optional<Module::TimerId>  m_notify;
+    std::optional<Module::TimerId>  m_release;
+    std::optional<Module::TimerId>  m_rescan;
+    QStringList                     m_lastHolders;      // logged once per change
     int                             m_notifyLeft = 0;
     bool                            m_ejecting   = false;   // the retries of iGPU only
 };

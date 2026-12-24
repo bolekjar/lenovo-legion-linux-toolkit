@@ -284,7 +284,7 @@ std::vector<std::string> SysFsDriverGPURuntimePM::RuntimePM::deviceFiles() const
     return result;
 }
 
-std::vector<SysFsDriverGPURuntimePM::Process> SysFsDriverGPURuntimePM::RuntimePM::processes() const
+std::vector<SysFsDriverGPURuntimePM::Process> SysFsDriverGPURuntimePM::RuntimePM::processes(bool includeSelf) const
 {
     std::vector<Process> result;
 
@@ -304,7 +304,7 @@ std::vector<SysFsDriverGPURuntimePM::Process> SysFsDriverGPURuntimePM::RuntimePM
     {
         const std::string pid = process.path().filename().string();
 
-        if(pid.empty() || pid.find_first_not_of("0123456789") != std::string::npos || pid == self)
+        if(pid.empty() || pid.find_first_not_of("0123456789") != std::string::npos || (pid == self && !includeSelf))
         {
             continue;
         }

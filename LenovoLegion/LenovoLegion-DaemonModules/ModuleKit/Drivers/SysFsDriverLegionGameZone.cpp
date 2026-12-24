@@ -12,8 +12,12 @@
 
 #include <SysFs.h>
 
+#include <QFile>
 #include <QRegularExpression>
 #include <QTextStream>
+
+#include <algorithm>
+#include <vector>
 
 
 
@@ -191,6 +195,61 @@ void SysFsDriverLegionGameZone::handleKernelEvent(const KernelEvent::Event &even
             clean();
         }
     }
+}
+
+bool SysFsDriverLegionGameZone::GameZone::Dgpu::remove(QString &error) const
+{
+    if(m_device.empty())
+    {
+        error = "The dGPU is not on the PCI bus";
+        return false;
+    }
+
+    /*
+     * The functions of the slot: "0000:02:00.0" -> "0000:02:00.*", the audio function first
+     */
+    const std::string slot = m_device.filename().string().substr(0,m_device.filename().string().rfind('.') + 1);
+
+    std::vector<std::filesystem::path> functions;
+    std::error_code                    listError;
+
+    for(const auto& entry : std::filesystem::directory_iterator(m_device.parent_path(),listError))
+    {
+        if(entry.path().filename().string().starts_with(slot) && std::filesystem::exists(entry.path() / "remove"))
+        {
+            functions.push_back(entry.path());
+        }
+    }
+
+    std::sort(functions.rbegin(),functions.rend());
+
+    for(const auto& function : functions)
+    {
+        QFile file(QString::fromStdString((function / "remove").string()));
+
+        if(!file.open(QIODevice::WriteOnly) || file.write("1") != 1)
+        {
+            error = QString("%1 can not be removed").arg(QString::fromStdString(function.filename().string()));
+            return false;
+        }
+
+        LOG_I(QString("Legion Game Zone: %1 removed from the PCI bus").arg(QString::fromStdString(function.filename().string())));
+    }
+
+    return true;
+}
+
+bool SysFsDriverLegionGameZone::GameZone::Dgpu::rescan(QString &error)
+{
+    QFile file("/sys/bus/pci/rescan");
+
+    if(!file.open(QIODevice::WriteOnly) || file.write("1") != 1)
+    {
+        error = "The PCI bus can not be scanned again";
+        return false;
+    }
+
+    return true;
 }
 
 }

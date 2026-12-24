@@ -39,6 +39,8 @@
 #include <algorithm>
 #include <vector>
 
+#include <cerrno>
+#include <cstddef>
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -255,9 +257,59 @@ void Application::appStopImpl() noexcept
     LOG_I(QString("Application ").append(bj::framework::Application::apps_names[1]).append(" version=").append(bj::framework::Application::app_version).append(" stopped !"));
 }
 
+namespace {
+
+/*
+ * Notification of systemd (Type=notify, sd_notify without libsystemd): a datagram to $NOTIFY_SOCKET ("@..." abstract)
+ */
+void notifySystemd(const char* state)
+{
+    const char* path = getenv("NOTIFY_SOCKET");
+
+    if(path == nullptr || path[0] == '\0' || strlen(path) >= sizeof(sockaddr_un::sun_path))
+    {
+        return;
+    }
+
+    const int fd = socket(AF_UNIX,SOCK_DGRAM | SOCK_CLOEXEC,0);
+
+    if(fd < 0)
+    {
+        return;
+    }
+
+    sockaddr_un address {};
+    address.sun_family = AF_UNIX;
+    memcpy(address.sun_path,path,strlen(path));
+
+    if(address.sun_path[0] == '@')
+    {
+        address.sun_path[0] = '\0';
+    }
+
+    const socklen_t length = static_cast<socklen_t>(offsetof(sockaddr_un,sun_path) + strlen(path));
+
+    if(sendto(fd,state,strlen(state),MSG_NOSIGNAL,reinterpret_cast<const sockaddr*>(&address),length) < 0)
+    {
+        LOG_W(QString("systemd can not be notified: ").append(strerror(errno)));
+    }
+
+    close(fd);
+}
+
+}
+
 void Application::appMainLoop()
 {
     LOG_I("Application appMainLoop started!");
+
+    /*
+     * Ready for systemd (Type=notify): the modules initialized, the saved settings applied, the dGPU removed in the GPU
+     * mode iGPU only; the display manager starts after it (Before=display-manager.service), the session finds the
+     * hardware set and the dGPU not opened by the session in iGPU only
+     */
+    notifySystemd("READY=1");
+
     exec();
     LOG_I("Application appMainLoop ended!");
 }

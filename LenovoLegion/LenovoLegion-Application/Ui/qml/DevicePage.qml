@@ -279,7 +279,7 @@ SettingsPage {
                         { value: 2, text: "Auto – the discrete GPU off on the battery",
                           tooltip: "On the charger the same as Default, on the battery the firmware switches the discrete GPU off." },
                         { value: 1, text: "iGPU – the discrete GPU off",
-                          tooltip: "The firmware switches the discrete GPU off and removes it from the system as soon as nothing uses it (the compositor, applications, nvidia-powerd, the NVIDIA driver); until then it stays and sleeps. Applications use the integrated GPU only." }
+                          tooltip: "The discrete GPU is switched off: the daemon removes it from the system as soon as no program holds it, at the latest at the next start of the system (before the graphical session opens it). Applications use the integrated GPU only; Default or Auto brings it back at once." }
                     ]
 
                     delegate: ThemedRadioButton {
@@ -385,8 +385,8 @@ SettingsPage {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     text: holders.names.length > 0
-                          ? "The firmware switches it off when nothing uses it. These programs hold it now:"
-                          : "The firmware switches it off when nothing uses it; no program holds it now, it should go in a moment."
+                          ? "The daemon removes it from the system as soon as no program holds it, at the latest at the next start of the system (before the graphical session opens it). These programs hold it now:"
+                          : "No program holds it now: the daemon removes it in a few seconds."
                 }
 
                 Flow {
@@ -423,7 +423,7 @@ SettingsPage {
                     visible: holders.compositorAdvice.length > 0
                     wrapMode: Text.Wrap
                     font.pixelSize: theme.fontPixelSize - 1
-                    text: "→ " + holders.compositorAdvice + " The outputs of the discrete GPU (e.g. HDMI) then do not work."
+                    text: "→ A restart of the system is the simple way. Without it: " + holders.compositorAdvice + " The outputs of the discrete GPU (e.g. HDMI) then do not work."
                 }
 
                 Label {
@@ -431,7 +431,7 @@ SettingsPage {
                     wrapMode: Text.Wrap
                     font.pixelSize: theme.fontPixelSize - 1
                     color: theme.disabledText
-                    text: "Close the other programs or start them on the integrated GPU. The daemon itself releases the GPU (NVML) and stops nvidia-powerd and nvidia-persistenced in this mode; the details are in GPU Details of the HW monitor."
+                    text: "Close the other programs or start them on the integrated GPU; no program is closed by the daemon. It releases the GPU itself (NVML) and stops nvidia-powerd and nvidia-persistenced in this mode; the details are in GPU Details of the HW monitor."
                 }
             }
         }

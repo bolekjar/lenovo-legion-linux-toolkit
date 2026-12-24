@@ -1,10 +1,15 @@
 [Unit]
 Description=lenovo-legion service
-After=multi-user.target display-manager.target power-profiles-daemon.service
+# Before the graphical session and the NVIDIA services (ready when the modules are initialized and the saved settings
+# applied): the session finds the hardware set, in the GPU mode iGPU only the dGPU is removed before anything opens it.
+# After power-profiles-daemon: it sets the power mode of the firmware through platform_profile at its start.
+After=power-profiles-daemon.service
+Before=display-manager.service nvidia-persistenced.service nvidia-powerd.service
 
 [Service]
-Type=simple
+Type=notify
 ExecStart=/opt/LenovoLegion/LenovoLegion-Daemon
+TimeoutStartSec=30
 Restart=on-failure
 RestartSec=5
 RuntimeDirectory=lenovo-legion

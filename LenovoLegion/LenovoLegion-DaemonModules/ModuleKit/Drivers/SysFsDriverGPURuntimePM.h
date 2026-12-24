@@ -55,9 +55,10 @@ public:
 
         /*
          * The processes which hold the GPU open: its device files (/dev/nvidiaN, the DRM card and render node) in
-         * /proc/<pid>/fd, the GPU is not touched (it stays suspended). Without the calling process (the daemon: NVML).
+         * /proc/<pid>/fd, the GPU is not touched (it stays suspended). Without the calling process (the daemon: NVML)
+         * unless includeSelf (nothing may hold the GPU before it is removed).
          */
-        std::vector<Process> processes() const;
+        std::vector<Process> processes(bool includeSelf = false) const;
 
         /*
          * The device files of the GPU: /dev/nvidiaN (while the NVIDIA driver is loaded), /dev/dri/cardN, /dev/dri/renderDN
