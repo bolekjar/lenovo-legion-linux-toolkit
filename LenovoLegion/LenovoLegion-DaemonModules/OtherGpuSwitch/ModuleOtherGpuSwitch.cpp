@@ -50,6 +50,7 @@ public:
     static constexpr std::chrono::milliseconds RELEASE_CHECK{5000};
     static constexpr std::chrono::milliseconds RESCAN_DELAY{3000};
     static constexpr std::chrono::milliseconds SERVICES_DELAY{3000};   // the NVIDIA driver bound to the dGPU
+    static constexpr std::chrono::milliseconds SERVICES_STOP_TIMEOUT{10000};
     static constexpr int                       EJECT_RETRIES = 5;
 
     enum IGPUMode : int {
@@ -100,7 +101,8 @@ public:
 
         if(iGpuMode() == IGPU_MODE_IGPUONLY)
         {
-            nvidiaServices(false);
+            // at the boot they run already (multi-user.target before the daemon): stopped before the dGPU is removed
+            nvidiaServices(false,true);
             releaseDgpu();
             releaseChecks(true);
         }
@@ -367,9 +369,29 @@ private:
      * The services of NVIDIA holding the dGPU: stopped (iGPU only), started again when they are enabled (the failed state
      * reset: without the dGPU they failed up to their start limit)
      */
-    void nvidiaServices(bool run)
+    void nvidiaServices(bool run,bool wait = false)
     {
         LOG_I(QString(run ? "Starting" : "Stopping").append(" the NVIDIA services holding the dGPU (nvidia-powerd, nvidia-persistenced)"));
+
+        /*
+         * At the start of the daemon in iGPU only: stopped before the dGPU is removed, the daemon waits (at most
+         * SERVICES_STOP_TIMEOUT, the display manager waits for the daemon)
+         */
+        if(wait && !run)
+        {
+            QProcess process;
+
+            process.start("systemctl",{ "stop", "nvidia-powerd.service", "nvidia-persistenced.service" });
+
+            if(!process.waitForFinished(static_cast<int>(SERVICES_STOP_TIMEOUT.count())))
+            {
+                LOG_W("The NVIDIA services were not stopped in time");
+                process.kill();
+                process.waitForFinished(1000);
+            }
+
+            return;
+        }
 
         const QString script = run ? "for s in nvidia-powerd nvidia-persistenced; do systemctl is-enabled --quiet $s.service && "
                                      "{ systemctl reset-failed $s.service 2>/dev/null; systemctl start --no-block $s.service; }; done; true"
