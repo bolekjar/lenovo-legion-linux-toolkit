@@ -1,12 +1,10 @@
 [Unit]
 Description=lenovo-legion service
 # Before the graphical session (ready when the modules are initialized and the saved settings applied): the session
-# finds the hardware set, in the GPU mode iGPU only the dGPU is removed before the session opens it (the NVIDIA services,
-# started with multi-user.target before, are stopped by the daemon first).
-# After power-profiles-daemon: it sets the power mode of the firmware through platform_profile at its start. It is
-# ordered after multi-user.target, so the daemon can not be before a service of multi-user.target (nvidia-powerd): an
-# ordering cycle.
-After=power-profiles-daemon.service
+# finds the hardware set, in the GPU mode iGPU only the dGPU is removed before the session opens it (the NVIDIA services
+# of multi-user.target are stopped by the daemon first, a start not done yet is cancelled).
+# Not after power-profiles-daemon: it is after multi-user.target, which waits for plymouth-quit-wait, which waits for
+# the display manager (a deadlock of the boot on Ubuntu). The power mode it sets at its start is set again by the daemon.
 Before=display-manager.service
 
 [Service]

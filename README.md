@@ -418,7 +418,8 @@ Run the commands from the root of the repository.
   The daemon starts before the display manager (`Type=notify`: ready when its modules are initialized and the saved
   settings applied): the session finds the hardware set, and in the GPU mode iGPU only the discrete GPU is already
   removed from the PCI bus, the NVIDIA services stopped first (the firmware switches it off only when nothing uses it, a
-  graphical session opens every GPU).
+  graphical session opens every GPU). power-profiles-daemon starts later and sets its profile: the daemon sets the
+  restored power mode again after it.
 - The settings, the profiles and the logs of the daemon in `/var/lib/lenovo-legion` and `/var/log/lenovo-legion`
   (`tmpfiles.d/lenovo-legion.conf`, readable by the group `legion`).
 - `/usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf` lets the daemon own its name on the system bus

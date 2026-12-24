@@ -119,6 +119,7 @@ QByteArray SysFsDataProviderPowerProfile::deserializeAndSetData(const QByteArray
 
     if(powerProfile.has_current_value()) {
         setData(smartFan.m_current_value,static_cast<quint8>(powerProfile.current_value()));
+        m_requested = static_cast<quint8>(powerProfile.current_value());
     }
 
     /*
@@ -132,6 +133,24 @@ QByteArray SysFsDataProviderPowerProfile::deserializeAndSetData(const QByteArray
     }
 
     return {};
+}
+
+bool SysFsDataProviderPowerProfile::restoreRequested()
+{
+    if(!m_requested.has_value() || !m_sysFsDriverManager->isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+    {
+        return false;
+    }
+
+    SysFsDriverLegionGameZone::GameZone::SmartFan smartFan(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+
+    if(getData(smartFan.m_current_value).toUInt() == *m_requested)
+    {
+        return false;
+    }
+
+    setData(smartFan.m_current_value,*m_requested);
+    return true;
 }
 
 QByteArray SysFsDataProviderPowerProfile::settableData(const QByteArray &data, Origin origin)

@@ -101,7 +101,7 @@ public:
 
         if(iGpuMode() == IGPU_MODE_IGPUONLY)
         {
-            // at the boot they run already (multi-user.target before the daemon): stopped before the dGPU is removed
+            // at the boot they may run already (multi-user.target): stopped (a pending start cancelled) before the dGPU is removed
             nvidiaServices(false,true);
             releaseDgpu();
             releaseChecks(true);
