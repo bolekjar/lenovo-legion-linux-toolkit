@@ -32,7 +32,9 @@ namespace LenovoLegionDaemon::Kit {
  * and in iGPU only up to EJECT_RETRIES times every NOTIFY_DELAY while the dGPU is still on the bus.
  *
  * In iGPU only the services of NVIDIA which hold the dGPU (nvidia-powerd, nvidia-persistenced) are stopped (also at the
- * start of the daemon), with Default or Auto started again when they are enabled; NVML is closed by the NVIDIA module.
+ * start of the daemon); they are started again (when enabled) SERVICES_DELAY after the dGPU is on the PCI bus in Default
+ * or Auto: systemd starts them only at the boot (no udev rule), without the dGPU they fail (StartLimitBurst of
+ * nvidia-powerd, reset first). NVML is closed by the NVIDIA module.
  *
  * The firmware removes the dGPU only when nothing uses it at all (a monitor polling nvidia-smi or a compositor opening
  * every GPU keeps it awake): in iGPU only the daemon removes the dGPU from the PCI bus itself as soon as no process holds
@@ -47,6 +49,7 @@ public:
     static constexpr std::chrono::milliseconds NOTIFY_DELAY{5000};
     static constexpr std::chrono::milliseconds RELEASE_CHECK{5000};
     static constexpr std::chrono::milliseconds RESCAN_DELAY{3000};
+    static constexpr std::chrono::milliseconds SERVICES_DELAY{3000};   // the NVIDIA driver bound to the dGPU
     static constexpr int                       EJECT_RETRIES = 5;
 
     enum IGPUMode : int {
@@ -65,7 +68,15 @@ public:
         auto provider = std::make_unique<SysFsDataProviderOtherGpuSwitch>(&drivers());
 
         provider->setIGPUModeWritten([this](int mode) {
-            nvidiaServices(mode != IGPU_MODE_IGPUONLY);
+            if(mode == IGPU_MODE_IGPUONLY)
+            {
+                cancelServicesStart();
+                nvidiaServices(false);
+            }
+            else if(dgpuPresent())
+            {
+                scheduleServicesStart();
+            }
             releaseChecks(mode == IGPU_MODE_IGPUONLY);
 
             if(mode == IGPU_MODE_IGPUONLY)
@@ -100,6 +111,7 @@ public:
     void clean() override
     {
         cancelNotify();
+        cancelServicesStart();
         releaseChecks(false);
         cancelRescan();
 
@@ -110,6 +122,20 @@ protected:
 
     void onDriverEvent(const SysFsDriver::SubsystemEvent& event) override
     {
+        /*
+         * The dGPU on the PCI bus again (Default / Auto, plugged in by the firmware): its services started
+         */
+        if(event.m_driverName == SysFsDriverLegionGameZone::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::DRIVER_SPECIFIC &&
+           event.m_DriverSpecificEventType == "dgpu_presence")
+        {
+            if(event.m_DriverSpecificEventValue == "1" && iGpuMode() != IGPU_MODE_IGPUONLY)
+            {
+                scheduleServicesStart();
+            }
+
+            return;
+        }
+
         if(event.m_driverName == SysFsDriverPowerSuplyBattery0::DRIVER_NAME)
         {
             const std::optional<bool> online = acOnline();
@@ -304,14 +330,49 @@ private:
                                                            : SysFsDataProvider::getOptionalData(gameZone.m_igpuMode.m_current_value).value_or("0").trimmed().toInt();
     }
 
+    bool dgpuPresent()
+    {
+        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+        {
+            return false;
+        }
+
+        return !SysFsDriverLegionGameZone::GameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME)).m_dgpu.m_device.empty();
+    }
+
+    void scheduleServicesStart()
+    {
+        cancelServicesStart();
+
+        m_servicesStart = host().addTimer(SERVICES_DELAY,[this] {
+            cancelServicesStart();
+
+            if(iGpuMode() != IGPU_MODE_IGPUONLY && dgpuPresent())
+            {
+                nvidiaServices(true);
+            }
+        });
+    }
+
+    void cancelServicesStart()
+    {
+        if(m_servicesStart.has_value())
+        {
+            host().removeTimer(*m_servicesStart);
+            m_servicesStart.reset();
+        }
+    }
+
     /*
-     * The services of NVIDIA holding the dGPU: stopped (iGPU only), started again when they are enabled
+     * The services of NVIDIA holding the dGPU: stopped (iGPU only), started again when they are enabled (the failed state
+     * reset: without the dGPU they failed up to their start limit)
      */
     void nvidiaServices(bool run)
     {
         LOG_I(QString(run ? "Starting" : "Stopping").append(" the NVIDIA services holding the dGPU (nvidia-powerd, nvidia-persistenced)"));
 
-        const QString script = run ? "for s in nvidia-powerd nvidia-persistenced; do systemctl is-enabled --quiet $s.service && systemctl start --no-block $s.service; done; true"
+        const QString script = run ? "for s in nvidia-powerd nvidia-persistenced; do systemctl is-enabled --quiet $s.service && "
+                                     "{ systemctl reset-failed $s.service 2>/dev/null; systemctl start --no-block $s.service; }; done; true"
                                    : "systemctl stop --no-block nvidia-powerd.service nvidia-persistenced.service 2>/dev/null; true";
 
         if(!QProcess::startDetached("/bin/sh",{ "-c", script }))
@@ -373,6 +434,7 @@ private:
     std::optional<bool>             m_acOnline;
     std::optional<Module::TimerId>  m_notify;
     std::optional<Module::TimerId>  m_release;
+    std::optional<Module::TimerId>  m_servicesStart;
     std::optional<Module::TimerId>  m_rescan;
     QStringList                     m_lastHolders;      // logged once per change
     int                             m_notifyLeft = 0;
