@@ -52,7 +52,7 @@ public:
     virtual void clean() override;
 
     /*
-     * The GPU is released (the iGPU mode iGPU only of the firmware): NVML is closed and not opened, the firmware removes
+     * The GPU is released (iGPU only, Auto on the battery: DgpuPolicy): NVML is closed and not opened, the daemon removes
      * the dGPU from the system only when nothing holds it (/dev/nvidia0 of NVML too)
      */
     void setReleased(std::function<bool()> released) { m_released = std::move(released); }

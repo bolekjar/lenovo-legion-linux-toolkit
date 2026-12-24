@@ -10,6 +10,7 @@
 #include <ModuleEntry.h>
 #include <ProviderModule.h>
 
+#include <DgpuPolicy.h>
 #include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -31,19 +32,18 @@ namespace LenovoLegionDaemon::Kit {
  *  - the power adapter connected (Auto plugs the dGPU in on the charger),
  * and in iGPU only up to EJECT_RETRIES times every NOTIFY_DELAY while the dGPU is still on the bus.
  *
- * In iGPU only the services of NVIDIA which hold the dGPU (nvidia-powerd, nvidia-persistenced) are stopped (also at the
- * start of the daemon); they are started again (when enabled) SERVICES_DELAY after the dGPU is on the PCI bus in Default
- * or Auto: systemd starts them only at the boot (no udev rule), without the dGPU they fail (StartLimitBurst of
- * nvidia-powerd, reset first). NVML is closed by the NVIDIA module.
+ * The firmware ejects a powered down dGPU (runtime D3) in iGPU only and in Auto on the battery, which the NVIDIA driver
+ * with nvidia_drm loaded never finishes (DgpuPolicy): in iGPU only and Auto the runtime power management of the dGPU is
+ * off (power/control "on", checked every RELEASE_CHECK; "auto" again with Default when the daemon switched it off).
  *
- * The firmware ejects the dGPU (ACPI Eject Request) in iGPU only once it is powered down (runtime D3), but the NVIDIA
- * driver with nvidia_drm loaded never finishes its removal (nv_pci_remove waits for its own users, the PCI lock of the
- * kernel stays held: Ubuntu): in iGPU only the runtime power management of the dGPU is off (power/control "on", the
- * firmware does not eject it) and the daemon removes the dGPU itself, the NVIDIA driver unloaded first, as soon as no
- * process holds
- * it (checked every RELEASE_CHECK, never a process killed; at the start of the daemon at once: the daemon is ready for
- * systemd before the display manager starts, the session does not open the dGPU). With Default or Auto the firmware is
- * notified and the PCI bus scanned again: the dGPU is back.
+ * Released (iGPU only, Auto on the battery): the services of NVIDIA which hold the dGPU (nvidia-powerd,
+ * nvidia-persistenced) are stopped (also at the start of the daemon), NVML is closed by the NVIDIA module, and the
+ * daemon removes the dGPU itself, the NVIDIA driver unloaded first, as soon as no process holds it (never a process
+ * killed; at the start of the daemon at once: the daemon is ready for systemd before the display manager starts, the
+ * session does not open the dGPU). Not released (Default, Auto on the adapter): the firmware is notified and the PCI bus
+ * scanned again (the dGPU is back), the services are started again (when enabled) SERVICES_DELAY after the dGPU is on
+ * the PCI bus: systemd starts them only at the boot (no udev rule), without the dGPU they fail (StartLimitBurst of
+ * nvidia-powerd, reset first).
  */
 class ModuleOtherGpuSwitch : public ProviderModule
 {
@@ -57,12 +57,6 @@ public:
     static constexpr std::chrono::milliseconds SERVICES_STOP_TIMEOUT{10000};
     static constexpr int                       EJECT_RETRIES = 5;
 
-    enum IGPUMode : int {
-        IGPU_MODE_DEFAULT  = 0,
-        IGPU_MODE_IGPUONLY = 1,
-        IGPU_MODE_AUTO     = 2
-    };
-
     explicit ModuleOtherGpuSwitch(Module::IModuleHost& host) :
         ProviderModule(host)
     {
@@ -73,24 +67,21 @@ public:
         auto provider = std::make_unique<SysFsDataProviderOtherGpuSwitch>(&drivers());
 
         provider->setIGPUModeWritten([this](int mode) {
-            if(mode == IGPU_MODE_IGPUONLY)
+            if(DgpuPolicy::keptPowered(mode))
             {
-                cancelServicesStart();
-                nvidiaServices(false);
+                m_keptOn = true;
             }
-            else if(dgpuPresent())
-            {
-                scheduleServicesStart();
-            }
-            releaseChecks(mode == IGPU_MODE_IGPUONLY);
 
-            if(mode == IGPU_MODE_IGPUONLY)
+            updateRelease(mode == DgpuPolicy::IGPU_MODE_IGPUONLY ? "iGPU only set" : (mode == DgpuPolicy::IGPU_MODE_AUTO ? "Auto set" : "Default set"),true);
+            dgpuChecks(DgpuPolicy::keptPowered(mode));
+
+            if(mode == DgpuPolicy::IGPU_MODE_IGPUONLY)
             {
                 scheduleNotify("iGPU only set",EJECT_RETRIES,true);
             }
             else
             {
-                scheduleNotify(mode == IGPU_MODE_AUTO ? "Auto set" : "Default set",1,false);
+                scheduleNotify(mode == DgpuPolicy::IGPU_MODE_AUTO ? "Auto set" : "Default set",1,false);
             }
         });
 
@@ -101,14 +92,21 @@ public:
     {
         ProviderModule::init();
 
-        m_acOnline = acOnline();
+        m_acOnline = DgpuPolicy::acOnline(drivers());
+        m_released = DgpuPolicy::released(drivers());
 
-        if(iGpuMode() == IGPU_MODE_IGPUONLY)
+        if(m_released)
         {
             // at the boot they may run already (multi-user.target): stopped (a pending start cancelled) before the dGPU is removed
             nvidiaServices(false,true);
-            releaseDgpu();
-            releaseChecks(true);
+        }
+
+        // the power management of the dGPU is the one of the daemon (also a dGPU plugged in later gets "auto" with Default)
+        if(DgpuPolicy::keptPowered(drivers()))
+        {
+            m_keptOn = true;
+            checkDgpu();
+            dgpuChecks(true);
         }
 
         scheduleNotify("start",1,false);
@@ -118,7 +116,7 @@ public:
     {
         cancelNotify();
         cancelServicesStart();
-        releaseChecks(false);
+        dgpuChecks(false);
         cancelRescan();
 
         ProviderModule::clean();
@@ -129,28 +127,46 @@ protected:
     void onDriverEvent(const SysFsDriver::SubsystemEvent& event) override
     {
         /*
-         * The dGPU on the PCI bus again (Default / Auto, plugged in by the firmware): its services started
+         * The dGPU on the PCI bus again (Default / Auto, plugged in by the firmware): kept powered (iGPU only, Auto) at
+         * once, its services started when not released
          */
         if(event.m_driverName == SysFsDriverLegionGameZone::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::DRIVER_SPECIFIC &&
            event.m_DriverSpecificEventType == "dgpu_presence")
         {
             m_removalStarted.reset();
 
-            if(event.m_DriverSpecificEventValue == "1" && iGpuMode() != IGPU_MODE_IGPUONLY)
+            if(event.m_DriverSpecificEventValue == "1")
             {
-                scheduleServicesStart();
+                if(DgpuPolicy::keptPowered(drivers()))
+                {
+                    checkDgpu();
+                }
+
+                if(!DgpuPolicy::released(drivers()))
+                {
+                    scheduleServicesStart();
+                }
             }
 
             return;
         }
 
+        /*
+         * The power adapter: Auto released on the battery, not on the adapter (the firmware plugs the dGPU in again on
+         * the adapter, notified)
+         */
         if(event.m_driverName == SysFsDriverPowerSuplyBattery0::DRIVER_NAME)
         {
-            const std::optional<bool> online = acOnline();
+            const std::optional<bool> online = DgpuPolicy::acOnline(drivers());
 
-            if(online.has_value() && *online && m_acOnline.has_value() && !*m_acOnline)
+            if(online.has_value() && m_acOnline.has_value() && *online != *m_acOnline)
             {
-                scheduleNotify("power adapter connected",1,false);
+                updateRelease(*online ? "power adapter connected" : "power adapter disconnected",false);
+
+                if(*online)
+                {
+                    scheduleNotify("power adapter connected",1,false);
+                }
             }
 
             m_acOnline = online;
@@ -170,23 +186,35 @@ protected:
 
 private:
 
-    std::optional<bool> acOnline()
+    /*
+     * Released or not after a change of the mode or the adapter: the NVIDIA services stopped / started (the mode set
+     * always: the services are started also from Default to Auto on the adapter, a running one is not touched)
+     */
+    void updateRelease(const QString& reason,bool modeSet)
     {
-        if(!drivers().isLoaded(SysFsDriverPowerSuplyBattery0::DRIVER_NAME))
+        const bool released = DgpuPolicy::released(drivers());
+
+        if(released == m_released && !modeSet)
         {
-            return {};
+            return;
         }
 
-        const SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0 battery(drivers().getDriverDesriptor(SysFsDriverPowerSuplyBattery0::DRIVER_NAME));
-
-        if(battery.m_acOnline.empty())
+        if(released != m_released)
         {
-            return {};
+            LOG_I(QString("The dGPU is %1 (%2)").arg(released ? "released: the NVIDIA services stopped, removed when no process holds it" : "used again",reason));
         }
 
-        const std::optional<QString> online = SysFsDataProvider::getOptionalData(battery.m_acOnline);
+        m_released = released;
 
-        return online.has_value() ? std::optional<bool>(online->trimmed() == "1") : std::nullopt;
+        if(released)
+        {
+            cancelServicesStart();
+            nvidiaServices(false);
+        }
+        else if(dgpuPresent())
+        {
+            scheduleServicesStart();
+        }
     }
 
     /*
@@ -219,28 +247,33 @@ private:
     }
 
     /*
-     * iGPU only: the dGPU removed from the PCI bus once no process holds it (also not the daemon), checked every
-     * RELEASE_CHECK while it is on the bus
+     * iGPU only, Auto: the dGPU checked every RELEASE_CHECK (kept powered, removed when released)
      */
-    void releaseChecks(bool run)
+    void dgpuChecks(bool run)
     {
-        if(m_release.has_value())
+        if(m_checks.has_value())
         {
-            host().removeTimer(*m_release);
-            m_release.reset();
+            host().removeTimer(*m_checks);
+            m_checks.reset();
         }
 
         if(run)
         {
-            m_release = host().addTimer(RELEASE_CHECK,[this] { releaseDgpu(); });
+            m_checks = host().addTimer(RELEASE_CHECK,[this] { checkDgpu(); });
         }
     }
 
-    void releaseDgpu()
+    /*
+     * The dGPU kept powered (iGPU only, Auto) and, when released, removed from the PCI bus once no process holds it
+     * (also not the daemon)
+     */
+    void checkDgpu()
     {
-        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME) || iGpuMode() != IGPU_MODE_IGPUONLY)
+        const int mode = DgpuPolicy::iGpuMode(drivers());
+
+        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME) || !DgpuPolicy::keptPowered(mode))
         {
-            releaseChecks(false);
+            dgpuChecks(false);
             return;
         }
 
@@ -251,6 +284,8 @@ private:
         {
             return;
         }
+
+        const bool released = DgpuPolicy::released(mode,DgpuPolicy::acOnline(drivers()));
 
         if(drivers().isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
         {
@@ -263,12 +298,20 @@ private:
             {
                 try {
                     SysFsDataProvider::setData(pm.m_control,std::string_view("on"));
-                    LOG_I("iGPU only: the dGPU kept powered until the daemon removes it (the firmware would eject it while the NVIDIA driver holds it)");
+                    m_keptOn = true;
+                    LOG_I(QString("%1: the dGPU kept powered (the firmware would eject it powered down while the NVIDIA driver holds it)")
+                              .arg(mode == DgpuPolicy::IGPU_MODE_IGPUONLY ? "iGPU only" : "Auto"));
                 }
                 catch(const std::exception& ex)
                 {
-                    LOG_W(QString("iGPU only: the runtime power management of the dGPU can not be switched off: ").append(ex.what()));
+                    LOG_W(QString("The runtime power management of the dGPU can not be switched off: ").append(ex.what()));
                 }
+            }
+
+            if(!released)
+            {
+                m_lastHolders.clear();
+                return;
             }
 
             const auto holders = pm.processes(true);
@@ -284,12 +327,16 @@ private:
 
                 if(names != m_lastHolders)
                 {
-                    LOG_I(QString("iGPU only: the dGPU is not removed, it is held by ").append(names.join(", ")));
+                    LOG_I(QString("The released dGPU is not removed, it is held by ").append(names.join(", ")));
                     m_lastHolders = names;
                 }
 
                 return;
             }
+        }
+        else if(!released)
+        {
+            return;
         }
 
         m_lastHolders.clear();
@@ -303,11 +350,11 @@ private:
             return;
         }
 
-        LOG_I("iGPU only: no process holds the dGPU, unloading the NVIDIA driver and removing the dGPU from the PCI bus (the steps in the journal)");
+        LOG_I("No process holds the released dGPU, unloading the NVIDIA driver and removing the dGPU from the PCI bus (the steps in the journal)");
 
         if(QString error; !gameZone.m_dgpu.remove(error))
         {
-            LOG_W(QString("iGPU only: the dGPU can not be removed: ").append(error));
+            LOG_W(QString("The dGPU can not be removed: ").append(error));
             return;
         }
 
@@ -315,7 +362,41 @@ private:
     }
 
     /*
-     * Default / Auto: the PCI bus scanned again RESCAN_DELAY after the notification when the dGPU did not come back
+     * Default: the runtime power management of the dGPU on again when the daemon switched it off
+     */
+    void restorePowerManagement()
+    {
+        if(!m_keptOn || !drivers().isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+        {
+            return;
+        }
+
+        const SysFsDriverGPURuntimePM::RuntimePM pm(drivers().getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
+
+        if(pm.m_control.empty())
+        {
+            return;
+        }
+
+        m_keptOn = false;
+
+        if(SysFsDataProvider::getOptionalData(pm.m_control).value_or("").trimmed() == "auto")
+        {
+            return;
+        }
+
+        try {
+            SysFsDataProvider::setData(pm.m_control,std::string_view("auto"));
+            LOG_I("Default: the runtime power management of the dGPU on again");
+        }
+        catch(const std::exception& ex)
+        {
+            LOG_W(QString("The runtime power management of the dGPU can not be switched on: ").append(ex.what()));
+        }
+    }
+
+    /*
+     * Not released: the PCI bus scanned again RESCAN_DELAY after the notification when the dGPU did not come back
      * through the hotplug of the firmware
      */
     void scheduleRescan()
@@ -325,7 +406,7 @@ private:
         m_rescan = host().addTimer(RESCAN_DELAY,[this] {
             cancelRescan();
 
-            if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME) || iGpuMode() == IGPU_MODE_IGPUONLY)
+            if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME) || DgpuPolicy::released(drivers()))
             {
                 return;
             }
@@ -353,19 +434,6 @@ private:
         }
     }
 
-    int iGpuMode()
-    {
-        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
-        {
-            return IGPU_MODE_DEFAULT;
-        }
-
-        const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-
-        return gameZone.m_igpuMode.m_current_value.empty() ? IGPU_MODE_DEFAULT
-                                                           : SysFsDataProvider::getOptionalData(gameZone.m_igpuMode.m_current_value).value_or("0").trimmed().toInt();
-    }
-
     bool dgpuPresent()
     {
         if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
@@ -376,6 +444,10 @@ private:
         return !SysFsDriverLegionGameZone::GameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME)).m_dgpu.m_device.empty();
     }
 
+    /*
+     * The services started SERVICES_DELAY later (the NVIDIA driver bound), in Default also the power management of the
+     * dGPU on again (its driver of the runtime PM follows the PCI bus by then)
+     */
     void scheduleServicesStart()
     {
         cancelServicesStart();
@@ -383,10 +455,17 @@ private:
         m_servicesStart = host().addTimer(SERVICES_DELAY,[this] {
             cancelServicesStart();
 
-            if(iGpuMode() != IGPU_MODE_IGPUONLY && dgpuPresent())
+            if(DgpuPolicy::released(drivers()) || !dgpuPresent())
             {
-                nvidiaServices(true);
+                return;
             }
+
+            if(!DgpuPolicy::keptPowered(drivers()))
+            {
+                restorePowerManagement();
+            }
+
+            nvidiaServices(true);
         });
     }
 
@@ -400,7 +479,7 @@ private:
     }
 
     /*
-     * The services of NVIDIA holding the dGPU: stopped (iGPU only), started again when they are enabled (the failed state
+     * The services of NVIDIA holding the dGPU: stopped (released), started again when they are enabled (the failed state
      * reset: without the dGPU they failed up to their start limit)
      */
     void nvidiaServices(bool run,bool wait = false)
@@ -408,7 +487,7 @@ private:
         LOG_I(QString(run ? "Starting" : "Stopping").append(" the NVIDIA services holding the dGPU (nvidia-powerd, nvidia-persistenced)"));
 
         /*
-         * At the start of the daemon in iGPU only: stopped before the dGPU is removed, the daemon waits (at most
+         * At the start of the daemon released: stopped before the dGPU is removed, the daemon waits (at most
          * SERVICES_STOP_TIMEOUT, the display manager waits for the daemon)
          */
         if(wait && !run)
@@ -453,20 +532,20 @@ private:
         }
 
         const bool present = !gameZone.m_dgpu.m_device.empty();
-        const int  mode    = iGpuMode();
+        const int  mode    = DgpuPolicy::iGpuMode(drivers());
 
         /*
          * iGPU only: notified only while the dGPU is still on the bus in this mode, the retries end when it left the bus
          * or the mode changed
          */
-        if(m_ejecting && (mode != IGPU_MODE_IGPUONLY || !present))
+        if(m_ejecting && (mode != DgpuPolicy::IGPU_MODE_IGPUONLY || !present))
         {
             cancelNotify();
             return;
         }
 
-        // iGPU only without the dGPU: nothing to tell (the firmware would be asked for the dGPU)
-        if(mode == IGPU_MODE_IGPUONLY && !present)
+        // Released without the dGPU: nothing to tell (the firmware would be asked for the dGPU)
+        if(!present && DgpuPolicy::released(mode,DgpuPolicy::acOnline(drivers())))
         {
             return;
         }
@@ -489,13 +568,15 @@ private:
 
     std::optional<bool>             m_acOnline;
     std::optional<Module::TimerId>  m_notify;
-    std::optional<Module::TimerId>  m_release;
+    std::optional<Module::TimerId>  m_checks;
     std::optional<Module::TimerId>  m_servicesStart;
     std::optional<std::chrono::steady_clock::time_point> m_removalStarted;
     std::optional<Module::TimerId>  m_rescan;
     QStringList                     m_lastHolders;      // logged once per change
     int                             m_notifyLeft = 0;
     bool                            m_ejecting   = false;   // the retries of iGPU only
+    bool                            m_released   = false;
+    bool                            m_keptOn     = false;   // power/control "on" set by the daemon (iGPU only, Auto)
 };
 
 }

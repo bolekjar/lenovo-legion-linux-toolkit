@@ -11,6 +11,7 @@
 #include <ProviderModule.h>
 #include <KitLog.h>
 #include <SysFsDataProvider.h>
+#include <DgpuPolicy.h>
 
 #include <Drivers/SysFsDriverCPUXList.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
@@ -31,11 +32,11 @@ namespace LenovoLegionDaemon::Kit {
  *    the adapter, the GPU stays at the power of the battery until powerd starts again (16IAX10H, NVIDIA 615, also
  *    without any change of the daemon),
  *  - after CPUs were switched on / off: powerd reads the MSRs of the CPUs it found at its start ("Error opening msr").
- * Once POWERD_RESTART_DELAY after the last such event, only when the service is enabled (installed); not in the iGPU
- * mode iGPU only of the firmware (the GPU module stops powerd there).
+ * Once POWERD_RESTART_DELAY after the last such event, only when the service is enabled (installed); not while the
+ * dGPU is released or not on the PCI bus (the GPU module stops powerd and starts it again when the dGPU is back).
  *
- * In the iGPU mode iGPU only NVML is closed (released): the firmware removes the dGPU from the system only when nothing
- * holds it.
+ * While the dGPU is released (iGPU only, Auto on the battery: DgpuPolicy) NVML is closed: the dGPU is removed from the
+ * system only when nothing holds it.
  */
 class ModuleNvidiaNvml : public ProviderModule
 {
@@ -52,7 +53,7 @@ public:
 
         auto provider = std::make_unique<DataProviderNvidiaNvml>();
 
-        provider->setReleased([this] { return iGpuOnly(); });
+        provider->setReleased([this] { return DgpuPolicy::released(drivers()); });
 
         setProvider(std::move(provider));
     }
@@ -61,7 +62,7 @@ public:
     {
         ProviderModule::init();
 
-        m_acOnline = acOnline();
+        m_acOnline = DgpuPolicy::acOnline(drivers());
     }
 
     void clean() override
@@ -89,7 +90,7 @@ protected:
             /*
              * The battery reports its changes too: only the adapter connected (offline -> online)
              */
-            const std::optional<bool> online = acOnline();
+            const std::optional<bool> online = DgpuPolicy::acOnline(drivers());
 
             if(online.has_value() && *online && m_acOnline.has_value() && !*m_acOnline)
             {
@@ -123,48 +124,25 @@ protected:
 private:
 
     /*
-     * The power adapter is connected, empty when it is not known (no adapter of type Mains)
+     * The dGPU of the firmware is on the PCI bus (true without the Lenovo driver or the hardware ID of the firmware)
      */
-    std::optional<bool> acOnline()
-    {
-        if(!drivers().isLoaded(SysFsDriverPowerSuplyBattery0::DRIVER_NAME))
-        {
-            return {};
-        }
-
-        const SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0 battery(drivers().getDriverDesriptor(SysFsDriverPowerSuplyBattery0::DRIVER_NAME));
-
-        if(battery.m_acOnline.empty())
-        {
-            return {};
-        }
-
-        const std::optional<QString> online = SysFsDataProvider::getOptionalData(battery.m_acOnline);
-
-        return online.has_value() ? std::optional<bool>(online->trimmed() == "1") : std::nullopt;
-    }
-
-    /*
-     * The iGPU mode of the firmware is iGPU only (the Lenovo driver, no other notebook)
-     */
-    bool iGpuOnly()
+    bool dgpuPresent()
     {
         if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
         {
-            return false;
+            return true;
         }
 
         const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
 
-        return !gameZone.m_igpuMode.m_current_value.empty() &&
-               SysFsDataProvider::getOptionalData(gameZone.m_igpuMode.m_current_value).value_or("0").trimmed() == "1";
+        return gameZone.m_dgpu.m_hwid.empty() || !gameZone.m_dgpu.m_device.empty();
     }
 
     void schedulePowerdRestart(const QString& reason)
     {
-        if(iGpuOnly())
+        if(DgpuPolicy::released(drivers()))
         {
-            LOG_D(QString("nvidia-powerd not restarted in the iGPU mode iGPU only: ").append(reason));
+            LOG_D(QString("nvidia-powerd not restarted, the dGPU is released: ").append(reason));
             return;
         }
 
@@ -172,6 +150,12 @@ private:
 
         m_powerdRestart = host().addTimer(POWERD_RESTART_DELAY,[this,reason] {
             cancelPowerdRestart();
+
+            if(DgpuPolicy::released(drivers()) || !dgpuPresent())
+            {
+                LOG_D(QString("nvidia-powerd not restarted, the dGPU is released or not on the PCI bus: ").append(reason));
+                return;
+            }
 
             LOG_I(QString("Restarting NVIDIA Dynamic Boost (nvidia-powerd): ").append(reason));
 

@@ -9,6 +9,7 @@
 
 #include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
+#include <DgpuPolicy.h>
 
 #include <KitLog.h>
 
@@ -282,7 +283,7 @@ SysFsDataProviderGPUConfig::Fixes SysFsDataProviderGPUConfig::fixes(const SysFsD
     {
         const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
 
-        if(getData(pm.m_control).trimmed() == "on" && !iGpuOnly())
+        if(getData(pm.m_control).trimmed() == "on" && !DgpuPolicy::keptPowered(*m_sysFsDriverManager))
         {
             const std::filesystem::path control = pm.m_control;
 
@@ -291,7 +292,7 @@ SysFsDataProviderGPUConfig::Fixes SysFsDataProviderGPUConfig::fixes(const SysFsD
         }
     }
 
-    if(const auto powerd = system.service("nvidia-powerd","nvidia-powerd"); powerd.m_installed && system.nvidiaLoaded() && !iGpuOnly())
+    if(const auto powerd = system.service("nvidia-powerd","nvidia-powerd"); powerd.m_installed && system.nvidiaLoaded() && !DgpuPolicy::released(*m_sysFsDriverManager))
     {
         if(!powerd.m_enabled)
         {
@@ -489,8 +490,8 @@ void SysFsDataProviderGPUConfig::checkPowerManagement(legion::messages::GpuConfi
     {
         const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
 
-        // iGPU only: kept powered by the daemon until it removes the dGPU
-        if(getData(pm.m_control).trimmed() == "on" && !iGpuOnly())
+        // iGPU only, Auto: kept powered by the daemon (DgpuPolicy)
+        if(getData(pm.m_control).trimmed() == "on" && !DgpuPolicy::keptPowered(*m_sysFsDriverManager))
         {
             add(config,"pci-power-control",WARNING,"The discrete GPU is never powered down (PCI)",
                 "power/control of the PCI device is \"on\": the runtime power management of the kernel is off for the GPU.",
@@ -500,10 +501,10 @@ void SysFsDataProviderGPUConfig::checkPowerManagement(legion::messages::GpuConfi
 
     if(const auto powerd = system.service("nvidia-powerd","nvidia-powerd"); powerd.m_installed && system.nvidiaLoaded())
     {
-        if(iGpuOnly())
+        if(DgpuPolicy::released(*m_sysFsDriverManager))
         {
-            add(config,"dynamic-boost",OK,"nvidia-powerd is stopped for iGPU only",
-                "The GPU mode iGPU only: the daemon stops nvidia-powerd, it would hold the discrete GPU.");
+            add(config,"dynamic-boost",OK,"nvidia-powerd is stopped, the discrete GPU is not used",
+                "The GPU mode iGPU only or Auto on the battery: the daemon stops nvidia-powerd, it would hold the discrete GPU.");
         }
         else if(!powerd.m_enabled)
         {
@@ -522,18 +523,6 @@ void SysFsDataProviderGPUConfig::checkPowerManagement(legion::messages::GpuConfi
             add(config,"dynamic-boost",OK,"nvidia-powerd runs","Dynamic Boost: the power moves between the CPU and the GPU.");
         }
     }
-}
-
-bool SysFsDataProviderGPUConfig::iGpuOnly() const
-{
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
-    {
-        return false;
-    }
-
-    const SysFsDriverLegionGameZone::GameZone gameZone(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-
-    return !gameZone.m_igpuMode.m_current_value.empty() && getData(gameZone.m_igpuMode.m_current_value).trimmed() == "1";
 }
 
 void SysFsDataProviderGPUConfig::checkVariables(legion::messages::GpuConfig &config,const SysFsDriverGpuConfig::Config &system) const

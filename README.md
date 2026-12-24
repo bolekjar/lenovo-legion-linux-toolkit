@@ -81,7 +81,11 @@
   again) and keeps the CPU frequency limits `nvidia-powerd` resets at its start.
 - Frequency of the integrated GPU: minimum, maximum and boost on Intel (i915, xe), minimum and maximum on AMD (amdgpu).
 - GPU Working Mode as in the BIOS: Dynamic with its modes Default, Auto and iGPU (set at once) and Dedicated (G-Sync,
-  after a restart, the application offers to restart); Integrated set in the BIOS is recognized. A firmware with
+  after a restart, the application offers to restart); Integrated set in the BIOS is recognized. In iGPU and in Auto
+  on the battery the daemon removes the discrete GPU from the system once no program holds it (the NVIDIA services
+  stopped, the NVIDIA driver unloaded first); in iGPU and Auto it keeps the GPU powered while it is in the system (the
+  firmware ejects a powered down GPU, which the NVIDIA driver blocks), so in Auto on the charger it is not powered
+  down when idle. A firmware with
   G-Sync only (e.g. Legion 5 15ACH6H) offers Hybrid and Dedicated, a firmware without G-Sync the hybrid modes only.
 
 **RGB keyboard**

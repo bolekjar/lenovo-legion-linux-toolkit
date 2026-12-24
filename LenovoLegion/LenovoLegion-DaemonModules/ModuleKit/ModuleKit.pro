@@ -39,6 +39,7 @@ HEADERS += \
     SysFsDataProvider.h \
     ProviderModule.h \
     CpuGpuLimits.h \
+    DgpuPolicy.h \
     LimitSteps.h \
     EppPolicies.h \
     LastRequest.h \

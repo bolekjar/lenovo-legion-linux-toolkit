@@ -277,7 +277,7 @@ SettingsPage {
                         { value: 0, text: "Default – the discrete GPU used on demand",
                           tooltip: "The discrete GPU is powered down when no application uses it and wakes up for games and other applications which need it." },
                         { value: 2, text: "Auto – the discrete GPU off on the battery",
-                          tooltip: "On the charger the same as Default, on the battery the firmware switches the discrete GPU off." },
+                          tooltip: "On the battery the discrete GPU is switched off: the daemon removes it from the system as soon as no program holds it, the charger brings it back. On the charger it is used on demand, but it stays powered also when no application uses it (the firmware would remove a powered down GPU when the charger is disconnected, which the NVIDIA driver blocks); Default powers it down when idle." },
                         { value: 1, text: "iGPU – the discrete GPU off",
                           tooltip: "The discrete GPU is switched off: the daemon removes it from the system as soon as no program holds it, at the latest at the next start of the system (before the graphical session opens it). Applications use the integrated GPU only; Default or Auto brings it back at once." }
                     ]

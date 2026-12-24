@@ -11,12 +11,14 @@
 #include <ProviderModule.h>
 
 #include <Drivers/SysFsDriverGPURuntimePM.h>
+#include <Drivers/SysFsDriverLegionGameZone.h>
 
 namespace LenovoLegionDaemon::Kit {
 
 /*
  * Runtime power management of the discrete NVIDIA GPU. Not saved: the NVIDIA driver sets it on every start (udev rule),
- * a change in the application is meant for the diagnostics (the GUI warns when it is disabled)
+ * a change in the application is meant for the diagnostics (the GUI warns when it is disabled). Not settable in the GPU
+ * modes iGPU only and Auto: the GPU switch module keeps the GPU powered (DgpuPolicy).
  */
 class ModuleGPURuntimePM : public ProviderModule
 {
@@ -26,6 +28,7 @@ public:
         ProviderModule(host)
     {
         drivers().addDriver(std::make_unique<SysFsDriverGPURuntimePM>());
+        drivers().addDriver(std::make_unique<SysFsDriverLegionGameZone>());
 
         setProvider(std::make_unique<SysFsDataProviderGPURuntimePM>(&drivers()));
     }

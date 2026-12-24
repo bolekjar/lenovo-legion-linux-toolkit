@@ -187,6 +187,12 @@ private slots:
         QVERIFY(uncore != nullptr);
         QCOMPARE(uncore->fix.changes.first().value.toDouble(),800.0);
 
+        // iGPU only / Auto: kept on by the daemon, no finding
+        MapSnapshot keptOn = battery;
+        keptOn.set("GPU_RUNTIME_PM","kept_on",true);
+
+        QVERIFY(find(findings("battery-waste",keptOn),"battery-waste:gpu-runtime-pm") == nullptr);
+
         MapSnapshot charger = battery;
         charger.set("BATTERY","power_adapter",ADAPTER_CONNECTED);
 
@@ -419,6 +425,12 @@ private slots:
 
         QVERIFY(find(findings("measured-gpu",battery),"measured-gpu:awake-on-battery") != nullptr);
         QCOMPARE(metric("measured-dgpu-awake",battery)->text,QString("80 % of the time"));
+
+        // iGPU only / Auto: kept on by the daemon, no finding
+        MapSnapshot keptOn = battery;
+        keptOn.set("GPU_RUNTIME_PM","kept_on",true);
+
+        QVERIFY(find(findings("battery-waste",keptOn),"battery-waste:gpu-runtime-pm") == nullptr);
 
         MapSnapshot charger = battery;
         charger.set("BATTERY","power_adapter",ADAPTER_CONNECTED);

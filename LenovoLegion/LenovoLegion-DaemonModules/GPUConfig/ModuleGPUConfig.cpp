@@ -13,6 +13,7 @@
 #include <Drivers/SysFsDriverGpuConfig.h>
 #include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
+#include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -29,6 +30,7 @@ public:
         drivers().addDriver(std::make_unique<SysFsDriverGpuConfig>());
         drivers().addDriver(std::make_unique<SysFsDriverGPURuntimePM>());
         drivers().addDriver(std::make_unique<SysFsDriverLegionGameZone>());
+        drivers().addDriver(std::make_unique<SysFsDriverPowerSuplyBattery0>());
 
         setProvider(std::make_unique<SysFsDataProviderGPUConfig>(&drivers()));
     }

@@ -7,6 +7,7 @@
  */
 #include "SysFsDataProviderGPURuntimePM.h"
 
+#include <DgpuPolicy.h>
 #include <KitLog.h>
 
 namespace LenovoLegionDaemon::Kit {
@@ -27,6 +28,7 @@ QByteArray SysFsDataProviderGPURuntimePM::serializeAndGetData()
         pm.set_auto_suspend(getData(driver.m_control).trimmed() == "auto");
         pm.set_runtime_status(getData(driver.m_status).trimmed().toStdString());
         pm.set_device(driver.m_device.filename().string());
+        pm.set_kept_on(DgpuPolicy::keptPowered(*m_sysFsDriverManager));
     }
 
     return serializeMessage(pm);
@@ -135,6 +137,7 @@ void SysFsDataProviderGPURuntimePM::settable(legion::messages::GpuRuntimePM &pm,
     pm.clear_device();
     pm.clear_processes();
     pm.clear_device_files();
+    pm.clear_kept_on();
 
     if(!m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
     {
@@ -144,6 +147,14 @@ void SysFsDataProviderGPURuntimePM::settable(legion::messages::GpuRuntimePM &pm,
         }
 
         pm.Clear();
+    }
+    else if(pm.has_auto_suspend() && DgpuPolicy::keptPowered(*m_sysFsDriverManager))
+    {
+        /*
+         * iGPU only, Auto: kept powered by the GPU switch module (DgpuPolicy), a profile does not switch it on
+         */
+        skipField(origin,"GPU runtime power management","kept on by the GPU mode iGPU only / Auto (the firmware would eject the powered down GPU)");
+        pm.clear_auto_suspend();
     }
 }
 

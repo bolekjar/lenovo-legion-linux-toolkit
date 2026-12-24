@@ -44,13 +44,13 @@ QByteArray DataProviderNvidiaNvml::serializeAndGetData()
      * would wake it up. Static data are known after the first open.
      */
     /*
-     * Released for the iGPU mode iGPU only: closed, reported as suspended (the static data of the last open)
+     * Released (iGPU only, Auto on the battery): closed, reported as suspended (the static data of the last open)
      */
     const bool released = m_released && m_released();
 
     if(released && m_device != nullptr)
     {
-        LOG_I("NVML closed: the dGPU is released for the iGPU mode iGPU only");
+        LOG_I("NVML closed: the dGPU is released (iGPU only, Auto on the battery)");
         close();
     }
 

@@ -151,7 +151,7 @@ message GpuRuntimePM
     // A discrete NVIDIA GPU was found (sent only then)
     optional bool   present        = 1 [(legion.ui.field) = { widget: HIDDEN }];
 
-    optional bool   auto_suspend   = 2 [(legion.ui.field) = { label: "Power down when idle", default_value: "true",
+    optional bool   auto_suspend   = 2 [(legion.ui.field) = { label: "Power down when idle", default_value: "true", enabled_when: "kept_on != true",
                                         tooltip: "Runtime power management of the discrete GPU (PCI power/control = auto): in the hybrid mode the GPU is powered down when no application uses it, which saves 5 - 15 W on the battery.\n\nThe NVIDIA driver enables it itself (DynamicPowerManagement); disabled (on) the GPU stays powered all the time. Keep it enabled unless you debug a problem of the GPU. The default is on." }];
     optional string runtime_status = 3 [(legion.ui.field) = { label: "State", widget: LABEL,
                                         tooltip: "active: the GPU is powered (an application uses it, or the power management is disabled)\nsuspended: the GPU is powered down (saves power)\nIn the dGPU only mode (G-Sync) the GPU drives the display and is always active." }];
@@ -181,6 +181,10 @@ message GpuRuntimePM
 
     // The device files of the GPU ("/dev/nvidia0", "/dev/dri/card1", "/dev/dri/renderD128"), sent with the processes
     repeated string  device_files  = 6 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // The GPU mode iGPU only or Auto: the daemon keeps the GPU powered (auto_suspend not settable), the firmware would
+    // eject it powered down while the NVIDIA driver holds it
+    optional bool    kept_on       = 7 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
 /*

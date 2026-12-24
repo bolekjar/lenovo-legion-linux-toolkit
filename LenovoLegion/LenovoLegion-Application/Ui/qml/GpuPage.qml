@@ -55,6 +55,8 @@ SettingsPage {
         }
 
         readonly property bool disabled: runtimePM.available && runtimePM.value("auto_suspend", runtimePM.revision) === false
+        // iGPU only / Auto: the daemon keeps the GPU powered, not a problem to warn about
+        readonly property bool keptOn: runtimePM.available && runtimePM.value("kept_on", runtimePM.revision) === true
 
         Field { source: runtimePM; path: "auto_suspend" }
         Field { source: runtimePM; path: "runtime_status" }
@@ -62,11 +64,22 @@ SettingsPage {
 
         Label {
             Layout.fillWidth: true
-            visible: powerManagement.disabled
+            visible: powerManagement.disabled && !powerManagement.keptOn
             wrapMode: Text.Wrap
             color: theme.modified
             text: "⚠ The discrete GPU is never powered down: it uses power also when no application needs it. "
                 + "The NVIDIA driver normally enables the power management itself; enable it above unless you debug the GPU."
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: powerManagement.keptOn
+            wrapMode: Text.Wrap
+            color: theme.disabledText
+            text: "The GPU mode iGPU only or Auto (Device page): the daemon keeps the discrete GPU powered while it is on the "
+                + "PCI bus, the firmware would otherwise eject the powered down GPU, which the NVIDIA driver blocks. In iGPU only "
+                + "and in Auto on the battery the daemon removes the GPU once no application uses it; use Default for the power "
+                + "down when idle."
         }
     }
 }

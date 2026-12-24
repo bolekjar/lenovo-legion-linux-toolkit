@@ -43,7 +43,9 @@ public:
                                         { "Set the PCIe ASPM policy to default", { { "PCIE_ASPM", "policy", "default" } } }));
         }
 
-        if(snapshot.present("GPU_RUNTIME_PM","auto_suspend") && !snapshot.value("GPU_RUNTIME_PM","auto_suspend").toBool())
+        // iGPU only / Auto: kept on by the daemon (not settable)
+        if(snapshot.present("GPU_RUNTIME_PM","auto_suspend") && !snapshot.value("GPU_RUNTIME_PM","auto_suspend").toBool() &&
+           !(snapshot.present("GPU_RUNTIME_PM","kept_on") && snapshot.value("GPU_RUNTIME_PM","kept_on").toBool()))
         {
             findings.append(makeFinding(key("gpu-runtime-pm"),Severity::Warning,"The discrete GPU never powers down",
                                         "The runtime power management of the discrete GPU is off: the GPU stays powered also when no "
