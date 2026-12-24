@@ -105,8 +105,11 @@ public:
             const std::filesystem::path m_notify;
 
             /*
-             * The dGPU removed from the PCI bus (all functions of its slot: the GPU and its HDMI audio), false with the
-             * error; the kernel unbinds its drivers, the root port powers it down
+             * The dGPU removed from the PCI bus (all functions of its slot: the GPU and its HDMI audio) in a process of
+             * its own, false when it can not be started: the NVIDIA driver unloaded first (the kernel blocks the removal
+             * of the GPU bound to nvidia / nvidia_drm, the remove never returns: measured on Ubuntu), nothing removed when
+             * it is in use; the result is the event of the PCI bus, the steps in the journal (lenovo-legion-daemon). A
+             * removal which blocks anyway blocks only that process.
              */
             bool remove(QString& error) const;
 

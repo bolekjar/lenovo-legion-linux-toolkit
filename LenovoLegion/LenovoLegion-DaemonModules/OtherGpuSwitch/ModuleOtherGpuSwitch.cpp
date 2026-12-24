@@ -36,8 +36,11 @@ namespace LenovoLegionDaemon::Kit {
  * or Auto: systemd starts them only at the boot (no udev rule), without the dGPU they fail (StartLimitBurst of
  * nvidia-powerd, reset first). NVML is closed by the NVIDIA module.
  *
- * The firmware removes the dGPU only when nothing uses it at all (a monitor polling nvidia-smi or a compositor opening
- * every GPU keeps it awake): in iGPU only the daemon removes the dGPU from the PCI bus itself as soon as no process holds
+ * The firmware ejects the dGPU (ACPI Eject Request) in iGPU only once it is powered down (runtime D3), but the NVIDIA
+ * driver with nvidia_drm loaded never finishes its removal (nv_pci_remove waits for its own users, the PCI lock of the
+ * kernel stays held: Ubuntu): in iGPU only the runtime power management of the dGPU is off (power/control "on", the
+ * firmware does not eject it) and the daemon removes the dGPU itself, the NVIDIA driver unloaded first, as soon as no
+ * process holds
  * it (checked every RELEASE_CHECK, never a process killed; at the start of the daemon at once: the daemon is ready for
  * systemd before the display manager starts, the session does not open the dGPU). With Default or Auto the firmware is
  * notified and the PCI bus scanned again: the dGPU is back.
@@ -48,6 +51,7 @@ public:
 
     static constexpr std::chrono::milliseconds NOTIFY_DELAY{5000};
     static constexpr std::chrono::milliseconds RELEASE_CHECK{5000};
+    static constexpr std::chrono::seconds      REMOVAL_WAIT{30};       // a removal started, its result awaited
     static constexpr std::chrono::milliseconds RESCAN_DELAY{3000};
     static constexpr std::chrono::milliseconds SERVICES_DELAY{3000};   // the NVIDIA driver bound to the dGPU
     static constexpr std::chrono::milliseconds SERVICES_STOP_TIMEOUT{10000};
@@ -130,6 +134,8 @@ protected:
         if(event.m_driverName == SysFsDriverLegionGameZone::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::DRIVER_SPECIFIC &&
            event.m_DriverSpecificEventType == "dgpu_presence")
         {
+            m_removalStarted.reset();
+
             if(event.m_DriverSpecificEventValue == "1" && iGpuMode() != IGPU_MODE_IGPUONLY)
             {
                 scheduleServicesStart();
@@ -249,7 +255,23 @@ private:
         if(drivers().isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
         {
             const SysFsDriverGPURuntimePM::RuntimePM pm(drivers().getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
-            const auto                               holders = pm.processes(true);
+
+            /*
+             * Kept powered: the firmware ejects a powered down dGPU itself, which the NVIDIA driver blocks
+             */
+            if(!pm.m_control.empty() && SysFsDataProvider::getOptionalData(pm.m_control).value_or("").trimmed() != "on")
+            {
+                try {
+                    SysFsDataProvider::setData(pm.m_control,std::string_view("on"));
+                    LOG_I("iGPU only: the dGPU kept powered until the daemon removes it (the firmware would eject it while the NVIDIA driver holds it)");
+                }
+                catch(const std::exception& ex)
+                {
+                    LOG_W(QString("iGPU only: the runtime power management of the dGPU can not be switched off: ").append(ex.what()));
+                }
+            }
+
+            const auto holders = pm.processes(true);
 
             if(!holders.empty())
             {
@@ -272,12 +294,24 @@ private:
 
         m_lastHolders.clear();
 
-        LOG_I("iGPU only: no process holds the dGPU, removing it from the PCI bus");
+        /*
+         * The removal runs in its own process (the result is the event of the PCI bus): not started again while it may
+         * still run (the NVIDIA driver in use: the next try after REMOVAL_WAIT)
+         */
+        if(m_removalStarted.has_value() && std::chrono::steady_clock::now() - *m_removalStarted < REMOVAL_WAIT)
+        {
+            return;
+        }
+
+        LOG_I("iGPU only: no process holds the dGPU, unloading the NVIDIA driver and removing the dGPU from the PCI bus (the steps in the journal)");
 
         if(QString error; !gameZone.m_dgpu.remove(error))
         {
             LOG_W(QString("iGPU only: the dGPU can not be removed: ").append(error));
+            return;
         }
+
+        m_removalStarted = std::chrono::steady_clock::now();
     }
 
     /*
@@ -457,6 +491,7 @@ private:
     std::optional<Module::TimerId>  m_notify;
     std::optional<Module::TimerId>  m_release;
     std::optional<Module::TimerId>  m_servicesStart;
+    std::optional<std::chrono::steady_clock::time_point> m_removalStarted;
     std::optional<Module::TimerId>  m_rescan;
     QStringList                     m_lastHolders;      // logged once per change
     int                             m_notifyLeft = 0;

@@ -8,6 +8,7 @@
 
 #include "SysFsDataProviderOtherGpuSwitch.h"
 #include <Drivers/SysFsDriverLegionGameZone.h>
+#include <Drivers/SysFsDriverGPURuntimePM.h>
 
 
 #include <Other.pb.h>
@@ -147,6 +148,21 @@ QByteArray SysFsDataProviderOtherGpuSwitch::deserializeAndSetData(const QByteArr
 
     if(parts.m_iGPUMode && (pending || getData(gameZone.m_igpuMode.m_current_value).toShort() != packedSettings.m_iGPUModeState))
     {
+        /*
+         * iGPU only: the dGPU woken and kept powered first. The firmware ejects a powered down dGPU at once (ACPI Eject
+         * Request of SetIGPUModeStatus), which the NVIDIA driver with nvidia_drm never finishes (the PCI lock of the
+         * kernel stays held); the daemon removes it itself, the NVIDIA driver unloaded first.
+         */
+        if(packedSettings.m_iGPUModeState == IGPU_MODE_IGPUONLY && m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+        {
+            const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
+
+            if(!pm.m_control.empty())
+            {
+                setData(pm.m_control,std::string_view("on"));
+            }
+        }
+
         setData(gameZone.m_igpuMode.m_current_value, packedSettings.m_iGPUModeState);
 
         if(m_iGPUModeWritten)

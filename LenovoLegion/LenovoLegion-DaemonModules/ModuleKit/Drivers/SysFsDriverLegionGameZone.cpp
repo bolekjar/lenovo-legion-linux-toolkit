@@ -13,6 +13,7 @@
 #include <SysFs.h>
 
 #include <QFile>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QTextStream>
 
@@ -210,30 +211,45 @@ bool SysFsDriverLegionGameZone::GameZone::Dgpu::remove(QString &error) const
      */
     const std::string slot = m_device.filename().string().substr(0,m_device.filename().string().rfind('.') + 1);
 
-    std::vector<std::filesystem::path> functions;
-    std::error_code                    listError;
+    std::vector<std::string> functions;
+    std::error_code          listError;
 
     for(const auto& entry : std::filesystem::directory_iterator(m_device.parent_path(),listError))
     {
         if(entry.path().filename().string().starts_with(slot) && std::filesystem::exists(entry.path() / "remove"))
         {
-            functions.push_back(entry.path());
+            functions.push_back(entry.path().string());
         }
     }
 
     std::sort(functions.rbegin(),functions.rend());
 
+    if(functions.empty())
+    {
+        error = "The functions of the dGPU are not found";
+        return false;
+    }
+
+    QString removals;
+
     for(const auto& function : functions)
     {
-        QFile file(QString::fromStdString((function / "remove").string()));
+        removals.append(QString(" '%1/remove'").arg(QString::fromStdString(function)));
+    }
 
-        if(!file.open(QIODevice::WriteOnly) || file.write("1") != 1)
-        {
-            error = QString("%1 can not be removed").arg(QString::fromStdString(function.filename().string()));
-            return false;
-        }
+    /*
+     * The NVIDIA modules unloaded (those loaded), the functions removed; every step to the journal
+     */
+    const QString script = QString(
+        "log() { logger -t lenovo-legion-daemon \"iGPU only: $*\"; }\n"
+        "modules=$(for m in nvidia_drm nvidia_modeset nvidia_uvm nvidia; do [ -d /sys/module/$m ] && echo $m; done)\n"
+        "if [ -n \"$modules\" ] && ! out=$(modprobe -r $modules 2>&1); then log \"the NVIDIA driver is in use, the dGPU is not removed: $out\"; exit 1; fi\n"
+        "for f in%1; do echo 1 > \"$f\" && log \"$(basename $(dirname $f)) removed from the PCI bus\"; done\n").arg(removals);
 
-        LOG_I(QString("Legion Game Zone: %1 removed from the PCI bus").arg(QString::fromStdString(function.filename().string())));
+    if(!QProcess::startDetached("/bin/sh",{ "-c", script }))
+    {
+        error = "The removal of the dGPU can not be started";
+        return false;
     }
 
     return true;

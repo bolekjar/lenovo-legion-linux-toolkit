@@ -282,7 +282,7 @@ SysFsDataProviderGPUConfig::Fixes SysFsDataProviderGPUConfig::fixes(const SysFsD
     {
         const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
 
-        if(getData(pm.m_control).trimmed() == "on")
+        if(getData(pm.m_control).trimmed() == "on" && !iGpuOnly())
         {
             const std::filesystem::path control = pm.m_control;
 
@@ -489,7 +489,8 @@ void SysFsDataProviderGPUConfig::checkPowerManagement(legion::messages::GpuConfi
     {
         const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
 
-        if(getData(pm.m_control).trimmed() == "on")
+        // iGPU only: kept powered by the daemon until it removes the dGPU
+        if(getData(pm.m_control).trimmed() == "on" && !iGpuOnly())
         {
             add(config,"pci-power-control",WARNING,"The discrete GPU is never powered down (PCI)",
                 "power/control of the PCI device is \"on\": the runtime power management of the kernel is off for the GPU.",
