@@ -73,7 +73,7 @@
 - Live clocks, load, VRAM, temperature, power and PCIe link (NVML).
 - GPU and memory clock offsets.
 - Runtime power management of the discrete GPU: its state (active / suspended) and a warning when it is never
-  powered down.
+  powered down (kept on by the daemon in the GPU modes iGPU and Auto, the switch is grayed then).
 - The processes which hold the discrete GPU (they keep it powered), with their video memory while the GPU is awake;
   read without waking the GPU (GPU Details window of the HW monitor).
 - NVIDIA Dynamic Boost after the battery: the firmware disables it on the battery and `nvidia-powerd` does not
@@ -85,8 +85,16 @@
   on the battery the daemon removes the discrete GPU from the system once no program holds it (the NVIDIA services
   stopped, the NVIDIA driver unloaded first); in iGPU and Auto it keeps the GPU powered while it is in the system (the
   firmware ejects a powered down GPU, which the NVIDIA driver blocks), so in Auto on the charger it is not powered
-  down when idle. A firmware with
+  down when idle. The Device page lists the programs which still hold the GPU (a compositor opens every GPU: how to keep
+  it on the integrated one) and asks to log in again when the GPU came back to a running session (the session and
+  Steam use only the GPUs they found at their start). A firmware with
   G-Sync only (e.g. Legion 5 15ACH6H) offers Hybrid and Dedicated, a firmware without G-Sync the hybrid modes only.
+- Check of the system configuration for the discrete GPU (Device page, GPU Configuration; a finding of the Power
+  assistant too): another GPU manager (supergfxd and its leftovers: the blacklist of the NVIDIA driver, the inactive
+  Vulkan driver of NVIDIA), blacklists and udev rules which remove the GPU, the Vulkan driver and the EGL vendor of
+  NVIDIA, DRM modeset, the power management of the driver and of the PCI device, Dynamic Boost (`nvidia-powerd`),
+  global GPU variables, an NVIDIA driver hung in its unload. A fix shows its steps and is applied after confirmation.
+  Do not use `supergfxctl` on a Legion: it does not know the firmware of the notebook, the toolkit sets the GPU modes.
 
 **RGB keyboard**
 - Brightness, device profiles and the logo LED.
@@ -135,8 +143,9 @@
 - The settings are restored by the daemon after a reboot (can be switched off in Settings).
 - Desktop notifications by the notification agent of the session, also when the application is not running: what
   the keys and the firmware change (power mode by Fn+Q, keyboard lighting, camera, Fn lock, touchpad / Windows key,
-  logo light, power adapter), a profile loaded automatically, a low wattage power adapter, the daemon not running,
-  a restart needed after an update; every category can be switched off.
+  logo light, power adapter), a power mode set by another program (e.g. the power profiles of the desktop at the login,
+  with a button to set the previous one again), a profile loaded automatically, a low wattage power adapter, the
+  daemon not running, a restart needed after an update; every category can be switched off.
 - D-Bus interface of the daemon for widgets and scripts: profiles, power profile, every setting as JSON, events.
 - Themes, tray icon, system check on the Help page.
 - Command line tool `lenovo-legion-cli`.
@@ -166,7 +175,7 @@
             │ /run/lenovo-legion/       │ io.github.bolekjar.LenovoLegion
  ┌──────────▼───────────────────────────▼──────────┐
  │ LenovoLegion-Daemon (root, systemd)             │
- │ framework + modules/*.so (27 modules)           │
+ │ framework + modules/*.so (28 modules)           │
  └──────────┬──────────────────────────────────────┘
             │ sysfs, hwmon, powercap, NVML, HID
  ┌──────────▼──────────────────────────────────────┐
@@ -180,7 +189,7 @@
 |---|---|
 | `lenovo_legion` (kernel module, DKMS) | WMI drivers of the Legion firmware: game zone (power profile, touchpad, Win key, GPU mode), other mode (power limits, fan full speed), fan curve, firmware events and keys (input device `Lenovo Legion WMI hotkeys`), ACPI device VPC2004 (conservation mode, rapid charge, USB charging, Fn lock, camera power, the keys of its events: input device `Lenovo Legion VPC hotkeys`), hwmon `legion` (temperatures and fan speeds), `platform_profile`. Loaded automatically on a supported notebook. The points of the fan curve are kept in the limits of the firmware (the default curve may only be raised), a lower curve (down to level 1 for all points) with `options lenovo_legion allow_low_fan_curve=1` in `/etc/modprobe.d/` – the fans then may run slowly under load. |
 | `legion_intel_msr` (kernel module, DKMS) | Intel CPU voltage offsets through the OC mailbox (MSR 0x150), `/sys/class/legion-intel-msr/legion-intel-msr-0/attributes/<plane>_offset/` (the same structure as the firmware attributes of `lenovo_legion`). Independent of the notebook. Undervolt only (down to −150 mV), an overvolt up to +150 mV with `options legion_intel_msr allow_overvolt=1` in `/etc/modprobe.d/`. Only the planes verified on the CPU model and allowed by the CPU are offered (`status`: available, locked, not_verified, not_supported), the others with `allow_unverified=1`. Offsets reset by a resume are written again. |
-| `LenovoLegion-Daemon` | Root service. Reads and writes the hardware, checks the values, restores the settings after a reboot, stores the profiles. Every feature is a module in `/opt/LenovoLegion/modules`; a failing module does not stop the others. |
+| `LenovoLegion-Daemon` | Root service. Reads and writes the hardware, checks the values, restores the settings after a reboot, stores the profiles. Every feature is a module in `/opt/LenovoLegion/modules`; a failing module does not stop the others. It is ready before the display manager starts (the session finds the hardware set). |
 | `LenovoLegion` | The GUI. It runs as a normal user of the group `legion` and talks to the daemon only. |
 | `lenovo-legion-cli` | Command line tool for scripts: a client of the D-Bus interface of the daemon (no root needed for the members of the group `legion`). |
 
@@ -483,7 +492,7 @@ the group `legion`. A change made over D-Bus is shown by the GUI at once.
 |---|---|
 | `….Profiles` | properties `ActiveProfile`, `Profiles`; methods `Load(name)`, `Save(name, description)`, `Delete(name)`; signals `ProfileLoaded(name, reason, skipped)`, `ActiveProfileChanged(name)` |
 | `….Power` | properties `PowerProfile`, `SupportedPowerProfiles`, `OnBattery`, `LowWattageAdapter`; method `SetPowerProfile(name)` (`quiet`, `balanced`, `performance`, `extreme`, `custom`); signal `PowerProfileChanged(name)` |
-| `….Notifications` | signal `Event(category, kind, title, text)`: what the user should see, shown by the notification agent – the changes made by the keys or the firmware (`power-mode`, `keyboard`, `camera`, `fn-lock`, `key-lock`, `logo`, `charger`), `profile` (loaded automatically), `adapter` (low wattage); `Notify(kind, title, text)` only the profile and the adapter (older clients) |
+| `….Notifications` | signal `Event(category, kind, title, text)`: what the user should see, shown by the notification agent – the changes made by the keys or the firmware (`power-mode`, `keyboard`, `camera`, `fn-lock`, `key-lock`, `logo`, `charger`), `profile` (loaded automatically), `adapter` (low wattage); `EventAction(category, kind, title, text, action, label)` the same with a button (`power-mode-external`: another program set the power mode, `power-profile:<name>` sets the previous one again); `Notify(kind, title, text)` only the profile and the adapter (older clients) |
 | `….Data` | every setting and value of the GUI by its data type: property `DataTypes`; methods `Get(type)` (JSON), `GetWith(type, request)` (with the request message of HW_MONITORING, NVIDIA_NWML, RGB_CONTROLLER, GPU_RUNTIME_PM: the histories, the state of the LEDs, the processes of the GPU – these only for root and the group `legion`), `Set(type, json)` (only the fields to change, checked as a change in the GUI; the values skipped by the daemon are the error of the reply; RGB_CONTROLLER takes the fields of `RGBControllerSetRequest`, e.g. `profile.current`, `britness.current`); signal `Changed(type)` |
 
 ```bash
@@ -581,6 +590,28 @@ to disable Dynamic Boost DC controller") and `nvidia-powerd` does not enable it 
 restarts `nvidia-powerd` 3 s after the charger is connected (and after threads are switched on / off). The unit of
 NVIDIA allows only 5 starts per boot, the daemon resets the counter (`systemctl reset-failed`); a disabled
 `nvidia-powerd` is not started.
+
+**The discrete GPU stays in the system in the GPU mode iGPU**
+The daemon removes it only when no program holds it (it never closes a program); the Device page lists them. A
+compositor opens every GPU: keep it on the integrated one (Hyprland `env = AQ_DRM_DEVICES,<card>`, KWin
+`KWIN_DRM_DEVICES=<card>`, wlroots `WLR_DRM_DEVICES=<card>`, the card of the iGPU in `ls -l /dev/dri/by-path/`); a
+monitoring tool calling `nvidia-smi` keeps it awake too. At the next boot the daemon removes it before the graphical
+session starts.
+
+**A game shows a white window after iGPU → Default**
+The discrete GPU came back to a running session: Xwayland, the compositor and Steam use only the GPUs they found at
+their start. Log out and in again and restart Steam (the Device page asks for it).
+
+**GPU Configuration: The NVIDIA driver hangs in its unload**
+A bug of the NVIDIA driver (620): it deadlocks when the firmware notifies it (power mode, GPU limits) while it is
+unloaded. The discrete GPU stays until a restart (it may need a long press of the power button); the daemon does not
+try again.
+
+**The power mode changes at the login**
+Another program set it, usually the power profiles of the desktop through power-profiles-daemon (e.g. the Omarchy
+shell sets its profile of the power source at every login and at a change of the charger). The daemon does not
+change it back (who set it is not known), the notification *Power mode changed by another program* offers the
+previous mode; change the setting of that program to keep yours.
 
 **E-cores limited to their base frequency after threads were switched on**
 A kernel bug before commit `a636989f93b4` ("cpufreq: intel_pstate: Refresh cpuinfo.max_freq when a CPU goes

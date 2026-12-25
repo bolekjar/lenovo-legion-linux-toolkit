@@ -215,12 +215,13 @@ shown separately on hybrid Intel CPUs
 - **CPU Power** – power state of the CPU (Intel P-State or AMD P-State: mode, turbo / boost, energy performance \
 preference), the Intel uncore frequency, the TCC offset (throttling temperature) and the CPU voltage offsets
 - **GPU** – NVIDIA GPU and memory clock offsets with presets, the integrated GPU frequency and the power management of the \
-discrete GPU
+discrete GPU (*Power down when idle* is grayed in the GPU modes iGPU and Auto: the daemon keeps the GPU powered, the \
+firmware would eject a powered down GPU, which the NVIDIA driver blocks)
 - **System** – power saving of the platform: PCIe ASPM policy
 - **Power** – CPU and GPU power limits and temperature limits of the current power profile
 - **Fan Curve** – fan curve with 10 points (drag the points, the curve stays rising and in the limits of the \
 firmware), labeled by the sensor temperatures of the points; fan full speed
-- **Device** – touchpad, Windows key, Fn lock, camera power, display overdrive, battery conservation mode (charging stops at about 80 %), rapid charge, USB charging when off, turning the notebook on (Instant Boot by the charger or USB-C, Flip to Start by opening the lid) and the GPU Working Mode as in the BIOS (Dynamic with its modes Default, Auto and iGPU set at once; Dedicated after a restart, a banner offers it; Integrated is set in the BIOS only, then only Dedicated can be chosen)
+- **Device** – touchpad, Windows key, Fn lock, camera power, display overdrive, battery conservation mode (charging stops at about 80 %), rapid charge, USB charging when off, turning the notebook on (Instant Boot by the charger or USB-C, Flip to Start by opening the lid) and the GPU Working Mode as in the BIOS (Dynamic with its modes Default, Auto and iGPU set at once; Dedicated after a restart, a banner offers it; Integrated is set in the BIOS only, then only Dedicated can be chosen). In iGPU and in Auto on the battery the daemon removes the discrete GPU from the system once no program holds it (it never closes one): the page lists the programs which still hold it. When the GPU came back to a running session (iGPU → Default) the page asks to log in again: the session and Steam use only the GPUs they found at their start. **GPU Configuration** checks the system for the discrete GPU (another GPU manager such as supergfxd and its leftovers, blacklists, the Vulkan and EGL drivers of NVIDIA, power management, Dynamic Boost, global GPU variables); **Fix** shows the steps and applies them after confirmation
 
 Tabs with the Lenovo icon need the Lenovo Legion kernel driver; without it they are shown grayed with the reason." },
 
@@ -333,8 +334,9 @@ theme is applied at once to all pages.
 
 **Notification Agent** – the agent of your session (started at the login) shows desktop notifications, also when \
 the application is not running: what the keys and the firmware change (power mode by Fn+Q, keyboard lighting, \
-camera, Fn lock, touchpad / Windows key, logo light, the power adapter – off by default), a profile loaded by the \
-automatic switching, a low wattage power adapter, the daemon not running and a restart needed after an update. The \
+camera, Fn lock, touchpad / Windows key, logo light, the power adapter – off by default), a power mode set by another \
+program (e.g. the power profiles of the desktop at the login; its button sets the previous mode again), a profile loaded \
+by the automatic switching, a low wattage power adapter, the daemon not running and a restart needed after an update. The \
 switch Desktop notifications turns the agent off, every category can be switched off; changes made in the application \
 or by a profile are not told.
 
@@ -418,6 +420,28 @@ your own risk; a write the CPU ignores then grays the plane out. A profile with 
 charger is connected. The daemon restarts `nvidia-powerd` 3 s after the charger is connected and after threads are \
 switched on / off; `nvidia-powerd` itself resets the maximal CPU frequency when it starts, the daemon sets its own \
 maximum again.
+
+**The discrete GPU stays in the system in the GPU mode iGPU**
+
+- The daemon removes it only when no program holds it; Device lists them. A compositor opens every GPU: keep it on \
+the integrated one (Hyprland `env = AQ_DRM_DEVICES,<card>`, KWin `KWIN_DRM_DEVICES`, wlroots `WLR_DRM_DEVICES`; the \
+card of the iGPU in `ls -l /dev/dri/by-path/`). A tool calling `nvidia-smi` keeps it awake too. At the next boot the \
+daemon removes it before the graphical session starts.
+
+**A game shows a white window after iGPU → Default**
+
+- The GPU came back to a running session: log out and in again and restart Steam.
+
+**GPU Configuration: The NVIDIA driver hangs in its unload**
+
+- A bug of the NVIDIA driver (an ACPI notification of the firmware while it is unloaded). Restart the system (maybe \
+by a long press of the power button); the daemon does not try again.
+
+**The power mode changes at the login**
+
+- Another program set it, usually the power profiles of the desktop (power-profiles-daemon, e.g. the Omarchy shell at \
+every login and at a change of the charger). The daemon does not change it back; the notification offers the previous \
+mode. Change the setting of that program to keep yours.
 
 **E-cores limited to their base frequency after threads were switched on**
 
