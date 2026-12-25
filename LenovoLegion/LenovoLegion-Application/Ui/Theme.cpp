@@ -67,6 +67,15 @@ void Theme::setTheme(ApplicationSettings::ThemeType theme)
         m_listItemSelected          = QColor("#d8d8d8");
         m_listText                  = QColor("#000000");
         m_listSelectedText          = QColor("#000000");
+        // History charts (HistoryChart.qml)
+        m_chartBackground           = QColor("#e3eef8");
+        m_chartBar                  = QColor("#007acc");
+        m_chartText                 = QColor("#2d2d30");
+        m_chartGrid                 = QColor("#b9cde0");
+        m_chartWarningBar           = QColor("#c25e00");
+        m_chartCriticalBar          = QColor("#d62828");
+        m_chartWarningText          = QColor("#8a4b00");
+        m_chartCriticalText         = QColor("#a00000");
         break;
 
     case ApplicationSettings::ThemeType::GrayTheme:
@@ -105,6 +114,15 @@ void Theme::setTheme(ApplicationSettings::ThemeType theme)
         m_listItemSelected          = QColor("#434343");
         m_listText                  = QColor("#ffffff");
         m_listSelectedText          = QColor("#ffffff");
+        // History charts (HistoryChart.qml)
+        m_chartBackground           = QColor("#4a4a4a");
+        m_chartBar                  = QColor("#9fd4a8");
+        m_chartText                 = QColor("#f0f0f0");
+        m_chartGrid                 = QColor("#6a6a6a");
+        m_chartWarningBar           = QColor("#ffb347");
+        m_chartCriticalBar          = QColor("#ff8f8f");
+        m_chartWarningText          = QColor("#ffc078");
+        m_chartCriticalText         = QColor("#ffb3b3");
         break;
 
     case ApplicationSettings::ThemeType::DarkTheme:
@@ -143,6 +161,15 @@ void Theme::setTheme(ApplicationSettings::ThemeType theme)
         m_listItemSelected          = QColor("#434343");
         m_listText                  = QColor("#d5d5d5");
         m_listSelectedText          = QColor("#ffffff");
+        // History charts (HistoryChart.qml)
+        m_chartBackground           = QColor("#252526");
+        m_chartBar                  = QColor("#ff8800");
+        m_chartText                 = QColor("#e0e0e0");
+        m_chartGrid                 = QColor("#3e3e42");
+        m_chartWarningBar           = QColor("#ffd43b");
+        m_chartCriticalBar          = QColor("#ff4d4d");
+        m_chartWarningText          = QColor("#ffd43b");
+        m_chartCriticalText         = QColor("#ff8a8a");
         break;
 
     case ApplicationSettings::ThemeType::NoTheme:
@@ -199,6 +226,19 @@ void Theme::setTheme(ApplicationSettings::ThemeType theme)
         m_listItemSelected          = palette.color(QPalette::Highlight);
         m_listText                  = palette.color(QPalette::Text);
         m_listSelectedText          = palette.color(QPalette::HighlightedText);
+        // History charts: a tint of the highlight on the base, the levels by a light / dark palette
+        {
+            const bool dark = palette.color(QPalette::Base).lightnessF() < 0.5;
+
+            m_chartBackground   = mix(palette.color(QPalette::Highlight),palette.color(QPalette::Base),0.15);
+            m_chartBar          = palette.color(QPalette::Highlight);
+            m_chartText         = palette.color(QPalette::Text);
+            m_chartGrid         = mix(palette.color(QPalette::Text),m_chartBackground,0.25);
+            m_chartWarningBar   = QColor(dark ? "#ffd43b" : "#c25e00");
+            m_chartCriticalBar  = QColor(dark ? "#ff4d4d" : "#d62828");
+            m_chartWarningText  = QColor(dark ? "#ffd43b" : "#8a4b00");
+            m_chartCriticalText = QColor(dark ? "#ff8a8a" : "#a00000");
+        }
         m_radius             = 4;
         m_inputRadius        = 2;
         m_fontPixelSize      = QGuiApplication::font().pixelSize() > 0 ? QGuiApplication::font().pixelSize() : 13;

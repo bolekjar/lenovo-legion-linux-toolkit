@@ -58,6 +58,14 @@ class Theme : public QObject
     Q_PROPERTY(QColor  listItemSelected READ listItemSelected NOTIFY changed)   // selected item of a list
     Q_PROPERTY(QColor  listText READ listText NOTIFY changed)   // text of a list
     Q_PROPERTY(QColor  listSelectedText READ listSelectedText NOTIFY changed)   // text of a selected item
+    Q_PROPERTY(QColor  chartBackground READ chartBackground NOTIFY changed)   // background of a history chart
+    Q_PROPERTY(QColor  chartBar READ chartBar NOTIFY changed)   // bar of a normal value
+    Q_PROPERTY(QColor  chartText READ chartText NOTIFY changed)   // title, value and axis labels of a chart
+    Q_PROPERTY(QColor  chartGrid READ chartGrid NOTIFY changed)   // grid of a chart
+    Q_PROPERTY(QColor  chartWarningBar READ chartWarningBar NOTIFY changed)   // bar above the warning threshold
+    Q_PROPERTY(QColor  chartCriticalBar READ chartCriticalBar NOTIFY changed)   // bar above the critical threshold
+    Q_PROPERTY(QColor  chartWarningText READ chartWarningText NOTIFY changed)   // value above the warning threshold
+    Q_PROPERTY(QColor  chartCriticalText READ chartCriticalText NOTIFY changed)   // value above the critical threshold
     Q_PROPERTY(QColor  buttonChecked    READ buttonChecked    NOTIFY changed)   // checked push button (QPushButton:checked)
     Q_PROPERTY(QColor  modified         READ modified         CONSTANT)         // label of a changed value not applied yet
     Q_PROPERTY(int     radius           READ radius           NOTIFY changed)
@@ -106,6 +114,14 @@ public:
     QColor listItemSelected() const { return m_listItemSelected; }
     QColor listText() const { return m_listText; }
     QColor listSelectedText() const { return m_listSelectedText; }
+    QColor chartBackground() const { return m_chartBackground; }
+    QColor chartBar() const { return m_chartBar; }
+    QColor chartText() const { return m_chartText; }
+    QColor chartGrid() const { return m_chartGrid; }
+    QColor chartWarningBar() const { return m_chartWarningBar; }
+    QColor chartCriticalBar() const { return m_chartCriticalBar; }
+    QColor chartWarningText() const { return m_chartWarningText; }
+    QColor chartCriticalText() const { return m_chartCriticalText; }
     /*
      * The change color of the former widget pages (#995e5e), for all themes
      */
@@ -156,6 +172,14 @@ private:
     QColor m_listItemSelected;
     QColor m_listText;
     QColor m_listSelectedText;
+    QColor m_chartBackground;
+    QColor m_chartBar;
+    QColor m_chartText;
+    QColor m_chartGrid;
+    QColor m_chartWarningBar;
+    QColor m_chartCriticalBar;
+    QColor m_chartWarningText;
+    QColor m_chartCriticalText;
     int    m_radius;
     int    m_inputRadius;
     int    m_fontPixelSize;

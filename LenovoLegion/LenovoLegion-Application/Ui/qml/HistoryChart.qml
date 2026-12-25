@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 // Rolling bar chart of the last 100 values the same as HWMonitor of the widget pages (or of a longer window: the history
 // of a value per second, 100 bars of the maximum of their part, the peaks stay visible):
-// gray background, white bars (orange / red above the warning / critical thresholds), grid with axis labels (values, time),
+// the colors of the theme (chart*: background, bars, the warning / critical levels), grid with axis labels (values, time),
 // title with the current value ("%1" in the title) and an optional badge (e.g. a temperature), tool tip
 import QtQuick
 import QtQuick.Controls
@@ -26,9 +26,9 @@ Rectangle {
     property real   warning: NaN
     property real   critical: NaN
 
-    // Colors of the levels: bars (on the gray background) and the value text (darker, readable on the gray)
-    readonly property var barColors:  ({ "normal": "white", "warning": "#ffb347", "critical": "#ff5c5c" })
-    readonly property var textColors: ({ "normal": "black", "warning": "#7a3e00", "critical": "#9a0000" })
+    // Colors of the levels by the theme: the bars and the value text (readable on the background of the chart)
+    readonly property var barColors:  ({ "normal": theme.chartBar, "warning": theme.chartWarningBar, "critical": theme.chartCriticalBar })
+    readonly property var textColors: ({ "normal": theme.chartText, "warning": theme.chartWarningText, "critical": theme.chartCriticalText })
 
     function level(value) {
         if (!isNaN(critical) && value >= critical)
@@ -126,11 +126,17 @@ Rectangle {
     onWarningChanged: canvas.requestPaint()
     onCriticalChanged: canvas.requestPaint()
 
+    // Painted again with the colors of another theme
+    Connections {
+        target: theme
+
+        function onChanged() { canvas.requestPaint() }
+    }
+
     onMinimumChanged: canvas.requestPaint()
     onMaximumChanged: canvas.requestPaint()
 
-    // Colors of the widget page (QChart background 0x999999, white bar set), not part of the themes
-    color: "#999999"
+    color: theme.chartBackground
     radius: 4
 
     // Title: one line ("Core Clock [1565 MHz]"), or in narrow charts the name and below it the current value
@@ -173,7 +179,7 @@ Rectangle {
                 text: chart.badge
                 font.pixelSize: theme.fontPixelSize
                 font.features: { "tnum": 1 }
-                color: chart.textColors[chart.badgeLevel] ?? "black"
+                color: chart.textColors[chart.badgeLevel] ?? theme.chartText
             }
         }
 
@@ -186,7 +192,7 @@ Rectangle {
 
             text: chart.title.split(" [")[0]
             font.pixelSize: theme.fontPixelSize
-            color: "black"
+            color: theme.chartText
         }
 
         Text {
@@ -230,7 +236,7 @@ Rectangle {
                 values.push((chart.maximum - (chart.maximum - chart.minimum) * line / 4).toFixed(decimals))
 
             context.font = "9px sans-serif"
-            context.fillStyle = "#202020"
+            context.fillStyle = theme.chartText
 
             let labelWidth = 0
 
@@ -258,7 +264,7 @@ Rectangle {
             context.fillText("0 s", width, bottom + 2)
 
             // Grid: 4 rows of the value axis, columns of about the same size (square cells in narrow and wide charts)
-            context.strokeStyle = "#b8b8b8"
+            context.strokeStyle = theme.chartGrid
             context.lineWidth = 1
             context.beginPath()
 
