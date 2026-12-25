@@ -9,6 +9,7 @@
 
 #include "../SysFsDriver.h"
 
+#include <chrono>
 #include <utility>
 #include <vector>
 
@@ -77,6 +78,9 @@ public:
 
     void init() override;
 
+    // A DRM card added / removed: the iGPU searched again, RELOADED when it changed
+    void handleKernelEvent(const KernelEvent::Event& event) override;
+
 private:
 
     void addThrottleReasons(const std::filesystem::path& directory,const std::string& prefix);
@@ -86,6 +90,9 @@ private:
 public:
 
     static constexpr const char* DRIVER_NAME =  "__system_igpu_frequency__";
+
+    static constexpr std::chrono::milliseconds CARD_WAIT_STEP{50};    // the files of the GTs after the add event of the card
+    static constexpr int                       CARD_WAIT_TRIES = 20;
 };
 
 }

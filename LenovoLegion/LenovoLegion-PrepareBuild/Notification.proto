@@ -74,6 +74,7 @@ message Notification
         DGPU_PRESENCE_CHANGED                   = 22 [(legion.ui.reload) = "OTHER_GPU_SWITCH,GPU_RUNTIME_PM,GPU_CONFIG,NVIDIA_NWML,POWER_STATISTICS"];   // the dGPU removed from / plugged into the PCI bus by the firmware
         NVIDIA_GPU_AVAILABLE                    = 23 [(legion.ui.reload) = "NVIDIA_NWML"];   // NVML opened for the first time (the dGPU back after iGPU only, its driver bound later than the PCI event)
         POWER_MODE_CHANGED_EXTERNALLY           = 24 [(legion.ui.reload) = "POWER_PROFILE,CPU_POWER,GPU_POWER,FAN_CURVE,FAN_OPTION"];   // another program set the power mode (not the daemon, not Fn+Q): power_mode, previous_power_mode
+        IGPU_FREQUENCY_CHANGED                  = 25 [(legion.ui.reload) = "IGPU_FREQUENCY"];   // the card of the iGPU found (its driver registered it after the start of the daemon) or gone
     }
 
 

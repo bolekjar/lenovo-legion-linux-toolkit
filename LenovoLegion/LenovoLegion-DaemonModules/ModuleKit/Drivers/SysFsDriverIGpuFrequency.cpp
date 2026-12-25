@@ -13,11 +13,71 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <thread>
 #include <vector>
 
 namespace LenovoLegionDaemon::Kit {
 
-SysFsDriverIGpuFrequency::SysFsDriverIGpuFrequency() : SysFsDriver(DRIVER_NAME,"/sys/class/drm",{}) {}
+// The DRM cards: the driver of the iGPU may register its card after the start of the daemon (Ubuntu, BIOS Integrated: i915
+// 0.7 s later), it is searched again when a card comes or goes
+SysFsDriverIGpuFrequency::SysFsDriverIGpuFrequency() : SysFsDriver(DRIVER_NAME,"/sys/class/drm",{"drm",{}}) {}
+
+void SysFsDriverIGpuFrequency::handleKernelEvent(const KernelEvent::Event &event)
+{
+    if(m_blockKernelEvent || (event.m_action != "add" && event.m_action != "remove"))
+    {
+        return;
+    }
+
+    // A card, not its connectors (card1-eDP-1) or the render nodes
+    const std::string name = event.m_sysName.toStdString();
+
+    if(!name.starts_with("card") || name.find('-') != std::string::npos)
+    {
+        return;
+    }
+
+    const std::filesystem::path before = m_descriptor.value("i915",m_descriptor.value("xe",m_descriptor.value("amdgpu")));
+
+    init();
+
+    /*
+     * i915 registers the card (its add event) before the files of its GTs: a card of an iGPU driver is awaited shortly
+     */
+    if(event.m_action == "add" && !isLoaded())
+    {
+        const std::filesystem::path driver = std::filesystem::path(m_path) / name / "device" / "driver";
+        std::error_code             error;
+        const std::string           bound  = std::filesystem::read_symlink(driver,error).filename().string();
+
+        for(int i = 0; i < CARD_WAIT_TRIES && (bound == "i915" || bound == "xe" || bound == "amdgpu") && !isLoaded(); ++i)
+        {
+            std::this_thread::sleep_for(CARD_WAIT_STEP);
+            init();
+        }
+    }
+
+    const std::filesystem::path after = m_descriptor.value("i915",m_descriptor.value("xe",m_descriptor.value("amdgpu")));
+
+    if(before == after)
+    {
+        return;
+    }
+
+    LOG_I(QString("iGPU frequency: ").append(after.empty() ? QString("the card of the iGPU is gone") : QString("the card of the iGPU found: ").append(after.c_str())));
+
+    if(!after.empty())
+    {
+        validate();
+    }
+
+    emit kernelEvent({
+        .m_driverName = DRIVER_NAME,
+        .m_action = SubsystemEvent::Action::RELOADED,
+        .m_DriverSpecificEventType = "reloaded",
+        .m_DriverSpecificEventValue = {}
+    });
+}
 
 void SysFsDriverIGpuFrequency::addThrottleReasons(const std::filesystem::path &directory, const std::string &prefix)
 {

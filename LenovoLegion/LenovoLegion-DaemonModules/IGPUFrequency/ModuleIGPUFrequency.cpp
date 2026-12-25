@@ -17,7 +17,8 @@
 namespace LenovoLegionDaemon::Kit {
 
 /*
- * Frequency of the integrated GPU (Intel, AMD), saved with the settings
+ * Frequency of the integrated GPU (Intel, AMD), saved with the settings. Owns notification IGPU_FREQUENCY_CHANGED: the
+ * card of the iGPU found after the start of the daemon (its driver registers it later) or gone.
  */
 class ModuleIGPUFrequency : public ProviderModule
 {
@@ -37,6 +38,16 @@ public:
     }
 
 protected:
+
+    std::optional<legion::messages::Notification> notificationFor(const SysFsDriver::SubsystemEvent& event) override
+    {
+        if(event.m_driverName == SysFsDriverIGpuFrequency::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::RELOADED)
+        {
+            return notification(legion::messages::Notification::IGPU_FREQUENCY_CHANGED);
+        }
+
+        return {};
+    }
 
     QByteArray readSettings(const Module::ISettingsStorage& storage) override
     {
