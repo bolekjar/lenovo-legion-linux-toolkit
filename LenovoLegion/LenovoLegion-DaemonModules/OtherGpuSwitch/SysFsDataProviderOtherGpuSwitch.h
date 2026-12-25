@@ -48,6 +48,11 @@ public:
      */
     void setIGPUModeWritten(std::function<void(int)> callback) { m_iGPUModeWritten = std::move(callback); }
 
+    /*
+     * The dGPU came onto the PCI bus (seconds since the epoch), empty while it is not on the bus (dgpu_plugged_time)
+     */
+    void setDgpuPlugged(std::optional<quint64> time) { m_dgpuPlugged = time; }
+
 
     virtual QByteArray serializeAndGetData()                    override;
     virtual QByteArray deserializeAndSetData(const QByteArray&) override;
@@ -117,6 +122,8 @@ private:
     std::optional<legion::messages::GpuSwitchValue_HybridModeState> m_active;
 
     std::function<void(int)> m_iGPUModeWritten;
+
+    std::optional<quint64>   m_dgpuPlugged;
 
 public:
 

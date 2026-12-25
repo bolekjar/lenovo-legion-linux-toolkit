@@ -57,6 +57,11 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
 
             gpuSwitchMsg.set_dgpu_disabled(disabled);
 
+            if(m_dgpuPlugged.has_value())
+            {
+                gpuSwitchMsg.set_dgpu_plugged_time(*m_dgpuPlugged);
+            }
+
             if(disabled)
             {
                 gpuSwitchMsg.set_current(legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_BIOS_INTEGRATED);
@@ -191,6 +196,7 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
     gpuSwitch.clear_restart_required();
     gpuSwitch.clear_dgpu_disabled();
     gpuSwitch.clear_settable_modes();
+    gpuSwitch.clear_dgpu_plugged_time();
 
     if(!gpuSwitch.has_current())
     {

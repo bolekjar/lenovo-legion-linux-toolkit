@@ -79,6 +79,11 @@ message GpuSwitchValue
     // Read only: the modes shown now in the order of the radio buttons (all; with the dGPU switched off in the BIOS
     // Integrated Only (BIOS), which is shown as the current one, and dGPU only)
     repeated HybridModeState settable_modes = 5 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // Read only: the dGPU came onto the PCI bus while the daemon runs (back after iGPU only or Auto on the battery),
+    // seconds since the epoch, not set while it is not on the bus. A graphical session started before does not use it
+    // (Xwayland opens the GPUs at its start only): the GUI asks to log in again.
+    optional uint64            dgpu_plugged_time = 6 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
 

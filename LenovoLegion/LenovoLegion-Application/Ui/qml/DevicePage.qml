@@ -310,6 +310,50 @@ SettingsPage {
             }
         }
 
+        // The discrete GPU came back (Default / Auto after iGPU only) after the graphical session started: Xwayland opens the
+        // GPUs at its start only, games on the discrete GPU show a white window; log in again (and restart Steam)
+        Rectangle {
+            id: sessionWithoutDgpu
+
+            readonly property real plugged: Number(gpuSwitch.value("dgpu_plugged_time", gpuSwitch.revision) ?? 0)
+
+            Layout.fillWidth: true
+            Layout.topMargin: 8
+            visible: gpuControl.supported && (gpuControl.mode === 0 || gpuControl.mode === 2)
+                     && plugged > 0 && appState.sessionStarted > 0 && appState.sessionStarted < plugged
+            implicitHeight: sessionColumn.implicitHeight + 24
+            radius: theme.radius
+            color: theme.base
+            border.width: 1
+            border.color: "#ffb347"
+
+            ColumnLayout {
+                id: sessionColumn
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 12
+                spacing: 6
+
+                Label {
+                    Layout.fillWidth: true
+                    text: "⚠ Log out and log in again to use the discrete GPU"
+                    font.bold: true
+                    color: "#ffb347"
+                    wrapMode: Text.Wrap
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: "The discrete GPU came back after the graphical session started. The session (Xwayland, the "
+                        + "compositor) uses only the GPUs it found at its start: games on the discrete GPU show a white or "
+                        + "black window. Log out and log in again, and restart Steam (it found only the integrated GPU too)."
+                }
+            }
+        }
+
         // iGPU only while the discrete GPU is still in the system: the firmware removes it when nothing uses it, the
         // processes which hold it (the daemon itself releases NVML and stops the NVIDIA services); a compositor holds it
         // while it runs: how to keep it on the integrated GPU

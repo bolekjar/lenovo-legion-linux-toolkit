@@ -25,6 +25,9 @@ class AppState : public QObject
 
     Q_PROPERTY(bool    connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(QString version   READ version   CONSTANT)
+    // Start of the graphical session (seconds since the epoch, 0 unknown): the oldest of its display sockets
+    // ($XDG_RUNTIME_DIR/$WAYLAND_DISPLAY, /tmp/.X11-unix/X<n> of $DISPLAY: Xwayland); a dGPU plugged in later is not used
+    Q_PROPERTY(qint64  sessionStarted READ sessionStarted CONSTANT)
 
 public:
 
@@ -32,6 +35,7 @@ public:
 
     bool    connected() const;
     QString version() const;
+    qint64  sessionStarted() const;
 
     void setConnected(bool connected);
 
@@ -64,6 +68,7 @@ signals:
 private:
 
     bool                   m_connected = false;
+    qint64                 m_sessionStarted = 0;
     QString                m_version;
     std::function<void ()> m_reconnect;
     std::function<void ()> m_quit;

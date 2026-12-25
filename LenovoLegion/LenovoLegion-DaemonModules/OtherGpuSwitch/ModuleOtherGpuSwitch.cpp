@@ -17,6 +17,7 @@
 
 #include <KitLog.h>
 
+#include <QDateTime>
 #include <QProcess>
 
 #include <thread>
@@ -73,6 +74,8 @@ public:
         drivers().addDriver(std::make_unique<SysFsDriverGPURuntimePM>());
 
         auto provider = std::make_unique<SysFsDataProviderOtherGpuSwitch>(&drivers());
+
+        m_provider = provider.get();
 
         provider->setIGPUModeWritten([this](int mode) {
             if(DgpuPolicy::keptPowered(mode))
@@ -154,6 +157,10 @@ protected:
         if(event.m_driverName == SysFsDriverLegionGameZone::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::DRIVER_SPECIFIC &&
            event.m_DriverSpecificEventType == "dgpu_presence")
         {
+            // A graphical session started before does not use it (the GUI asks to log in again)
+            m_provider->setDgpuPlugged(event.m_DriverSpecificEventValue == "1" ? std::optional<quint64>(QDateTime::currentSecsSinceEpoch())
+                                                                               : std::nullopt);
+
             if(event.m_DriverSpecificEventValue == "1")
             {
                 if(DgpuPolicy::keptPowered(drivers()))
@@ -625,6 +632,7 @@ private:
     bool                            m_released   = false;
     bool                            m_keptOn     = false;   // power/control "on" set by the daemon (iGPU only, Auto)
     bool                            m_removalHung = false;  // the NVIDIA driver hangs in its unload: no other try
+    SysFsDataProviderOtherGpuSwitch* m_provider  = nullptr;  // owned by ProviderModule
 };
 
 }
