@@ -136,7 +136,10 @@ Rectangle {
     onMinimumChanged: canvas.requestPaint()
     onMaximumChanged: canvas.requestPaint()
 
-    color: theme.chartBackground
+    // The background of the theme at 70 % (the group shows through), the bars and texts opaque
+    readonly property real backgroundOpacity: 0.7
+
+    color: Qt.rgba(theme.chartBackground.r, theme.chartBackground.g, theme.chartBackground.b, backgroundOpacity)
     radius: 4
 
     // Title: one line ("Core Clock [1565 MHz]"), or in narrow charts the name and below it the current value
