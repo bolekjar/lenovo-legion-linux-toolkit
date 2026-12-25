@@ -18,4 +18,7 @@ RuntimeDirectory=lenovo-legion
 RuntimeDirectoryMode=0755
 
 [Install]
-WantedBy=graphical.target
+# Also without a graphical session (multi-user.target as the default target, a text console): the daemon sets the
+# hardware (fans, battery, power mode, the dGPU of iGPU only); the order is the one of [Unit], not of the target.
+# Up to 2.32 graphical.target: the packages enable it again on an upgrade (systemctl reenable).
+WantedBy=multi-user.target

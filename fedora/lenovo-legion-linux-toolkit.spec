@@ -126,6 +126,11 @@ dkms install -m LenovoLegion -v %{version} -q --rpm_safe_upgrade || :
 # kernel modules and the blacklist
 %systemd_post lenovo-legion-daemon.service
 
+# Up to 2.32 the service was wanted by graphical.target: enabled again for multi-user.target (only an enabled one)
+if [ -L /etc/systemd/system/graphical.target.wants/lenovo-legion-daemon.service ]; then
+    systemctl reenable lenovo-legion-daemon.service >/dev/null 2>&1 || :
+fi
+
 # User who installed the package (sudo dnf, pkexec, or the user of the local graphical session: GNOME Software) to the
 # group legion
 /opt/LenovoLegion/lenovo-legion-setup.sh --installing-user -y || :

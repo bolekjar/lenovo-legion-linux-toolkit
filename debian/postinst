@@ -3,6 +3,11 @@ set -e
 
 #DEBHELPER#
 
+# Up to 2.32 the service was wanted by graphical.target: enabled again for multi-user.target (only an enabled one)
+if [ -L /etc/systemd/system/graphical.target.wants/lenovo-legion-daemon.service ]; then
+    systemctl reenable lenovo-legion-daemon.service >/dev/null 2>&1 || true
+fi
+
 if [ "$1" = "configure" ]; then
     # User who installed the package (sudo apt, pkexec, or the user of the local graphical session: App Center) to the
     # group legion

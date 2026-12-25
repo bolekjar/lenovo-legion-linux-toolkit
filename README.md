@@ -418,7 +418,8 @@ Run the commands from the root of the repository.
   The package adds the installing user (`sudo`, or the user of the graphical session when a software center installed
   it); another user: `sudo /opt/LenovoLegion/lenovo-legion-setup.sh <user>`, then log in again.
 - `lenovo-legion-daemon.service`: the Ubuntu and Fedora packages enable it (Fedora by the preset
-  `80-lenovo-legion.preset`), it starts after the restart; on Arch enable it yourself.
+  `80-lenovo-legion.preset`), it starts after the restart; on Arch enable it yourself. It is wanted by
+  `multi-user.target` (also without a graphical session; up to 2.32 `graphical.target`, an upgrade enables it again).
   The daemon starts before the display manager (`Type=notify`: ready when its modules are initialized and the saved
   settings applied): the session finds the hardware set, and in the GPU mode iGPU only the discrete GPU is already
   removed from the PCI bus, the NVIDIA services stopped first (the firmware switches it off only when nothing uses it, a
