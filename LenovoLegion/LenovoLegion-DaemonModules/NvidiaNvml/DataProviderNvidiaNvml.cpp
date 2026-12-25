@@ -607,6 +607,15 @@ QByteArray DataProviderNvidiaNvml::deserializeAndSetData(const QByteArray &data)
     }
 
     /*
+     * Released (iGPU only, Auto on the battery): not opened, the offsets are applied when the dGPU is used again
+     */
+    if(m_released && m_released())
+    {
+        skipField(Origin::REQUEST,"NVIDIA clock offsets","the dGPU is released (iGPU only, Auto on the battery)");
+        return {};
+    }
+
+    /*
       * Apply GPU offset
       */
     if(!open())
@@ -664,9 +673,10 @@ QByteArray DataProviderNvidiaNvml::deserializeAndSetData(const QByteArray &data)
 QByteArray DataProviderNvidiaNvml::settableData(const QByteArray &data, Origin origin)
 {
     /*
-     * Ranges of the offsets are static data (e.g. saved settings applied before the first GET)
+     * Ranges of the offsets are static data (e.g. saved settings applied before the first GET); not opened for the
+     * released dGPU
      */
-    if(!m_hasGpu)
+    if(!m_hasGpu && !(m_released && m_released()))
     {
         open();
     }

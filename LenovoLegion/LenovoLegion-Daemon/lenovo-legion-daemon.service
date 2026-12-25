@@ -10,7 +10,8 @@ Before=display-manager.service
 [Service]
 Type=notify
 ExecStart=/opt/LenovoLegion/LenovoLegion-Daemon
-TimeoutStartSec=30
+# iGPU only at the start, at most: the NVIDIA services stopped 10 s, the boot splash awaited 5 s, the removal 15 s
+TimeoutStartSec=45
 Restart=on-failure
 RestartSec=5
 RuntimeDirectory=lenovo-legion

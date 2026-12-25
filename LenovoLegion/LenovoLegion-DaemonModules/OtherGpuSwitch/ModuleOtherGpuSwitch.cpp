@@ -19,6 +19,8 @@
 
 #include <QProcess>
 
+#include <thread>
+
 namespace LenovoLegionDaemon::Kit {
 
 /*
@@ -60,6 +62,8 @@ public:
     static constexpr std::chrono::milliseconds SERVICES_DELAY{3000};   // the NVIDIA driver bound to the dGPU
     static constexpr std::chrono::milliseconds SERVICES_STOP_TIMEOUT{10000};
     static constexpr int                       EJECT_RETRIES = 5;
+    static constexpr std::chrono::milliseconds START_HOLDERS_WAIT{5000};  // the boot splash ends (the display manager waits)
+    static constexpr std::chrono::milliseconds START_HOLDERS_POLL{250};
 
     explicit ModuleOtherGpuSwitch(Module::IModuleHost& host) :
         ProviderModule(host)
@@ -109,7 +113,20 @@ public:
         if(DgpuPolicy::keptPowered(drivers()))
         {
             m_keptOn = true;
-            checkDgpu();
+
+            /*
+             * Released: the processes of the boot which still hold the dGPU are awaited (at most START_HOLDERS_WAIT, the
+             * display manager starts after the daemon): the boot splash of Omarchy (sway, seatd of the initramfs on every
+             * GPU) ends at that time (omarchy-splash-stop.service, not ordered with the daemon) and sets power/control of
+             * the GPUs back to "auto" (kept "on" again by every check)
+             */
+            const auto until = std::chrono::steady_clock::now() + START_HOLDERS_WAIT;
+
+            while(checkDgpu() && m_released && std::chrono::steady_clock::now() < until)
+            {
+                std::this_thread::sleep_for(START_HOLDERS_POLL);
+            }
+
             dgpuChecks(true);
         }
 
@@ -267,16 +284,16 @@ private:
 
     /*
      * The dGPU kept powered (iGPU only, Auto) and, when released, removed from the PCI bus once no process holds it
-     * (also not the daemon)
+     * (also not the daemon); true when a process holds the released dGPU
      */
-    void checkDgpu()
+    bool checkDgpu()
     {
         const int mode = DgpuPolicy::iGpuMode(drivers());
 
         if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME) || !DgpuPolicy::keptPowered(mode))
         {
             dgpuChecks(false);
-            return;
+            return false;
         }
 
         const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
@@ -284,7 +301,7 @@ private:
         // Not on the bus (removed, the firmware switched it off): the check goes on (it may come back)
         if(gameZone.m_dgpu.m_device.empty())
         {
-            return;
+            return false;
         }
 
         const bool released = DgpuPolicy::released(mode,DgpuPolicy::acOnline(drivers()));
@@ -313,7 +330,7 @@ private:
             if(!released)
             {
                 m_lastHolders.clear();
-                return;
+                return false;
             }
 
             const auto holders = pm.processes(true);
@@ -333,12 +350,12 @@ private:
                     m_lastHolders = names;
                 }
 
-                return;
+                return true;
             }
         }
         else if(!released)
         {
-            return;
+            return false;
         }
 
         m_lastHolders.clear();
@@ -348,7 +365,7 @@ private:
          */
         if(m_removalTried.has_value() && std::chrono::steady_clock::now() - *m_removalTried < REMOVAL_WAIT)
         {
-            return;
+            return false;
         }
 
         const QString label = mode == DgpuPolicy::IGPU_MODE_IGPUONLY ? "iGPU only" : "Auto on the battery";
@@ -362,7 +379,7 @@ private:
                 m_removalHung = true;
             }
 
-            return;
+            return false;
         }
 
         LOG_I(QString("%1: no process holds the released dGPU, unloading the NVIDIA driver and removing the dGPU from the PCI bus (the steps in the journal)").arg(label));
@@ -387,6 +404,8 @@ private:
             LOG_W(QString("%1: the dGPU can not be removed: %2").arg(label,error));
             break;
         }
+
+        return false;
     }
 
     /*
