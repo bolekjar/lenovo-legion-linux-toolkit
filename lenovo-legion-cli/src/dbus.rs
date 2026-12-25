@@ -17,6 +17,7 @@ pub const PATH: &str = "/io/github/bolekjar/LenovoLegion";
 pub trait Profiles {
     fn load(&self, name: &str) -> zbus::Result<()>;
     fn save(&self, name: &str, description: &str) -> zbus::Result<()>;
+    fn delete(&self, name: &str) -> zbus::Result<()>;
 
     #[zbus(property)]
     fn active_profile(&self) -> zbus::Result<String>;

@@ -85,6 +85,7 @@ fn profile(daemon: &Daemon, action: ProfileAction) -> Result<(), Error> {
         }
         ProfileAction::Load { name } => profiles.load(&name)?,
         ProfileAction::Save { name, description } => profiles.save(&name, &description)?,
+        ProfileAction::Delete { name } => profiles.delete(&name)?,
     }
 
     Ok(())

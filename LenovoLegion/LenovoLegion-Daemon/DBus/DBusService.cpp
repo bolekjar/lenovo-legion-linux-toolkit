@@ -826,6 +826,37 @@ void DBusProfilesAdaptor::Save(const QString &name, const QString &description)
     }
 }
 
+void DBusProfilesAdaptor::Delete(const QString &name)
+{
+    if(!m_service->authorize())
+    {
+        return;
+    }
+
+    if(!m_service->profiles().contains(name))
+    {
+        m_service->sendErrorReply(QDBusError::InvalidArgs,QString("Profile \"").append(name).append("\" does not exist"));
+        return;
+    }
+
+    LOG_I(QString("D-Bus: deleting profile \"").append(name).append('"'));
+
+    legion::messages::ProfileCommand command;
+
+    command.set_action(legion::messages::ProfileCommand::DELETE);
+    command.set_name(name.toStdString());
+
+    try
+    {
+        const std::string data = command.SerializeAsString();
+
+        m_service->dataProviderManager()->getDataProvider(legion::messages::DataType::PROFILES).deserializeAndSetData(QByteArray::fromStdString(data));
+    }
+    catch(...)
+    {
+        m_service->sendErrorReply(QDBusError::Failed,errorText(std::current_exception()));
+    }
+}
 
 /*
  * Power

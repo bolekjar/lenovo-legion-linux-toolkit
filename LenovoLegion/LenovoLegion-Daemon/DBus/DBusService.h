@@ -23,7 +23,7 @@ class DataProviderManager;
 /*
  * D-Bus interface of the daemon on the system bus (io.github.bolekjar.LenovoLegion, object
  * /io/github/bolekjar/LenovoLegion), a facade for the desktop (the notification agent, widgets, scripts):
- *  - ...Profiles:      the saved profiles, the active one, Load / Save, ProfileLoaded, ActiveProfileChanged,
+ *  - ...Profiles:      the saved profiles, the active one, Load / Save / Delete, ProfileLoaded, ActiveProfileChanged,
  *  - ...Power:         the power profile (SetPowerProfile), the power source, PowerProfileChanged,
  *  - ...Notifications: Event(category, kind, title, text) – what the user should see, shown by the notification agent;
  *    EventAction(category, kind, title, text, action, label) – the same with a button (action "power-profile:<name>":
@@ -180,6 +180,12 @@ public:
 public slots:
     void Load(const QString& name);
     void Save(const QString& name,const QString& description);
+
+    /*
+     * A saved profile deleted (also from the rules of the automatic switching, as in the GUI), an error when it does not
+     * exist
+     */
+    void Delete(const QString& name);
 
 signals:
     void ProfileLoaded(const QString& name,const QString& reason,const QStringList& skipped);

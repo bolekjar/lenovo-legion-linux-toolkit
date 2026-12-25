@@ -457,7 +457,7 @@ The window can be closed to the tray, the daemon keeps the settings applied also
 ```bash
 /opt/LenovoLegion/lenovo-legion-cli status                      # power profile, active profile, power source
 /opt/LenovoLegion/lenovo-legion-cli power-profile set quiet     # quiet, balanced, performance, extreme, custom
-/opt/LenovoLegion/lenovo-legion-cli profile load Gaming         # profile list / active / load / save
+/opt/LenovoLegion/lenovo-legion-cli profile load Gaming         # profile list / active / load / save / delete
 /opt/LenovoLegion/lenovo-legion-cli types                       # the data types (CPU_POWER, GPU_POWER, FAN_CURVE, …)
 /opt/LenovoLegion/lenovo-legion-cli get CPU_POWER               # all as JSON
 /opt/LenovoLegion/lenovo-legion-cli get CPU_POWER cpu_ltp_limit.current_value
@@ -481,7 +481,7 @@ the group `legion`. A change made over D-Bus is shown by the GUI at once.
 
 | Interface | Members |
 |---|---|
-| `….Profiles` | properties `ActiveProfile`, `Profiles`; methods `Load(name)`, `Save(name, description)`; signals `ProfileLoaded(name, reason, skipped)`, `ActiveProfileChanged(name)` |
+| `….Profiles` | properties `ActiveProfile`, `Profiles`; methods `Load(name)`, `Save(name, description)`, `Delete(name)`; signals `ProfileLoaded(name, reason, skipped)`, `ActiveProfileChanged(name)` |
 | `….Power` | properties `PowerProfile`, `SupportedPowerProfiles`, `OnBattery`, `LowWattageAdapter`; method `SetPowerProfile(name)` (`quiet`, `balanced`, `performance`, `extreme`, `custom`); signal `PowerProfileChanged(name)` |
 | `….Notifications` | signal `Event(category, kind, title, text)`: what the user should see, shown by the notification agent – the changes made by the keys or the firmware (`power-mode`, `keyboard`, `camera`, `fn-lock`, `key-lock`, `logo`, `charger`), `profile` (loaded automatically), `adapter` (low wattage); `Notify(kind, title, text)` only the profile and the adapter (older clients) |
 | `….Data` | every setting and value of the GUI by its data type: property `DataTypes`; methods `Get(type)` (JSON), `GetWith(type, request)` (with the request message of HW_MONITORING, NVIDIA_NWML, RGB_CONTROLLER, GPU_RUNTIME_PM: the histories, the state of the LEDs, the processes of the GPU – these only for root and the group `legion`), `Set(type, json)` (only the fields to change, checked as a change in the GUI; the values skipped by the daemon are the error of the reply; RGB_CONTROLLER takes the fields of `RGBControllerSetRequest`, e.g. `profile.current`, `britness.current`); signal `Changed(type)` |

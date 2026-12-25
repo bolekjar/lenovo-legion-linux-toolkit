@@ -121,4 +121,9 @@ pub enum ProfileAction {
         #[arg(short, long, default_value = "")]
         description: String,
     },
+
+    /// Delete a saved profile (also from the rules of the automatic switching)
+    Delete {
+        name: String,
+    },
 }
