@@ -466,6 +466,15 @@ void SysFsDataProviderGPUConfig::checkGraphicsDrivers(legion::messages::GpuConfi
 
 void SysFsDataProviderGPUConfig::checkPowerManagement(legion::messages::GpuConfig &config,const SysFsDriverGpuConfig::Config &system) const
 {
+    if(SysFsDriverLegionGameZone::GameZone::Dgpu::driverUnloadHung())
+    {
+        add(config,"driver-unload",CONFLICT,"The NVIDIA driver hangs in its unload",
+            "An NVIDIA kernel module never finished its unload (initstate going): the discrete GPU stays in the system, ACPI "
+            "notifications of the firmware (power adapter, keys) may wait too. A deadlock of the NVIDIA driver when the "
+            "firmware notifies it during the unload.",
+            "Restart the system (it may need a long press of the power button).");
+    }
+
     if(system.nvidiaLoaded())
     {
         const auto parameters = system.driverParameters();

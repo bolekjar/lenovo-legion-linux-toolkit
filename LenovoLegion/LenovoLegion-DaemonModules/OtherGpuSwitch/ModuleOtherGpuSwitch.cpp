@@ -40,7 +40,10 @@ namespace LenovoLegionDaemon::Kit {
  * nvidia-persistenced) are stopped (also at the start of the daemon), NVML is closed by the NVIDIA module, and the
  * daemon removes the dGPU itself, the NVIDIA driver unloaded first, as soon as no process holds it (never a process
  * killed; at the start of the daemon at once: the daemon is ready for systemd before the display manager starts, the
- * session does not open the dGPU). Not released (Default, Auto on the adapter): the firmware is notified and the PCI bus
+ * session does not open the dGPU). The removal is awaited (at most REMOVAL_TIMEOUT): the NVIDIA driver deadlocks when
+ * the firmware notifies NVPCF during its unload (the power mode, the GPU limits), so nothing of the daemon writes to the
+ * firmware meanwhile; at the start the saved settings are applied after it. A hung unload is not tried again (it stays
+ * until a restart, GPU_CONFIG reports it). Not released (Default, Auto on the adapter): the firmware is notified and the PCI bus
  * scanned again (the dGPU is back), the services are started again (when enabled) SERVICES_DELAY after the dGPU is on
  * the PCI bus: systemd starts them only at the boot (no udev rule), without the dGPU they fail (StartLimitBurst of
  * nvidia-powerd, reset first).
@@ -51,7 +54,8 @@ public:
 
     static constexpr std::chrono::milliseconds NOTIFY_DELAY{5000};
     static constexpr std::chrono::milliseconds RELEASE_CHECK{5000};
-    static constexpr std::chrono::seconds      REMOVAL_WAIT{30};       // a removal started, its result awaited
+    static constexpr std::chrono::seconds      REMOVAL_WAIT{30};       // the NVIDIA driver in use: the next try
+    static constexpr std::chrono::milliseconds REMOVAL_TIMEOUT{15000}; // the removal awaited (the start of the daemon: TimeoutStartSec)
     static constexpr std::chrono::milliseconds RESCAN_DELAY{3000};
     static constexpr std::chrono::milliseconds SERVICES_DELAY{3000};   // the NVIDIA driver bound to the dGPU
     static constexpr std::chrono::milliseconds SERVICES_STOP_TIMEOUT{10000};
@@ -133,8 +137,6 @@ protected:
         if(event.m_driverName == SysFsDriverLegionGameZone::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::DRIVER_SPECIFIC &&
            event.m_DriverSpecificEventType == "dgpu_presence")
         {
-            m_removalStarted.reset();
-
             if(event.m_DriverSpecificEventValue == "1")
             {
                 if(DgpuPolicy::keptPowered(drivers()))
@@ -342,23 +344,49 @@ private:
         m_lastHolders.clear();
 
         /*
-         * The removal runs in its own process (the result is the event of the PCI bus): not started again while it may
-         * still run (the NVIDIA driver in use: the next try after REMOVAL_WAIT)
+         * The last try did not remove it (the NVIDIA driver in use): the next one after REMOVAL_WAIT
          */
-        if(m_removalStarted.has_value() && std::chrono::steady_clock::now() - *m_removalStarted < REMOVAL_WAIT)
+        if(m_removalTried.has_value() && std::chrono::steady_clock::now() - *m_removalTried < REMOVAL_WAIT)
         {
             return;
         }
 
-        LOG_I("No process holds the released dGPU, unloading the NVIDIA driver and removing the dGPU from the PCI bus (the steps in the journal)");
+        const QString label = mode == DgpuPolicy::IGPU_MODE_IGPUONLY ? "iGPU only" : "Auto on the battery";
 
-        if(QString error; !gameZone.m_dgpu.remove(error))
+        // Hung in an unload (this daemon or another): no other try until a restart
+        if(m_removalHung || SysFsDriverLegionGameZone::GameZone::Dgpu::driverUnloadHung())
         {
-            LOG_W(QString("The dGPU can not be removed: ").append(error));
+            if(!m_removalHung)
+            {
+                LOG_E(QString("%1: the NVIDIA driver hangs in its unload, the dGPU stays until the system is restarted").arg(label));
+                m_removalHung = true;
+            }
+
             return;
         }
 
-        m_removalStarted = std::chrono::steady_clock::now();
+        LOG_I(QString("%1: no process holds the released dGPU, unloading the NVIDIA driver and removing the dGPU from the PCI bus (the steps in the journal)").arg(label));
+
+        m_removalTried = std::chrono::steady_clock::now();
+
+        QString error;
+
+        switch(gameZone.m_dgpu.remove(label,REMOVAL_TIMEOUT,error))
+        {
+        case SysFsDriverLegionGameZone::GameZone::Dgpu::Removal::DONE:
+            m_removalTried.reset();
+            break;
+        case SysFsDriverLegionGameZone::GameZone::Dgpu::Removal::IN_USE:
+            LOG_W(QString("%1: the NVIDIA driver is in use, the dGPU is not removed (see the journal), the next try in %2 s").arg(label).arg(REMOVAL_WAIT.count()));
+            break;
+        case SysFsDriverLegionGameZone::GameZone::Dgpu::Removal::HUNG:
+            LOG_E(QString("%1: %2: the NVIDIA driver hangs in its unload (a deadlock of the NVIDIA driver with an ACPI notification of the firmware), the dGPU stays until the system is restarted").arg(label,error));
+            m_removalHung = true;
+            break;
+        case SysFsDriverLegionGameZone::GameZone::Dgpu::Removal::FAILED:
+            LOG_W(QString("%1: the dGPU can not be removed: %2").arg(label,error));
+            break;
+        }
     }
 
     /*
@@ -570,13 +598,14 @@ private:
     std::optional<Module::TimerId>  m_notify;
     std::optional<Module::TimerId>  m_checks;
     std::optional<Module::TimerId>  m_servicesStart;
-    std::optional<std::chrono::steady_clock::time_point> m_removalStarted;
+    std::optional<std::chrono::steady_clock::time_point> m_removalTried;   // a try without the removal (in use, failed)
     std::optional<Module::TimerId>  m_rescan;
     QStringList                     m_lastHolders;      // logged once per change
     int                             m_notifyLeft = 0;
     bool                            m_ejecting   = false;   // the retries of iGPU only
     bool                            m_released   = false;
     bool                            m_keptOn     = false;   // power/control "on" set by the daemon (iGPU only, Auto)
+    bool                            m_removalHung = false;  // the NVIDIA driver hangs in its unload: no other try
 };
 
 }

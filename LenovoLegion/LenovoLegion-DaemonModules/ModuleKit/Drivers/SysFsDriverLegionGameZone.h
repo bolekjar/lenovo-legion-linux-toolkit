@@ -11,6 +11,8 @@
 #include "../SysFsDriver.h"
 #include "SysFsDriverLegion.h"
 
+#include <chrono>
+
 namespace LenovoLegionDaemon::Kit {
 
 class SysFsDriverLegionGameZone : public SysFsDriver
@@ -104,14 +106,32 @@ public:
             const std::filesystem::path m_device;
             const std::filesystem::path m_notify;
 
+            enum class Removal {
+                DONE,       // the script ended: the NVIDIA driver unloaded, the functions removed (the event of the PCI bus)
+                IN_USE,     // the NVIDIA driver is in use (modprobe failed), nothing removed
+                HUNG,       // the script did not end in the timeout (the NVIDIA driver hangs in its unload)
+                FAILED      // not started, the error set
+            };
+
             /*
              * The dGPU removed from the PCI bus (all functions of its slot: the GPU and its HDMI audio) in a process of
-             * its own, false when it can not be started: the NVIDIA driver unloaded first (the kernel blocks the removal
-             * of the GPU bound to nvidia / nvidia_drm, the remove never returns: measured on Ubuntu), nothing removed when
-             * it is in use; the result is the event of the PCI bus, the steps in the journal (lenovo-legion-daemon). A
-             * removal which blocks anyway blocks only that process.
+             * its own, the NVIDIA driver unloaded first (the kernel blocks the removal of the GPU bound to nvidia /
+             * nvidia_drm, the remove never returns: measured on Ubuntu); the steps in the journal (lenovo-legion-daemon,
+             * `label` before them).
+             *
+             * Waits for the process at most `timeout`: nothing else of the daemon runs meanwhile, mainly no write to the
+             * firmware. The NVIDIA driver (620.85) deadlocks in its unload when the firmware notifies NVPCF (\_SB.NPCF,
+             * the power mode, the GPU limits: WMAE, EC queries) at that moment: RmShutdownAdapter holds the RM lock and
+             * waits for the ACPI notifications, the handler of NVPCF waits for the RM lock (16IAX10H, the saved settings
+             * applied right after the removal started). A hung process is left (never killed: it can not be).
              */
-            bool remove(QString& error) const;
+            Removal remove(const QString& label,std::chrono::milliseconds timeout,QString& error) const;
+
+            /*
+             * An NVIDIA module hangs in its unload (/sys/module/<module>/initstate "going"): it never ends, the dGPU
+             * stays until a restart
+             */
+            static bool driverUnloadHung();
 
             /*
              * The PCI bus scanned again (a dGPU powered on again by the firmware is found)

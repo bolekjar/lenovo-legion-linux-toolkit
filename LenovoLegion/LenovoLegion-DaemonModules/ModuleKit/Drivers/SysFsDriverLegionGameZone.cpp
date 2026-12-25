@@ -198,12 +198,12 @@ void SysFsDriverLegionGameZone::handleKernelEvent(const KernelEvent::Event &even
     }
 }
 
-bool SysFsDriverLegionGameZone::GameZone::Dgpu::remove(QString &error) const
+SysFsDriverLegionGameZone::GameZone::Dgpu::Removal SysFsDriverLegionGameZone::GameZone::Dgpu::remove(const QString& label,std::chrono::milliseconds timeout,QString &error) const
 {
     if(m_device.empty())
     {
         error = "The dGPU is not on the PCI bus";
-        return false;
+        return Removal::FAILED;
     }
 
     /*
@@ -227,7 +227,7 @@ bool SysFsDriverLegionGameZone::GameZone::Dgpu::remove(QString &error) const
     if(functions.empty())
     {
         error = "The functions of the dGPU are not found";
-        return false;
+        return Removal::FAILED;
     }
 
     QString removals;
@@ -238,21 +238,57 @@ bool SysFsDriverLegionGameZone::GameZone::Dgpu::remove(QString &error) const
     }
 
     /*
-     * The NVIDIA modules unloaded (those loaded), the functions removed; every step to the journal
+     * The NVIDIA modules unloaded (those loaded), the functions removed; every step to the journal. Exit 1: the driver
+     * in use.
      */
     const QString script = QString(
-        "log() { logger -t lenovo-legion-daemon \"iGPU only: $*\"; }\n"
+        "log() { logger -t lenovo-legion-daemon \"$LABEL: $*\"; }\n"
         "modules=$(for m in nvidia_drm nvidia_modeset nvidia_uvm nvidia; do [ -d /sys/module/$m ] && echo $m; done)\n"
         "if [ -n \"$modules\" ] && ! out=$(modprobe -r $modules 2>&1); then log \"the NVIDIA driver is in use, the dGPU is not removed: $out\"; exit 1; fi\n"
         "for f in%1; do echo 1 > \"$f\" && log \"$(basename $(dirname $f)) removed from the PCI bus\"; done\n").arg(removals);
 
-    if(!QProcess::startDetached("/bin/sh",{ "-c", script }))
+    /*
+     * On the heap: a hung process is left with its object (the destructor of QProcess would kill and wait for it)
+     */
+    auto* process = new QProcess();
+
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("LABEL",label);
+    process->setProcessEnvironment(environment);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    process->start("/bin/sh",{ "-c", script });
+
+    if(!process->waitForStarted())
     {
-        error = "The removal of the dGPU can not be started";
-        return false;
+        error = QString("The removal of the dGPU can not be started: ").append(process->errorString());
+        delete process;
+        return Removal::FAILED;
     }
 
-    return true;
+    if(!process->waitForFinished(static_cast<int>(timeout.count())))
+    {
+        error = QString("The removal of the dGPU did not end in %1 s (PID %2)").arg(timeout.count() / 1000).arg(process->processId());
+        return Removal::HUNG;
+    }
+
+    const bool inUse = process->exitStatus() == QProcess::NormalExit && process->exitCode() == 1;
+
+    delete process;
+
+    return inUse ? Removal::IN_USE : Removal::DONE;
+}
+
+bool SysFsDriverLegionGameZone::GameZone::Dgpu::driverUnloadHung()
+{
+    for(const char* module : { "nvidia_drm", "nvidia_modeset", "nvidia_uvm", "nvidia" })
+    {
+        if(Module::SysFs::readOptional(std::filesystem::path("/sys/module") / module / "initstate").value_or(QString()).trimmed() == "going")
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 bool SysFsDriverLegionGameZone::GameZone::Dgpu::rescan(QString &error)
