@@ -23,7 +23,8 @@ namespace LenovoLegionAgent {
 /*
  * Notification agent of a user session: LenovoLegion-Daemon (root, system bus) tells what the user should see by the
  * D-Bus signal io.github.bolekjar.LenovoLegion.Notifications.Event(category, kind, title, text); the agent shows it as a
- * notification of the desktop (org.freedesktop.Notifications on the session bus). A notification of the same category
+ * notification of the desktop (org.freedesktop.Notifications on the session bus); EventAction(…, action, label) adds a
+ * button (power-mode-external: the previous power mode set again by Power.SetPowerProfile). A notification of the same category
  * replaces the previous one while it is shown (several automatic profile loads in a row show the last one; a closed or
  * expired one is not replaced, KDE Plasma would only update it in its history without a popup). The changes made by
  * the keys or the firmware (power mode, keyboard lighting, camera, …) are short and transient (not kept by the
@@ -61,6 +62,8 @@ public:
     static constexpr const char* const SERVICE   = "io.github.bolekjar.LenovoLegion";
     static constexpr const char* const PATH      = "/io/github/bolekjar/LenovoLegion";
     static constexpr const char* const INTERFACE = "io.github.bolekjar.LenovoLegion.Notifications";
+    static constexpr const char* const POWER     = "io.github.bolekjar.LenovoLegion.Power";
+    static constexpr int               ACTION_TIMEOUT_MS = 15000;   // a notification with a button
 
     static constexpr const char* const AUTOSTART = "lenovo-legion-agent.desktop";
 
@@ -113,6 +116,16 @@ private slots:
      */
     void daemonEvent(const QString& category,const QString& kind,const QString& title,const QString& text);
 
+    /*
+     * Signal EventAction of the daemon: the notification with a button (action "power-profile:<name>")
+     */
+    void daemonEventAction(const QString& category,const QString& kind,const QString& title,const QString& text,const QString& action,const QString& label);
+
+    /*
+     * Signal ActionInvoked of the notification server: the button of a notification with an action
+     */
+    void actionInvoked(uint id,const QString& key);
+
     void daemonUnregistered();
     void daemonRegistered();
     void checkDaemon();
@@ -155,13 +168,20 @@ private:
      * A notification of the desktop, replaces the previous one of the key; timeout 0 = until it is replaced or closed;
      * transient: not kept by the notification server (its history)
      */
-    void showNotification(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout,bool transient = false);
+    void showNotification(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout,bool transient = false,
+                          const QString& action = {},const QString& label = {});
+
+    /*
+     * The action of a button: "power-profile:<name>" sets the power profile (Power.SetPowerProfile of the daemon)
+     */
+    void runAction(const QString& action);
 
     /*
      * Notify of the notification server failed: no server now (ServiceUnknown), the notification waits for it (not a
      * transient one: it is out of date then)
      */
-    void notificationFailed(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout,bool transient,const QDBusError& error);
+    void notificationFailed(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout,bool transient,
+                            const QString& action,const QString& label,const QDBusError& error);
 
 private:
 
@@ -172,10 +192,13 @@ private:
         QString text;
         int     timeout = 0;
         qint64  since   = 0;   // QDateTime::currentMSecsSinceEpoch
+        QString action;
+        QString label;
     };
 
 private:
     QHash<QString,uint>    m_ids;     // the last notification of a key
+    QHash<uint,QString>    m_actions; // the action of a shown notification with a button
     QHash<QString,Pending> m_pending; // waiting for the notification server, the last one of a key
     QDBusServiceWatcher*   m_notificationsWatcher = nullptr;
     QDBusServiceWatcher*  m_daemonWatcher = nullptr;

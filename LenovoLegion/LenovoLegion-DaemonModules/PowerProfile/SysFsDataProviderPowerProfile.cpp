@@ -135,6 +135,19 @@ QByteArray SysFsDataProviderPowerProfile::deserializeAndSetData(const QByteArray
     return {};
 }
 
+std::optional<quint8> SysFsDataProviderPowerProfile::currentMode() const
+{
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+    {
+        return {};
+    }
+
+    const SysFsDriverLegionGameZone::GameZone::SmartFan smartFan(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+    const std::optional<QString> mode = getOptionalData(smartFan.m_current_value);
+
+    return mode.has_value() ? std::optional<quint8>(static_cast<quint8>(mode->trimmed().toUInt())) : std::nullopt;
+}
+
 bool SysFsDataProviderPowerProfile::restoreRequested()
 {
     if(!m_requested.has_value() || !m_sysFsDriverManager->isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))

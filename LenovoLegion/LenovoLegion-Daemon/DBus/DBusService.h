@@ -25,7 +25,9 @@ class DataProviderManager;
  * /io/github/bolekjar/LenovoLegion), a facade for the desktop (the notification agent, widgets, scripts):
  *  - ...Profiles:      the saved profiles, the active one, Load / Save, ProfileLoaded, ActiveProfileChanged,
  *  - ...Power:         the power profile (SetPowerProfile), the power source, PowerProfileChanged,
- *  - ...Notifications: Event(category, kind, title, text) – what the user should see, shown by the notification agent
+ *  - ...Notifications: Event(category, kind, title, text) – what the user should see, shown by the notification agent;
+ *    EventAction(category, kind, title, text, action, label) – the same with a button (action "power-profile:<name>":
+ *    the agent sets the power profile by Power.SetPowerProfile)
  *                      of the session: a profile loaded automatically, a low wattage power adapter, and the changes
  *                      made by the keys or the firmware (power mode, keyboard lighting, camera, Fn lock, touchpad /
  *                      Windows key, logo light, power adapter); not the changes made by a client (the GUI, D-Bus, a
@@ -115,6 +117,7 @@ signals:
     void powerProfileChanged(const QString& name);
     void notify(const QString& kind,const QString& title,const QString& text);
     void userEvent(const QString& category,const QString& kind,const QString& title,const QString& text);
+    void userEventAction(const QString& category,const QString& kind,const QString& title,const QString& text,const QString& action,const QString& label);
     void dataChanged(const QString& type);
 
 private slots:
@@ -240,10 +243,15 @@ signals:
     void Notify(const QString& kind,const QString& title,const QString& text);
 
     /*
-     * category: "power-mode", "keyboard", "camera", "fn-lock", "key-lock", "logo", "charger", "profile", "adapter";
+     * category: "power-mode", "power-mode-external", "keyboard", "camera", "fn-lock", "key-lock", "logo", "charger", "profile", "adapter";
      * kind: "info" or "warning"; a new event of a category replaces the previous one
      */
     void Event(const QString& category,const QString& kind,const QString& title,const QString& text);
+
+    /*
+     * An event with a button of the notification: action "power-profile:<name>" (Power.SetPowerProfile), label its text
+     */
+    void EventAction(const QString& category,const QString& kind,const QString& title,const QString& text,const QString& action,const QString& label);
 };
 
 /*

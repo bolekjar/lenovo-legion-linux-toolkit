@@ -354,6 +354,22 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
         }
         break;
     }
+    case Notification::POWER_MODE_CHANGED_EXTERNALLY:
+    {
+        /*
+         * Another program set the power mode: told with the previous one offered again (a category of its own: the user
+         * may switch off the short events of Fn+Q and still want this one)
+         */
+        const QString current  = powerProfileName(static_cast<int>(notification.power_mode()));
+        const QString previous = powerProfileName(static_cast<int>(notification.previous_power_mode()));
+
+        m_powerProfile = powerProfile();
+
+        emit userEventAction("power-mode-external","warning","Power mode changed by another program",
+                             QString("%1 (was %2): not by Lenovo Legion Linux Toolkit or Fn+Q").arg(displayName(current),displayName(previous)),
+                             QString("power-profile:").append(previous),QString("Set %1 again").arg(displayName(previous)));
+        break;
+    }
     case Notification::KEYBOARD_FOUR_ZONE_CHANGED:
     {
         legion::messages::Keyboard4Zone keyboard;
@@ -983,6 +999,7 @@ DBusNotificationsAdaptor::DBusNotificationsAdaptor(DBusService *service) :
 
     connect(service,&DBusService::notify,this,&DBusNotificationsAdaptor::Notify);
     connect(service,&DBusService::userEvent,this,&DBusNotificationsAdaptor::Event);
+    connect(service,&DBusService::userEventAction,this,&DBusNotificationsAdaptor::EventAction);
 }
 
 }

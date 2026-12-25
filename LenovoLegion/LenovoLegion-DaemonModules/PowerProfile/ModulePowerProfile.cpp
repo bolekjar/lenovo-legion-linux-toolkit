@@ -16,6 +16,7 @@
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 #include <Drivers/SysFsDriverPowerProfilesDaemon.h>
 
+#include <DgpuPolicy.h>
 #include <KitLog.h>
 
 #include <PowerProfile.pb.h>
@@ -30,6 +31,14 @@ namespace LenovoLegionDaemon::Kit {
  * (the daemon is before the display manager, power-profiles-daemon after multi-user.target): when it is enabled and does
  * not run yet at the start of the daemon, its start is awaited (PPD_WAIT, checked every PPD_CHECK) and the power mode set
  * by the daemon written again PPD_SETTLE later. A change by the keys (Fn+Q) before it is kept.
+ *
+ * A power mode set by another program (power-profiles-daemon for a desktop, e.g. Omarchy at the login and at a change of
+ * the power adapter) is told to the user (POWER_MODE_CHANGED_EXTERNALLY, the agent offers the previous mode again), it is
+ * not changed back: who set it can not be known. The firmware reports every change by its thermal mode event (0xE7, also
+ * the writes of the daemon), Fn+Q also by the smart fan mode event (0xE3, EC query _Q13, DSDT of 16IAX10H). Checked
+ * EXTERNAL_SETTLE after the thermal mode event (the events of the firmware come in any order, the automation loads its
+ * profile ~2 s after the power adapter): another mode than the last one seen, not the one the daemon set, no Fn+Q, no
+ * change of the power adapter in AC_WINDOW (the firmware itself), not while power-profiles-daemon is awaited.
  */
 class ModulePowerProfile : public ProviderModule
 {
@@ -54,10 +63,16 @@ public:
     static constexpr std::chrono::milliseconds PPD_CHECK{1000};
     static constexpr std::chrono::milliseconds PPD_SETTLE{3000};
     static constexpr std::chrono::seconds      PPD_WAIT{90};
+    static constexpr std::chrono::milliseconds EXTERNAL_SETTLE{3000};
+    static constexpr std::chrono::milliseconds KEY_WINDOW{EXTERNAL_SETTLE + std::chrono::milliseconds(1000)};
+    static constexpr std::chrono::milliseconds AC_WINDOW{EXTERNAL_SETTLE + std::chrono::milliseconds(2000)};
 
     void init() override
     {
         ProviderModule::init();
+
+        m_lastSeen = m_powerProfile->currentMode();
+        m_acOnline = DgpuPolicy::acOnline(drivers());
 
         if(drivers().isLoaded(SysFsDriverPowerProfilesDaemon::DRIVER_NAME))
         {
@@ -76,6 +91,7 @@ public:
     void clean() override
     {
         cancelPpd();
+        cancelExternalCheck();
 
         ProviderModule::clean();
     }
@@ -86,6 +102,30 @@ public:
     }
 
 protected:
+
+    void onDriverEvent(const SysFsDriver::SubsystemEvent& event) override
+    {
+        if(event.m_driverName == SysFsDriverLegionEvents::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::CHANGED)
+        {
+            if(eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_SMART_FAN_MODE)
+            {
+                m_keyChange = std::chrono::steady_clock::now();     // Fn+Q
+            }
+            else if(eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_THERMAL_MODE)
+            {
+                scheduleExternalCheck();
+            }
+        }
+        else if(event.m_driverName == SysFsDriverPowerSuplyBattery0::DRIVER_NAME)
+        {
+            // The battery reports its changes too: only the power adapter connected / disconnected
+            if(const std::optional<bool> online = DgpuPolicy::acOnline(drivers()); online != m_acOnline)
+            {
+                m_acOnline = online;
+                m_acChange = std::chrono::steady_clock::now();
+            }
+        }
+    }
 
     std::optional<legion::messages::Notification> notificationFor(const SysFsDriver::SubsystemEvent& event) override
     {
@@ -156,6 +196,60 @@ private:
         }
     }
 
+    void scheduleExternalCheck()
+    {
+        cancelExternalCheck();
+
+        m_externalCheck = host().addTimer(EXTERNAL_SETTLE,[this] {
+            cancelExternalCheck();
+            checkExternalChange();
+        });
+    }
+
+    void cancelExternalCheck()
+    {
+        if(m_externalCheck.has_value())
+        {
+            host().removeTimer(*m_externalCheck);
+            m_externalCheck.reset();
+        }
+    }
+
+    void checkExternalChange()
+    {
+        const std::optional<quint8> current = m_powerProfile->currentMode();
+
+        if(!current.has_value())
+        {
+            return;
+        }
+
+        const std::optional<quint8> previous = std::exchange(m_lastSeen,current);
+        const auto                  now      = std::chrono::steady_clock::now();
+        const auto                  recent   = [now](const auto& time,std::chrono::milliseconds window) { return time.has_value() && now - *time < window; };
+        const std::optional<quint8> own      = m_powerProfile->requested();
+
+        if(!previous.has_value() || *previous == *current || (own.has_value() && *own == *current))
+        {
+            return;
+        }
+
+        if(recent(m_keyChange,KEY_WINDOW) || recent(m_acChange,AC_WINDOW) || m_ppdTimer.has_value())
+        {
+            LOG_D(QString("Power mode %1 -> %2: by the keys, the power adapter or the start of power-profiles-daemon").arg(*previous).arg(*current));
+            return;
+        }
+
+        LOG_I(QString("The power mode was set by another program: %1 -> %2 (not changed back, the user is told)").arg(*previous).arg(*current));
+
+        auto message = notification(legion::messages::Notification::POWER_MODE_CHANGED_EXTERNALLY);
+
+        message.set_power_mode(*current);
+        message.set_previous_power_mode(*previous);
+
+        notify(message);
+    }
+
     void cancelPpd()
     {
         if(m_ppdTimer.has_value())
@@ -170,6 +264,11 @@ private:
     int                             m_ppdChecks  = 0;
     bool                            m_ppdStarted = false;
     std::chrono::milliseconds       m_ppdSettle{0};
+    std::optional<Module::TimerId>  m_externalCheck;
+    std::optional<quint8>           m_lastSeen;     // the power mode at the last thermal mode event
+    std::optional<std::chrono::steady_clock::time_point> m_keyChange;   // the last smart fan mode event (Fn+Q)
+    std::optional<std::chrono::steady_clock::time_point> m_acChange;    // the last change of the power adapter
+    std::optional<bool>             m_acOnline;
 };
 
 }

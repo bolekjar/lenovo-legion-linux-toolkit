@@ -38,6 +38,12 @@ public:
     // The power mode changed by another way (Fn+Q): it is the one to keep
     void forgetRequested() { m_requested.reset(); }
 
+    // The power mode written last by the daemon (a client, a profile, the saved settings), empty after forgetRequested
+    std::optional<quint8> requested() const { return m_requested; }
+
+    // The power mode of the firmware (smart fan mode), empty without the Lenovo driver
+    std::optional<quint8> currentMode() const;
+
 private:
 
     std::vector<legion::messages::PowerProfile::Profiles> supportedProfiles() const;

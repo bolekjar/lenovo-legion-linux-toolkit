@@ -91,6 +91,7 @@ SettingsPage {
 
         switch (category) {
         case "power-mode":
+        case "power-mode-external":
             return powerProfile.available
         case "keyboard":
             // RGB keyboards, the white keyboard backlight of the firmware (Fn+Space reports its levels)
@@ -626,6 +627,7 @@ SettingsPage {
             Repeater {
                 model: [
                     { category: "power-mode", title: "Power mode",                description: "Fn+Q or the firmware (e.g. the power adapter) changed the power mode." },
+                    { category: "power-mode-external", title: "Power mode set by another program", description: "Not this application or Fn+Q (e.g. power profiles of the desktop at the login): the previous mode one click away." },
                     { category: "keyboard",   title: "Keyboard lighting",         description: "Fn+Space and the backlight keys: the preset or the brightness." },
                     { category: "camera",     title: "Camera",                    description: "The camera switch turned the camera on or off." },
                     { category: "fn-lock",    title: "Fn lock",                   description: "Fn+Esc." },
