@@ -58,7 +58,20 @@ public:
     void setReleased(std::function<bool()> released) { m_released = std::move(released); }
 
     /*
-     * Called when NVML was opened for the first time (the static data known, a client reads the data again)
+     * The GPU is on the PCI bus (removed in iGPU only, Auto on the battery, by the firmware): without it the data are
+     * those without a GPU (no name: the clients hide the NVIDIA parts, the same as a start without it), the static
+     * data of the last open are kept for its return
+     */
+    void setPresent(std::function<bool()> present) { m_present = std::move(present); }
+
+    /*
+     * The GPU left the PCI bus: its next open is told as the first one (setOpened: the driver lost the clock offsets)
+     */
+    void gpuRemoved() { m_removedSinceOpen = m_hasGpu; }
+
+    /*
+     * Called when NVML was opened for the first time or the first time after the GPU left the PCI bus (the static data
+     * known, a client reads the data again, the offsets are set again)
      */
     void setOpened(std::function<void()> opened) { m_opened = std::move(opened); }
 
@@ -153,6 +166,8 @@ private:
     int                         m_statisticsTimerId = -1;
 
     std::function<bool()>       m_released;
+    std::function<bool()>       m_present;
+    bool                        m_removedSinceOpen = false;   // gpuRemoved: the next open is told (setOpened)
     std::function<void()>       m_opened;
 
     int                         m_idleTimerId;

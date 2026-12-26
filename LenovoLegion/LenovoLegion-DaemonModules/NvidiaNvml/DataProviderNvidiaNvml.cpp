@@ -1,5 +1,7 @@
 #include "DataProviderNvidiaNvml.h"
 
+#include <utility>
+
 #include <QScopeGuard>
 #include <KitLog.h>
 
@@ -47,24 +49,25 @@ QByteArray DataProviderNvidiaNvml::serializeAndGetData()
      * Released (iGPU only, Auto on the battery): closed, reported as suspended (the static data of the last open)
      */
     const bool released = m_released && m_released();
+    const bool present  = !m_present || m_present();
 
-    if(released && m_device != nullptr)
+    if((released || !present) && m_device != nullptr)
     {
-        LOG_I("NVML closed: the dGPU is released (iGPU only, Auto on the battery)");
+        LOG_I(QString("NVML closed: ").append(present ? "the dGPU is released (iGPU only, Auto on the battery)" : "the dGPU is not on the PCI bus"));
         close();
     }
 
     const bool suspended = m_hasGpu && (released || isSuspended());
 
-    if(!suspended && !released)
+    if(!suspended && !released && present)
     {
         open();
     }
 
     /*
-     * Static data
+     * Static data, not without the GPU on the PCI bus (kept for its return)
      */
-    if(m_hasGpu)
+    if(m_hasGpu && present)
     {
         LOG_T("Filling NVML GPU data");
 
@@ -957,7 +960,7 @@ bool DataProviderNvidiaNvml::open()
         return false;
     }
 
-    const bool first = !m_hasGpu;
+    const bool first = !m_hasGpu || std::exchange(m_removedSinceOpen,false);
 
     m_hasGpu            = true;
     m_openFailureLogged = false;
@@ -976,7 +979,7 @@ bool DataProviderNvidiaNvml::open()
 
 bool DataProviderNvidiaNvml::probe()
 {
-    if(m_hasGpu)
+    if(m_hasGpu && !m_removedSinceOpen)
     {
         return true;
     }

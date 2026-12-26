@@ -60,6 +60,7 @@ public:
         auto provider = std::make_unique<DataProviderNvidiaNvml>();
 
         provider->setReleased([this] { return DgpuPolicy::released(drivers()); });
+        provider->setPresent([this] { return dgpuPresent(); });
         // The first open: the clients read the data again, the clock offsets set again (the driver lost them)
         provider->setOpened([this] {
             notify(notification(legion::messages::Notification::NVIDIA_GPU_AVAILABLE));
@@ -101,6 +102,10 @@ protected:
             if(event.m_DriverSpecificEventValue == "1")
             {
                 startProbe();
+            }
+            else
+            {
+                m_provider->gpuRemoved();
             }
 
             return;
