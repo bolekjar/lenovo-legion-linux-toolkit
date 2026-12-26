@@ -162,14 +162,9 @@ QByteArray SysFsDataProviderOtherGpuSwitch::deserializeAndSetData(const QByteArr
          * (the PCI lock of the kernel stays held, DgpuPolicy); the daemon removes it itself, the NVIDIA driver unloaded
          * first.
          */
-        if(DgpuPolicy::keptPowered(packedSettings.m_iGPUModeState) && m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+        if(const auto pm = m_sysFsDriverManager->find<SysFsDriverGPURuntimePM>(); pm && DgpuPolicy::keptPowered(packedSettings.m_iGPUModeState))
         {
-            const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
-
-            if(!pm.m_control.empty())
-            {
-                setData(pm.m_control,std::string_view("on"));
-            }
+            pm->setAutoSuspend(false);
         }
 
         setData(gameZone.m_igpuMode.m_current_value, packedSettings.m_iGPUModeState);

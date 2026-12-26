@@ -77,6 +77,12 @@ public:
     virtual void clean();
     virtual bool isLoaded()         const;
     virtual void validate()         const;
+
+    /*
+     * The keys of the descriptor validate() checks (in the descriptor and existing), by default all of them; a driver with
+     * optional parts tells only the required ones, its view asks for the others (ModulesDesign.md 2.7)
+     */
+    virtual QSet<QString> requiredKeys() const;
     virtual void handleKernelEvent(const KernelEvent::Event& event);
     virtual void blockKernelEvent(bool block);
 

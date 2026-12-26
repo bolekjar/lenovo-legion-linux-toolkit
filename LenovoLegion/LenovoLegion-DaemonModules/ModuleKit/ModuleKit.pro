@@ -40,6 +40,7 @@ HEADERS += \
     ProviderModule.h \
     CpuGpuLimits.h \
     DgpuPolicy.h \
+    FileIO.h \
     LimitSteps.h \
     EppPolicies.h \
     LastRequest.h \

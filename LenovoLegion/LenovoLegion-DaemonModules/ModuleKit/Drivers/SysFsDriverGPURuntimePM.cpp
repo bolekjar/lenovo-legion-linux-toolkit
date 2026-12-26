@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "SysFsDriverGPURuntimePM.h"
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 #include <SysFs.h>
@@ -268,6 +269,44 @@ std::string userName(uid_t uid)
     return std::to_string(uid);
 }
 
+}
+
+QString SysFsDriverGPURuntimePM::RuntimePM::runtimeStatus() const
+{
+    return FileIO::read(m_status).trimmed();
+}
+
+bool SysFsDriverGPURuntimePM::RuntimePM::suspended() const
+{
+    const QString status = FileIO::readOptional(m_status).value_or(QString()).trimmed();
+
+    return status == "suspended" || status == "suspending";
+}
+
+bool SysFsDriverGPURuntimePM::RuntimePM::autoSuspend() const
+{
+    return FileIO::read(m_control).trimmed() == "auto";
+}
+
+void SysFsDriverGPURuntimePM::RuntimePM::setAutoSuspend(bool on) const
+{
+    FileIO::write(m_control,std::string_view(on ? "auto" : "on"));
+}
+
+std::optional<std::pair<quint64,quint64>> SysFsDriverGPURuntimePM::RuntimePM::runtimeTimes() const
+{
+    if(!hasRuntimeTimes())
+    {
+        return std::nullopt;
+    }
+
+    bool active = false;
+    bool suspended = false;
+
+    const quint64 activeMs    = FileIO::readOptional(m_activeTime).value_or(QString()).trimmed().toULongLong(&active);
+    const quint64 suspendedMs = FileIO::readOptional(m_suspendedTime).value_or(QString()).trimmed().toULongLong(&suspended);
+
+    return active && suspended ? std::optional<std::pair<quint64,quint64>>({ activeMs, suspendedMs }) : std::nullopt;
 }
 
 std::vector<std::string> SysFsDriverGPURuntimePM::RuntimePM::deviceFiles() const

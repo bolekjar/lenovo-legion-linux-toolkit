@@ -101,6 +101,7 @@ private:
      * Increase of a monotonic counter since the previous reading (0 for the first one)
      */
     quint64 delta(const std::filesystem::path& path);
+    quint64 delta(const QString& key,std::optional<quint64> value);   // a counter read by a driver view
 
     legion::messages::PowerStatistics::Window window(uint32_t seconds) const;
 

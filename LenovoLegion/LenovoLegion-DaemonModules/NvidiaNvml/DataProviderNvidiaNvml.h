@@ -65,6 +65,11 @@ public:
     void setPresent(std::function<bool()> present) { m_present = std::move(present); }
 
     /*
+     * The GPU is powered down (runtime D3, SysFsDriverGPURuntimePM of the module): not queried, NVML would wake it
+     */
+    void setSuspended(std::function<bool()> suspended) { m_suspended = std::move(suspended); }
+
+    /*
      * The GPU left the PCI bus: its next open is told as the first one (setOpened: the driver lost the clock offsets)
      */
     void gpuRemoved() { m_removedSinceOpen = m_hasGpu; }
@@ -144,7 +149,6 @@ private:
     nvmlDevice_t m_device;                          // not null while NVML is open
     bool         m_hasGpu;                          // static data were read (kept while NVML is closed)
 
-    std::filesystem::path   m_runtimeStatusPath;    // /sys/bus/pci/devices/<bdf>/power/runtime_status
     std::optional<int>      m_gpuOffset;            // last known clock offsets, reported while the GPU is suspended
     std::optional<int>      m_memOffset;
     std::optional<unsigned int> m_defaultPowerLimit;  // mW, static (the base TGP), reported while the GPU is suspended
@@ -167,6 +171,7 @@ private:
 
     std::function<bool()>       m_released;
     std::function<bool()>       m_present;
+    std::function<bool()>       m_suspended;
     bool                        m_removedSinceOpen = false;   // gpuRemoved: the next open is told (setOpened)
     std::function<void()>       m_opened;
 

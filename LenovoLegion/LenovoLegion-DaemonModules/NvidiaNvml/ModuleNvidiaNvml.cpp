@@ -14,6 +14,7 @@
 #include <DgpuPolicy.h>
 
 #include <Drivers/SysFsDriverCPUXList.h>
+#include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 
@@ -56,11 +57,16 @@ public:
         drivers().addDriver(std::make_unique<SysFsDriverCPUXList>());
         drivers().addDriver(std::make_unique<SysFsDriverPowerSuplyBattery0>());
         drivers().addDriver(std::make_unique<SysFsDriverLegionGameZone>());
+        drivers().addDriver(std::make_unique<SysFsDriverGPURuntimePM>());      // the GPU powered down: not queried
 
         auto provider = std::make_unique<DataProviderNvidiaNvml>();
 
         provider->setReleased([this] { return DgpuPolicy::released(drivers()); });
         provider->setPresent([this] { return dgpuPresent(); });
+        provider->setSuspended([this] {
+            const auto pm = drivers().find<SysFsDriverGPURuntimePM>();
+            return pm && pm->suspended();
+        });
         // The first open: the clients read the data again, the clock offsets set again (the driver lost them)
         provider->setOpened([this] {
             notify(notification(legion::messages::Notification::NVIDIA_GPU_AVAILABLE));

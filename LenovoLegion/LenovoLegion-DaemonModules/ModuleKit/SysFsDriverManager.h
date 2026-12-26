@@ -22,6 +22,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -67,6 +68,34 @@ public:
     void  blockKernelEvent(const QString& driverName,bool block);
     void  refreshDriver(const QString& driverName);
 
+    /*
+     * The typed view of a driver (Driver::View, made from its current descriptor, not to be kept: ModulesDesign.md 2.7):
+     * view() throws DRIVER_NOT_AVAILABLE when the driver is not loaded, find() is empty then
+     */
+    template<class Driver>
+    typename Driver::View view() const
+    {
+        if(!isLoaded(Driver::DRIVER_NAME))
+        {
+            THROW_EXCEPTION(SysFsDriver::exception_T,SysFsDriver::ERROR_CODES::DRIVER_NOT_AVAILABLE,
+                            std::string("Driver ").append(Driver::DRIVER_NAME).append(" is not available !"));
+        }
+
+        return typename Driver::View(getDriverDesriptor(Driver::DRIVER_NAME));
+    }
+
+    template<class Driver>
+    std::optional<typename Driver::View> find() const
+    {
+        if(!isLoaded(Driver::DRIVER_NAME))
+        {
+            return std::nullopt;
+        }
+
+        return std::optional<typename Driver::View>(std::in_place,getDriverDesriptor(Driver::DRIVER_NAME));
+    }
+
+    // The old access by the name of the driver (the code not converted yet: view<>() / find<>())
     const SysFsDriver::DescriptorType&          getDriverDesriptor(const QString& driverName) const;
     const SysFsDriver::DescriptorsInVectorType& getDriverDescriptorsInVector(const QString& driverName) const;
 

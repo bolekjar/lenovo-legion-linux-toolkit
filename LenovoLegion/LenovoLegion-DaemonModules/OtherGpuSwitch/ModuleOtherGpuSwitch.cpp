@@ -313,25 +313,23 @@ private:
 
         const bool released = DgpuPolicy::released(mode,DgpuPolicy::acOnline(drivers()));
 
-        if(drivers().isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+        if(const auto pm = drivers().find<SysFsDriverGPURuntimePM>())
         {
-            const SysFsDriverGPURuntimePM::RuntimePM pm(drivers().getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
-
             /*
              * Kept powered: the firmware ejects a powered down dGPU itself, which the NVIDIA driver blocks
              */
-            if(!pm.m_control.empty() && SysFsDataProvider::getOptionalData(pm.m_control).value_or("").trimmed() != "on")
-            {
-                try {
-                    SysFsDataProvider::setData(pm.m_control,std::string_view("on"));
+            try {
+                if(pm->autoSuspend())
+                {
+                    pm->setAutoSuspend(false);
                     m_keptOn = true;
                     LOG_I(QString("%1: the dGPU kept powered (the firmware would eject it powered down while the NVIDIA driver holds it)")
                               .arg(mode == DgpuPolicy::IGPU_MODE_IGPUONLY ? "iGPU only" : "Auto"));
                 }
-                catch(const std::exception& ex)
-                {
-                    LOG_W(QString("The runtime power management of the dGPU can not be switched off: ").append(ex.what()));
-                }
+            }
+            catch(const std::exception& ex)
+            {
+                LOG_W(QString("The runtime power management of the dGPU can not be switched off: ").append(ex.what()));
             }
 
             if(!released)
@@ -340,7 +338,7 @@ private:
                 return false;
             }
 
-            const auto holders = pm.processes(true);
+            const auto holders = pm->processes(true);
 
             if(!holders.empty())
             {
@@ -420,28 +418,21 @@ private:
      */
     void restorePowerManagement()
     {
-        if(!m_keptOn || !drivers().isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
-        {
-            return;
-        }
+        const auto pm = drivers().find<SysFsDriverGPURuntimePM>();
 
-        const SysFsDriverGPURuntimePM::RuntimePM pm(drivers().getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
-
-        if(pm.m_control.empty())
+        if(!m_keptOn || !pm)
         {
             return;
         }
 
         m_keptOn = false;
 
-        if(SysFsDataProvider::getOptionalData(pm.m_control).value_or("").trimmed() == "auto")
-        {
-            return;
-        }
-
         try {
-            SysFsDataProvider::setData(pm.m_control,std::string_view("auto"));
-            LOG_I("Default: the runtime power management of the dGPU on again");
+            if(!pm->autoSuspend())
+            {
+                pm->setAutoSuspend(true);
+                LOG_I("Default: the runtime power management of the dGPU on again");
+            }
         }
         catch(const std::exception& ex)
         {

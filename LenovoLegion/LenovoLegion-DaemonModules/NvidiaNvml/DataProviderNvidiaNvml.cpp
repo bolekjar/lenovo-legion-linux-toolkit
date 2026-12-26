@@ -405,14 +405,7 @@ void DataProviderNvidiaNvml::fillStatistics(legion::messages::NvidiaNvml &gpuDat
 
 bool DataProviderNvidiaNvml::isSuspended() const
 {
-    if(m_runtimeStatusPath.empty())
-    {
-        return false;
-    }
-
-    const QString status = Module::SysFs::readOptional(m_runtimeStatusPath).value_or(QString());
-
-    return status == "suspended" || status == "suspending";
+    return m_suspended && m_suspended();
 }
 
 QByteArray DataProviderNvidiaNvml::serializeAndGetData(const QByteArray &requestData)
@@ -894,19 +887,6 @@ bool DataProviderNvidiaNvml::open()
                 LOG_W(QString("Failed to get Memory clock offset for device %1: %2").arg(i).arg(nvmlErrorString(result)));
             }
 
-            /*
-             * Runtime power status of the PCI device, a suspended GPU is not queried
-             */
-            nvmlPciInfo_t pci;
-            result = nvmlDeviceGetPciInfo(m_device, &pci);
-            if (NVML_SUCCESS == result) {
-                m_runtimeStatusPath = std::filesystem::path("/sys/bus/pci/devices") / QString::asprintf("%04x:%02x:%02x.0",pci.domain,pci.bus,pci.device).toStdString() / "power/runtime_status";
-                LOG_D(QString("NVIDIA GPU runtime status: ").append(QString::fromStdString(m_runtimeStatusPath.string())));
-            }
-            else {
-                LOG_W(QString("Failed to get PCI info for device %1: %2, GPU is always queried").arg(i).arg(nvmlErrorString(result)));
-            }
-
             // Last known clock offsets
             int offset = 0;
             if (nvmlDeviceGetGpcClkVfOffset(m_device, &offset) == NVML_SUCCESS) {
@@ -1037,7 +1017,6 @@ void DataProviderNvidiaNvml::cleanUp()
     close();
 
     m_hasGpu = false;
-    m_runtimeStatusPath.clear();
     m_gpuOffset.reset();
     m_memOffset.reset();
     m_lastFailedOpen.reset();

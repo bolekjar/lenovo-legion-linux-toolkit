@@ -36,10 +36,22 @@ bool SysFsDriver::isLoaded() const
     return !m_descriptor.empty() || !m_descriptorsInVector.empty();
 }
 
+QSet<QString> SysFsDriver::requiredKeys() const
+{
+    const QList<QString> keys = m_descriptor.keys();
+
+    return QSet<QString>(keys.cbegin(),keys.cend());
+}
+
 void SysFsDriver::validate() const
 {
-    for (const auto& path : m_descriptor) {
-        if(!std::filesystem::exists(path))
+    for (const QString& key : requiredKeys()) {
+        if(!m_descriptor.contains(key))
+        {
+            THROW_EXCEPTION(exception_T,ERROR_CODES::VALIDATION_ERROR,std::string("Driver ").append(m_name.toStdString()).append(": ").append(key.toStdString()).append(" not found"));
+        }
+
+        if(const std::filesystem::path path = m_descriptor.value(key); !std::filesystem::exists(path))
         {
             THROW_EXCEPTION(exception_T,ERROR_CODES::VALIDATION_ERROR,std::string("Driver not found in path: ").append(path.string()));
         }

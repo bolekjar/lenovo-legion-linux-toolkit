@@ -279,17 +279,13 @@ SysFsDataProviderGPUConfig::Fixes SysFsDataProviderGPUConfig::fixes(const SysFsD
         }
     }
 
-    if(m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+    if(const auto pm = m_sysFsDriverManager->find<SysFsDriverGPURuntimePM>(); pm && !pm->autoSuspend() && !DgpuPolicy::keptPowered(*m_sysFsDriverManager))
     {
-        const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
+        // the view of the moment of the fix (not kept)
+        SysFsDriverManager* const drivers = m_sysFsDriverManager;
 
-        if(getData(pm.m_control).trimmed() == "on" && !DgpuPolicy::keptPowered(*m_sysFsDriverManager))
-        {
-            const std::filesystem::path control = pm.m_control;
-
-            result["pci-power-control"] = { { "Set power/control of the GPU to auto (Power down when idle)" },
-                                            [control](QString&) { setData(control,std::string_view("auto")); return true; } };
-        }
+        result["pci-power-control"] = { { "Set power/control of the GPU to auto (Power down when idle)" },
+                                        [drivers](QString&) { drivers->view<SysFsDriverGPURuntimePM>().setAutoSuspend(true); return true; } };
     }
 
     if(const auto powerd = system.service("nvidia-powerd","nvidia-powerd"); powerd.m_installed && system.nvidiaLoaded() && !DgpuPolicy::released(*m_sysFsDriverManager))
@@ -495,12 +491,10 @@ void SysFsDataProviderGPUConfig::checkPowerManagement(legion::messages::GpuConfi
         }
     }
 
-    if(m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+    if(const auto pm = m_sysFsDriverManager->find<SysFsDriverGPURuntimePM>())
     {
-        const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
-
         // iGPU only, Auto: kept powered by the daemon (DgpuPolicy)
-        if(getData(pm.m_control).trimmed() == "on" && !DgpuPolicy::keptPowered(*m_sysFsDriverManager))
+        if(!pm->autoSuspend() && !DgpuPolicy::keptPowered(*m_sysFsDriverManager))
         {
             add(config,"pci-power-control",WARNING,"The discrete GPU is never powered down (PCI)",
                 "power/control of the PCI device is \"on\": the runtime power management of the kernel is off for the GPU.",

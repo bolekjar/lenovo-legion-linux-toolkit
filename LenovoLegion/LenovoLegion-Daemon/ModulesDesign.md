@@ -161,7 +161,7 @@ Rules:
 
 - **I/O only in the views of the drivers.** A provider or a module calls the methods of a view, it reads or writes no
   file itself and parses no file format. The static helpers `getData` / `setData` / `getOptionalData` are for the
-  drivers (`Kit::SysFsIO`); their use in the providers is the old code, converted when it is touched.
+  drivers (`Kit::FileIO`: the text files of the kernel, sysfs and procfs); their use in the providers is the old code, converted when it is touched.
 - **The descriptor stays inside the driver.** `DescriptorType` (paths by name) is the storage of the driver, filled by
   `init()` and updated by the kernel events. It is not given out: the modules get the view.
 - **A view is short lived.** It is made from the current descriptor for one use and not kept (neither the view nor its

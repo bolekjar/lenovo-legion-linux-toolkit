@@ -85,14 +85,16 @@ std::optional<double> SysFsDataProviderPowerStatistics::power()
 
 quint64 SysFsDataProviderPowerStatistics::delta(const std::filesystem::path &path)
 {
-    const auto value = number(getOptionalData(path));
+    return delta(QString::fromStdString(path.string()),number(getOptionalData(path)));
+}
 
+quint64 SysFsDataProviderPowerStatistics::delta(const QString &key, std::optional<quint64> value)
+{
     if(!value)
     {
         return 0;
     }
 
-    const QString key    = QString::fromStdString(path.string());
     const auto    last   = m_counters.constFind(key);
     const quint64 result = last != m_counters.constEnd() && *value >= last.value() ? *value - last.value() : 0;
 
@@ -234,22 +236,20 @@ std::optional<QStringList> SysFsDataProviderPowerStatistics::igpuReasons() const
 
 std::optional<std::pair<quint32,quint32>> SysFsDataProviderPowerStatistics::dgpuTime()
 {
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
-    {
-        return std::nullopt;
-    }
-
-    const SysFsDriverGPURuntimePM::RuntimePM pm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
+    const auto pm = m_sysFsDriverManager->find<SysFsDriverGPURuntimePM>();
 
     /*
      * The device may be gone (removed from the bus, e.g. the iGPU only mode after a restart of the driver)
      */
-    if(pm.m_activeTime.empty() || pm.m_suspendedTime.empty() || !getOptionalData(pm.m_activeTime) || !getOptionalData(pm.m_suspendedTime))
+    const auto times = pm ? pm->runtimeTimes() : std::nullopt;
+
+    if(!times)
     {
         return std::nullopt;
     }
 
-    return std::pair<quint32,quint32> { static_cast<quint32>(delta(pm.m_activeTime)),static_cast<quint32>(delta(pm.m_suspendedTime)) };
+    return std::pair<quint32,quint32> { static_cast<quint32>(delta("dgpu/runtime_active_time",times->first)),
+                                        static_cast<quint32>(delta("dgpu/runtime_suspended_time",times->second)) };
 }
 
 void SysFsDataProviderPowerStatistics::sample()
@@ -435,8 +435,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
         }
     }
 
-    if(m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME) &&
-       std::filesystem::exists(SysFsDriverGPURuntimePM::RuntimePM(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME)).m_activeTime))
+    if(const auto pm = m_sysFsDriverManager->find<SysFsDriverGPURuntimePM>(); pm && pm->runtimeTimes())
     {
         window.set_dgpu_samples(dgpuSamples);
         window.set_dgpu_active_ms(dgpuActive);

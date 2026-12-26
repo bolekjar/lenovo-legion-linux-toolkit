@@ -9,7 +9,9 @@
 
 #include "../SysFsDriver.h"
 
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace LenovoLegionDaemon::Kit {
@@ -40,9 +42,14 @@ public:
                                                 // only these are read from /proc/<pid>/environ
     };
 
-    struct RuntimePM {
+    /*
+     * The view of the driver (ModulesDesign.md 2.7): made by SysFsDriverManager::view<>() / find<>() from the current
+     * descriptor for one use, not kept; all I/O of the GPU is here
+     */
+    class RuntimePM {
+    public:
 
-        RuntimePM(const SysFsDriver::DescriptorType& descriptor) :
+        explicit RuntimePM(const SysFsDriver::DescriptorType& descriptor) :
             m_control(descriptor.value("control")),
             m_status(descriptor.value("runtime_status")),
             m_device(descriptor.value("device")),
@@ -52,6 +59,34 @@ public:
             m_drm(descriptor.value("drm")),
             m_proc(descriptor.value("proc"))
         {}
+
+        // The PCI address of the GPU ("0000:02:00.0")
+        std::string address() const { return m_device.filename().string(); }
+
+        /*
+         * power/runtime_status as the kernel tells it ("active", "suspended", "suspending", "resuming", ...); throws when
+         * it can not be read (the GPU gone). suspended(): powered down or going down ("suspended", "suspending": a
+         * query would wake it), false when it can not be read
+         */
+        QString runtimeStatus() const;
+        bool    suspended() const;
+
+        /*
+         * power/control: "auto" = the runtime power management on (the GPU powered down when idle), "on" = always
+         * powered; autoSuspend() throws when it can not be read
+         */
+        bool autoSuspend() const;
+        void setAutoSuspend(bool on) const;
+
+        /*
+         * The counters of the time awake / suspended (power/runtime_active_time, runtime_suspended_time, ms, monotonic),
+         * empty without them or when they can not be read (the GPU gone)
+         */
+        bool hasRuntimeTimes() const { return !m_activeTime.empty() && !m_suspendedTime.empty(); }
+        std::optional<std::pair<quint64,quint64>> runtimeTimes() const;
+
+        // The NVIDIA driver is loaded for the GPU (its information in /proc/driver/nvidia/gpus)
+        bool hasNvidiaDriver() const { return !m_nvidiaInformation.empty(); }
 
         /*
          * The processes which hold the GPU open: its device files (/dev/nvidiaN, the DRM card and render node) in
@@ -65,6 +100,8 @@ public:
          */
         std::vector<std::string> deviceFiles() const;
 
+    private:
+
         const std::filesystem::path m_control;   // power/control (rw)
         const std::filesystem::path m_status;    // power/runtime_status
         const std::filesystem::path m_device;    // the PCI device (its name is the address)
@@ -75,6 +112,8 @@ public:
         const std::filesystem::path m_proc;          // /proc (the processes)
     };
 
+    using View = RuntimePM;
+
 public:
 
     explicit SysFsDriverGPURuntimePM();
@@ -82,6 +121,9 @@ public:
 
     void init() override;
     void handleKernelEvent(const KernelEvent::Event& event) override;
+
+    // The GPU and its power management; the counters, the NVIDIA driver and its DRM nodes are optional
+    QSet<QString> requiredKeys() const override { return { "device", "control", "runtime_status", "proc" }; }
 
 public:
 

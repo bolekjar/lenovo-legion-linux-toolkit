@@ -20,14 +20,12 @@ QByteArray SysFsDataProviderGPURuntimePM::serializeAndGetData()
 
     LOG_T(__PRETTY_FUNCTION__);
 
-    if(m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+    if(const auto runtimePM = m_sysFsDriverManager->find<SysFsDriverGPURuntimePM>())
     {
-        const SysFsDriverGPURuntimePM::RuntimePM driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
-
         pm.set_present(true);
-        pm.set_auto_suspend(getData(driver.m_control).trimmed() == "auto");
-        pm.set_runtime_status(getData(driver.m_status).trimmed().toStdString());
-        pm.set_device(driver.m_device.filename().string());
+        pm.set_auto_suspend(runtimePM->autoSuspend());
+        pm.set_runtime_status(runtimePM->runtimeStatus().toStdString());
+        pm.set_device(runtimePM->address());
         pm.set_kept_on(DgpuPolicy::keptPowered(*m_sysFsDriverManager));
     }
 
@@ -40,14 +38,16 @@ QByteArray SysFsDataProviderGPURuntimePM::serializeAndGetData(const QByteArray &
 
     const QByteArray data = serializeAndGetData();
 
-    if(!request.processes() || !m_sysFsDriverManager->isLoaded(SysFsDriverGPURuntimePM::DRIVER_NAME))
+    const auto runtimePM = m_sysFsDriverManager->find<SysFsDriverGPURuntimePM>();
+
+    if(!request.processes() || !runtimePM)
     {
         return data;
     }
 
     legion::messages::GpuRuntimePM pm = parseMessage<legion::messages::GpuRuntimePM>(data);
 
-    readProcesses(pm,SysFsDriverGPURuntimePM::RuntimePM(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME)));
+    readProcesses(pm,*runtimePM);
 
     return serializeMessage(pm);
 }
@@ -119,9 +119,7 @@ QByteArray SysFsDataProviderGPURuntimePM::deserializeAndSetData(const QByteArray
         return {};
     }
 
-    const SysFsDriverGPURuntimePM::RuntimePM driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGPURuntimePM::DRIVER_NAME));
-
-    setData(driver.m_control,std::string_view(pm.auto_suspend() ? "auto" : "on"));
+    m_sysFsDriverManager->view<SysFsDriverGPURuntimePM>().setAutoSuspend(pm.auto_suspend());
 
     return {};
 }
