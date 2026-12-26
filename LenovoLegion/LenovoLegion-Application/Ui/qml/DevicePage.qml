@@ -312,7 +312,8 @@ SettingsPage {
         }
 
         // The discrete GPU came back (Default / Auto after iGPU only) after the graphical session started: Xwayland opens the
-        // GPUs at its start only, games on the discrete GPU show a white window; log in again (and restart Steam)
+        // GPUs at its start only, games on the discrete GPU show a white window; log in again (and restart Steam). Only
+        // while the dGPU is used (not released: Auto on the battery and iGPU only release it, the holders card then)
         Rectangle {
             id: sessionWithoutDgpu
 
@@ -320,7 +321,7 @@ SettingsPage {
 
             Layout.fillWidth: true
             Layout.topMargin: 8
-            visible: gpuControl.supported && (gpuControl.mode === 0 || gpuControl.mode === 2)
+            visible: gpuControl.supported && (gpuControl.mode === 0 || gpuControl.mode === 2) && !gpuControl.released
                      && plugged > 0 && appState.sessionStarted > 0 && appState.sessionStarted < plugged
             implicitHeight: sessionColumn.implicitHeight + 24
             radius: theme.radius
