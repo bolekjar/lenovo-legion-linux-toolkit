@@ -305,7 +305,9 @@ DetailWindow {
     //  - compositors and X servers (the outputs of the GPU, the hybrid mode of the desktop),
     //  - systemd-logind opens the DRM devices for the compositor (TakeDevice) and keeps a copy of them in the store of
     //    systemd (PID 1),
-    //  - the services of the NVIDIA driver.
+    //  - the services of the NVIDIA driver,
+    //  - the daemon of this application: NVML while the data of the GPU are read (closed 30 s after the last request,
+    //    released in iGPU only).
     // The GPU can still power down when nothing renders on it.
     readonly property var systemProcesses: ({
         "hyprland": "display server", "kwin_wayland": "display server", "kwin_x11": "display server",
@@ -314,7 +316,8 @@ DetailWindow {
         "wayfire": "display server", "cosmic-comp": "display server", "river": "display server", "weston": "display server",
         "gamescope": "display server", "plasmashell": "display server",
         "systemd": "session devices", "systemd-logind": "session devices",
-        "nvidia-powerd": "NVIDIA service", "nvidia-persistenced": "NVIDIA service"
+        "nvidia-powerd": "NVIDIA service", "nvidia-persistenced": "NVIDIA service",
+        "lenovolegion-daemon": "this application (NVML)"
     })
 
     // "" for an application
@@ -1517,7 +1520,8 @@ DetailWindow {
                 visible: systemHover.hovered
                 delay: 500
                 text: "They hold the GPU while a graphical session runs on it: the compositor and the X server (the outputs of the GPU), "
-                      + "systemd-logind opens the DRM devices for the compositor and keeps a copy in systemd, the services of the NVIDIA driver. "
+                      + "systemd-logind opens the DRM devices for the compositor and keeps a copy in systemd, the services of the NVIDIA driver, "
+                      + "LenovoLegion-Daemon while it reads the data of the GPU for this window (NVML, closed 30 s after the last request, released in iGPU only). "
                       + "The GPU can still power down when nothing renders on it."
             }
         }

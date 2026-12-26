@@ -59,7 +59,8 @@ void SysFsDataProviderGPURuntimePM::readProcesses(legion::messages::GpuRuntimePM
         pm.add_device_files(file);
     }
 
-    for(const auto& process : driver.processes())
+    // The daemon too: its NVML holds the GPU while a client reads its data (closed 30 s after the last request)
+    for(const auto& process : driver.processes(true))
     {
         auto* entry = pm.add_processes();
 
