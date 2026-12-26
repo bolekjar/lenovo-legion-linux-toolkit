@@ -505,7 +505,9 @@ SettingsPage {
                         maximum: 110
                         warning: 75
                         critical: 90
+                        // The firmware reports 0 °C for the discrete GPU switched off
                         tooltip: label + ": " + Math.round(value) + " °C\n" + label + " min: 30 °C\n" + label + " max: 100 °C"
+                                 + (label.startsWith("GPU") ? "\n0 °C: the discrete GPU is off (iGPU only, Auto on the battery, BIOS Integrated), the firmware reports no temperature" : "")
                     }
                 }
             }
