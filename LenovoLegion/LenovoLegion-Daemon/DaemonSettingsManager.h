@@ -14,6 +14,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <set>
+
 #include <functional>
 #include <utility>
 #include <vector>
@@ -47,6 +49,16 @@ public:
 
     // Load all settings from storage
     void loadAllSettings(DataProviderManager* dataProviderManager);
+
+    /*
+     * Drivers of the modules came after the start (a kernel module or a device registered later): their settings applied
+     * again when the saved settings are applied at the start, of the active profile, otherwise the saved ones; the
+     * clients read the data types again (DATA_CHANGED). Nothing before loadAllSettings (it applies them).
+     */
+    void applyAfterHardware(DataProviderManager* dataProviderManager,const std::set<ModuleDataProviderAdapter*>& modules);
+
+    // Settings are applied now (saved settings, a profile): a driver coming meanwhile gets them already
+    bool applying() const { return m_applying; }
 
     // Save all settings to storage
     void saveAllSettings(DataProviderManager* dataProviderManager);
@@ -175,7 +187,9 @@ private:
     /*
      * The skipped settings are collected and logged as one summary (what: "Saved settings", "Profile \"Gaming\"")
      */
-    QStringList applyModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix,const QString& what);
+    // only: the modules applied (all without it)
+    QStringList applyModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix,const QString& what,
+                                    const std::set<ModuleDataProviderAdapter*>* only = nullptr);
     void storeModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix);
 
     static void checkProfileName(const QString& name);
@@ -186,6 +200,8 @@ private:
     void setActiveProfile(const QString& name);
 
     std::optional<QStringList>       m_skipped;        // collected while settings are applied or checked
+    bool                             m_settingsLoaded = false;   // loadAllSettings done
+    bool                             m_applying       = false;   // applyModuleSettings runs
     std::optional<QString>           m_activeProfile;  // read from the settings at the first use
     std::map<QString,QString>        m_activeBefore;   // internal profile (the state before an application) -> the active
                                                        // profile when it was saved

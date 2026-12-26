@@ -72,6 +72,7 @@ public:
 
     void notify(const QByteArray& payload) override;
     void saveSettings() override;
+    void hardwareAvailable() override;
 
     Module::TimerId addTimer(std::chrono::milliseconds interval,Module::TimerCallback callback) override;
     void            removeTimer(Module::TimerId id) override;
@@ -87,6 +88,11 @@ signals:
      * The module asks to save its settings now (IModuleHost::saveSettings)
      */
     void saveSettingsRequested();
+
+    /*
+     * A driver of the module came after its start (IModuleHost::hardwareAvailable)
+     */
+    void hardwareAppeared();
 
 private:
 

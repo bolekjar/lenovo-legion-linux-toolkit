@@ -56,7 +56,7 @@ public:
         applyRaplPowerLimits();
     }
 
-    void onKernelModule(const QString& name,bool loaded) override
+    void onKernelModuleChanged(const QString& name,bool loaded) override
     {
         if(loaded && name == SysFsDriverLegionOther::MODULE_NAME)
         {

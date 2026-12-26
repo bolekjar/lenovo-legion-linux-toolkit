@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include <set>
+
 #include <Core/ApplicationInterface.h>
 #include <Core/ExceptionBuilder.h>
 
@@ -15,6 +17,7 @@
 #include <QLocalSocket>
 
 #include <QCoreApplication>
+#include <QTimer>
 
 
 namespace LenovoLegionDaemon {
@@ -25,6 +28,7 @@ class DataProviderModules;
 class DataProviderAutomation;
 class DBusService;
 class SysFsDriverManager;
+class ModuleDataProviderAdapter;
 
 class Application : public QCoreApplication,
                     public bj::framework::ApplicationInterface
@@ -150,6 +154,14 @@ private:
     DataProviderModules*            m_dataProviderModules;     // owned by m_dataProviderManager
     DataProviderAutomation*         m_dataProviderAutomation = nullptr;   // owned by m_dataProviderManager
     DBusService*                    m_dbusService;                        // child, registered on the bus by appInitImpl
+
+    /*
+     * Modules whose drivers came after the start, their settings applied HARDWARE_SETTLE after the first one (the
+     * drivers of a kernel module come in several modules at once)
+     */
+    static constexpr int                 HARDWARE_SETTLE_MS = 1000;
+    std::set<ModuleDataProviderAdapter*> m_hardwareModules;
+    QTimer*                              m_hardwareTimer = nullptr;
 
 
     /*

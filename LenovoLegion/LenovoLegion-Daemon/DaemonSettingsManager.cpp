@@ -16,6 +16,7 @@
 #include <QScopeGuard>
 
 #include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
+#include "../LenovoLegion-PrepareBuild/Notification.pb.h"
 #include "../LenovoLegion-PrepareBuild/UiOptions.pb.h"
 
 #include <google/protobuf/descriptor.h>
@@ -45,6 +46,8 @@ void DaemonSettingsManager::loadAllSettings(DataProviderManager* dataProviderMan
     
     // Always load daemon settings first
     loadDaemonSettings();
+
+    m_settingsLoaded = true;
     
     // Check if hardware settings should be applied on start
     if (!m_daemonSettings.apply_settings_on_start()) {
@@ -97,15 +100,59 @@ QStringList DaemonSettingsManager::lastSkipped(const QString &name) const
     return name == m_lastProfile ? m_lastSkipped : QStringList();
 }
 
-QStringList DaemonSettingsManager::applyModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix,const QString& what)
+void DaemonSettingsManager::applyAfterHardware(DataProviderManager* dataProviderManager,const std::set<ModuleDataProviderAdapter*>& modules)
+{
+    if (!m_settingsLoaded || modules.empty()) {
+        return;
+    }
+
+    QStringList names;
+
+    for (auto* module : modules) {
+        names.append(module->info().name);
+    }
+
+    names.sort();
+
+    if (!m_daemonSettings.apply_settings_on_start()) {
+        LOG_D(QString("DaemonSettingsManager::applyAfterHardware - not applied (apply_settings_on_start is disabled): ").append(names.join(", ")));
+        return;
+    }
+
+    const QString active = activeProfile();
+    const QString source = active.isEmpty() ? QString("the saved settings") : QString("profile \"").append(active).append('"');
+
+    LOG_I(QString("Hardware came after the start (%1): %2 applied again").arg(names.join(", "),source));
+
+    applyModuleSettings(dataProviderManager,active.isEmpty() ? QString() : SettingsProfiles::prefix(active),
+                        QString("Settings after the hardware came (").append(names.join(", ")).append(')'),&modules);
+
+    /*
+     * The clients read the data again (the notifications of the modules came before the settings were applied)
+     */
+    for (auto* module : modules) {
+        legion::messages::Notification notification;
+
+        notification.set_action(legion::messages::Notification::DATA_CHANGED);
+        notification.set_data_type(module->m_dataType);
+
+        emit dataProviderManager->providerNotification(QByteArray::fromStdString(notification.SerializeAsString()));
+    }
+}
+
+QStringList DaemonSettingsManager::applyModuleSettings(DataProviderManager* dataProviderManager,const QString& prefix,const QString& what,
+                                                       const std::set<ModuleDataProviderAdapter*>* only)
 {
     /*
      * The values the modules can not set now (a CPU offline, no NVIDIA GPU, ...) are expected after a change of the
      * hardware: collected and logged as one summary, not a warning per value
      */
-    m_skipped = QStringList();
+    m_skipped  = QStringList();
+    m_applying = true;
 
     auto summary = qScopeGuard([this,&what] {
+        m_applying = false;
+
         if (!m_skipped->isEmpty()) {
             QMap<QString,int> modules;
 
@@ -144,6 +191,10 @@ QStringList DaemonSettingsManager::applyModuleSettings(DataProviderManager* data
     std::optional<bool> customActive;
 
     for (auto* module : persistentModules(dataProviderManager)) {
+
+        if (only != nullptr && !only->contains(module)) {
+            continue;
+        }
 
         if (module->settingsPolicy().customOnly && !isCustomProfile) {
             LOG_D(QString("DaemonSettingsManager::loadAllSettings - skipping ").append(module->info().name).append(" (not CUSTOM profile)"));

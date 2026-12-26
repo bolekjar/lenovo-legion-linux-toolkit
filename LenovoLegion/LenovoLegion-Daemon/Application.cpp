@@ -27,6 +27,7 @@
 #include "DataProviders/DataProviderModules.h"
 
 #include "Modules/ModuleLoader.h"
+#include "Modules/ModuleDataProviderAdapter.h"
 
 
 #include <Core/LoggerHolder.h>
@@ -198,6 +199,32 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
     DaemonSettingsManager::getInstance().loadAllSettings(m_dataProviderManager);
 
     /*
+     * The drivers of a module came later (a kernel module, a device registered later): its settings applied again
+     */
+    m_hardwareTimer = new QTimer(this);
+    m_hardwareTimer->setSingleShot(true);
+    m_hardwareTimer->setInterval(HARDWARE_SETTLE_MS);
+
+    connect(m_hardwareTimer,&QTimer::timeout,this,[this] {
+        DaemonSettingsManager::getInstance().applyAfterHardware(m_dataProviderManager,std::exchange(m_hardwareModules,{}));
+    });
+
+    ModuleDataProviderAdapter::setHardwareHandler([this](ModuleDataProviderAdapter& module) {
+        // A driver coming while the settings are applied (e.g. NVML opened by them) gets them already
+        if(DaemonSettingsManager::getInstance().applying())
+        {
+            return;
+        }
+
+        m_hardwareModules.insert(&module);
+
+        if(!m_hardwareTimer->isActive())
+        {
+            m_hardwareTimer->start();
+        }
+    });
+
+    /*
      * Automatic switching of the profiles: the rule of the current power source after the saved settings
      */
     m_dataProviderAutomation->start();
@@ -213,6 +240,14 @@ void Application::appStopImpl() noexcept
 {
     LOG_I("Stopping application ... ");
 
+    // No settings applied any more for a driver coming while the modules stop
+    ModuleDataProviderAdapter::setHardwareHandler({});
+    m_hardwareModules.clear();
+
+    if(m_hardwareTimer != nullptr)
+    {
+        m_hardwareTimer->stop();
+    }
 
 
     /*

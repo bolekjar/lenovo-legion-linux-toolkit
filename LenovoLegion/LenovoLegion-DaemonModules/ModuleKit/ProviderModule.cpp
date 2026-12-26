@@ -7,6 +7,8 @@
  */
 #include "ProviderModule.h"
 
+#include <algorithm>
+
 namespace LenovoLegionDaemon::Kit {
 
 ProviderModule::ProviderModule(Module::IModuleHost &host) :
@@ -29,6 +31,8 @@ ProviderModule::ProviderModule(Module::IModuleHost &host) :
         {
             notify(*notification);
         }
+
+        checkHardware();
     });
 }
 
@@ -48,6 +52,7 @@ void ProviderModule::init()
     m_drivers.initDrivers();
     m_provider->init();
     m_initialized = true;
+    m_loaded      = m_drivers.loadedDrivers();
 }
 
 void ProviderModule::clean()
@@ -82,6 +87,31 @@ void ProviderModule::onKernelEvent(const Module::KernelEvent &event)
      * Kernel modules: IModule::onKernelModule is called by the host when the drivers of all modules are ready
      */
     m_drivers.handleKernelEvent(event);
+}
+
+void ProviderModule::onKernelModule(const QString &name, bool loaded)
+{
+    checkHardware();
+    onKernelModuleChanged(name,loaded);
+}
+
+void ProviderModule::checkHardware()
+{
+    if(!m_initialized)
+    {
+        return;
+    }
+
+    std::set<QString> loaded = m_drivers.loadedDrivers();
+
+    const bool added = std::any_of(loaded.cbegin(),loaded.cend(),[this](const QString& name) { return !m_loaded.contains(name); });
+
+    m_loaded = std::move(loaded);
+
+    if(added)
+    {
+        m_host.hardwareAvailable();
+    }
 }
 
 void ProviderModule::loadSettings(const Module::ISettingsStorage &storage)

@@ -64,6 +64,13 @@ public:
      */
     virtual void saveSettings() = 0;
 
+    /*
+     * A driver of the module came after the start of the daemon (its kernel module loaded later, a device registered
+     * later: e.g. the card of the iGPU, the dGPU back on the PCI bus): the framework applies the settings of the module
+     * again (of the active profile, otherwise the saved ones) when the saved settings are applied at the start
+     */
+    virtual void hardwareAvailable() = 0;
+
 
     /*
      * A value of a set request the module skipped (not settable now, e.g. a CPU offline, no NVIDIA GPU). While the

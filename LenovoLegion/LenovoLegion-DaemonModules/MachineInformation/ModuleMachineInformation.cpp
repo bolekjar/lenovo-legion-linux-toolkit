@@ -33,7 +33,7 @@ public:
 
 protected:
 
-    void onKernelModule(const QString& name,bool loaded) override
+    void onKernelModuleChanged(const QString& name,bool loaded) override
     {
         if(name == LEGION_MODULE_NAME)
         {

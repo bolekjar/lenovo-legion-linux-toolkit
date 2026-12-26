@@ -282,6 +282,21 @@ void SysFsDriverManager::processAllUdevEvents(int timeoutInMiliseconds)
     m_host.processPendingKernelEvents(std::chrono::milliseconds(timeoutInMiliseconds));
 }
 
+std::set<QString> SysFsDriverManager::loadedDrivers() const
+{
+    std::set<QString> names;
+
+    for(const auto& driver : m_drivers)
+    {
+        if(driver.second->isLoaded())
+        {
+            names.insert(driver.first);
+        }
+    }
+
+    return names;
+}
+
 bool SysFsDriverManager::isLoaded(const QString &driverName) const
 {
     const auto it = m_drivers.find(driverName);

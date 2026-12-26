@@ -49,7 +49,19 @@ ModuleDataProviderAdapter::ModuleDataProviderAdapter(const Definition &definitio
         }
     });
 
+    connect(m_host,&ModuleHost::hardwareAppeared,this,[this] {
+        if(s_hardwareHandler)
+        {
+            s_hardwareHandler(*this);
+        }
+    });
+
     LOG_D(QString("Module ").append(m_info->name).append(" version=").append(m_info->version).append(" created, dataType=").append(QString::number(m_dataType)));
+}
+
+void ModuleDataProviderAdapter::setHardwareHandler(std::function<void(ModuleDataProviderAdapter&)> handler)
+{
+    s_hardwareHandler = std::move(handler);
 }
 
 const Module::Info &ModuleDataProviderAdapter::info() const

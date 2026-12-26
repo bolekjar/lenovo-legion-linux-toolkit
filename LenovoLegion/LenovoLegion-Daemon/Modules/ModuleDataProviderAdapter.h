@@ -101,6 +101,12 @@ public:
     QString settingsGroup() const;
 
     /*
+     * Called when a driver of a module came after its start (IModuleHost::hardwareAvailable), set by the application
+     * (the settings of the module applied again)
+     */
+    static void setHardwareHandler(std::function<void(ModuleDataProviderAdapter&)> handler);
+
+    /*
      * SettingsPolicy::deviceMemory: the saved settings without applying them (start without "apply settings on start")
      */
     void loadState();
@@ -122,6 +128,8 @@ private:
     void    checkRunning() const;
 
 private:
+
+    static inline std::function<void(ModuleDataProviderAdapter&)> s_hardwareHandler;
 
     const Module::Info*              m_info;
     std::function<Module::DestroyFn> m_destroy;

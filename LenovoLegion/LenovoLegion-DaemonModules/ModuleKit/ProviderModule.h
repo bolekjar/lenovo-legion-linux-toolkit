@@ -49,12 +49,21 @@ public:
 
     void onKernelEvent(const Module::KernelEvent& event) override;
 
+    /*
+     * A driver loaded since the last check is reported to the framework (hardwareAvailable); the module gets
+     * onKernelModuleChanged
+     */
+    void onKernelModule(const QString& name,bool loaded) final;
+
     void loadSettings(const Module::ISettingsStorage& storage) override;
     void checkSettings(const Module::ISettingsStorage& storage) override;
     QByteArray savedSettings(const Module::ISettingsStorage& storage) override { return readSettings(storage); }
     void saveSettings(Module::ISettingsStorage& storage) override;
 
 protected:
+
+    // IModule::onKernelModule for the modules
+    virtual void onKernelModuleChanged(const QString& /*name*/,bool /*loaded*/) {}
 
     Module::IModuleHost& host();
     SysFsDriverManager&  drivers();
@@ -133,10 +142,16 @@ protected:
 
 private:
 
+    /*
+     * A driver not loaded at the last check is loaded now: hardwareAvailable of the host (not before init)
+     */
+    void checkHardware();
+
     Module::IModuleHost&           m_host;
     SysFsDriverManager             m_drivers;
     std::unique_ptr<DataProvider>  m_provider;
     bool                           m_initialized;
+    std::set<QString>              m_loaded;           // the drivers loaded at the last check
 };
 
 }

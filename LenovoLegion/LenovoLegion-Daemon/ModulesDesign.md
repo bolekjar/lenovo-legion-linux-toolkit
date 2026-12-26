@@ -258,6 +258,7 @@ public:
     /* Notification to clients – the payload is a message of the module */
     virtual void notify(const QByteArray& payload) = 0;
     virtual void saveSettings() = 0;                             // deviceMemory: save the settings of the module now
+    virtual void hardwareAvailable() = 0;                        // a driver came after the start: the settings of the module applied again (ProviderModule calls it itself)
 
     /* Shared system services */
     virtual ICpuList&          cpuList() = 0;

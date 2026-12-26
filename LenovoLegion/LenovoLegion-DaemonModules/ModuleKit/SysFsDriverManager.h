@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include <set>
+
 /*
  * Drivers of one daemon module. Same interface as the daemon SysFsDriverManager (used by providers),
  * kernel events come from IModuleHost: one udev filter per subsystem (properties of all drivers merged,
@@ -71,6 +73,9 @@ public:
     void processAllUdevEvents(int timeoutInMiliseconds);
 
     bool isLoaded(const QString& driverName) const;
+
+    // The names of the drivers loaded now
+    std::set<QString> loadedDrivers() const;
 
 private:
 
