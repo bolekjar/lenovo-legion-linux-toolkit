@@ -147,6 +147,40 @@ Real isolation of crashes is given only by modules as **separate processes**: th
 
 Recommended compromise: sysfs modules as `.so` with exception isolation, NVML and RGB later as separate processes. The module API (ch. 4) is designed so that a module in another process can be hidden behind the same interface.
 
+### 2.7 Drivers and data providers inside a module (rule, 2026-12-26)
+
+A module (ModuleKit) has two layers:
+
+| Driver (`SysFsDriver…`, `ModuleKit/Drivers`) | Data provider (`SysFsDataProvider…`, `DataProvider`) |
+|---|---|
+| finds the hardware (`init`), follows its changes (kernel events, `handleKernelEvent`) | maps the hardware to the messages of the module (protobuf) |
+| **all I/O**: reads, writes and parses the files (sysfs, `/proc`, hidraw, MSR) | checks what can be set (`settable`, `Origin`), the ranges |
+| a typed **view** with methods (`RuntimePM::status()`, `setAutoSuspend()`) | saves and restores the settings (by the module) |
+
+Rules:
+
+- **I/O only in the views of the drivers.** A provider or a module calls the methods of a view, it reads or writes no
+  file itself and parses no file format. The static helpers `getData` / `setData` / `getOptionalData` are for the
+  drivers (`Kit::SysFsIO`); their use in the providers is the old code, converted when it is touched.
+- **The descriptor stays inside the driver.** `DescriptorType` (paths by name) is the storage of the driver, filled by
+  `init()` and updated by the kernel events. It is not given out: the modules get the view.
+- **A view is short lived.** It is made from the current descriptor for one use and not kept (neither the view nor its
+  paths): a change of the hardware (the dGPU removed and back, a card registered later) is then always seen.
+- **Access by the type of the driver:** `drivers().view<Driver>()` (the error `DRIVER_NOT_AVAILABLE` without it) and
+  `drivers().find<Driver>()` (empty without it), `Driver::View` is the type of its view. Not by the name of the driver
+  (`getDriverDesriptor(NAME)`, kept as an alias for the old code).
+- **Required and optional parts:** the driver tells its required keys (`requiredKeys()`), `validate()` checks only them;
+  an optional part (e.g. the files of the NVIDIA driver) is asked by the view (`hasNvidiaDriver()`), not by the presence
+  of a key in the descriptor.
+- **A rule over several drivers** (e.g. `DgpuPolicy`: the iGPU mode and the power adapter) takes their views, it reads
+  nothing itself.
+- **Tests:** a driver gets its root path in the constructor; a unit test points it to a temporary directory with fake
+  files and tests the view and the provider without the hardware.
+
+Converted step by step: new code by these rules, the old code when it is touched (first `SysFsDriverGPURuntimePM` and its
+users, then the game zone and the battery for `DgpuPolicy`). Not part of it: shared instances of the drivers for several
+modules (system services, ch. 2.2) and renaming "SysFs" (the drivers read also `/proc`, hidraw and MSR).
+
 ---
 
 ## 3. Architecture
