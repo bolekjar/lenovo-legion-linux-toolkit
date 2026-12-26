@@ -57,6 +57,8 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
 
             gpuSwitchMsg.set_dgpu_disabled(disabled);
 
+            gpuSwitchMsg.set_dgpu_released(DgpuPolicy::released(*m_sysFsDriverManager));
+
             if(m_dgpuPlugged.has_value())
             {
                 gpuSwitchMsg.set_dgpu_plugged_time(*m_dgpuPlugged);
@@ -197,6 +199,7 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
     gpuSwitch.clear_dgpu_disabled();
     gpuSwitch.clear_settable_modes();
     gpuSwitch.clear_dgpu_plugged_time();
+    gpuSwitch.clear_dgpu_released();
 
     if(!gpuSwitch.has_current())
     {

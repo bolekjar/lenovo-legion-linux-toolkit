@@ -175,6 +175,7 @@ SettingsPage {
         readonly property var  settable:  gpuSwitch.repeatedValues("settable_modes", gpuSwitch.revision)
         readonly property bool supported: gpuSwitch.value("supported", gpuSwitch.revision) === true
         readonly property bool dynamic:   mode === 0 || mode === 1 || mode === 2
+        readonly property bool released:  gpuSwitch.value("dgpu_released", gpuSwitch.revision) === true
         readonly property bool biosIntegrated: mode === 4
 
         function setMode(value) {
@@ -354,13 +355,14 @@ SettingsPage {
             }
         }
 
-        // iGPU only while the discrete GPU is still in the system: the firmware removes it when nothing uses it, the
-        // processes which hold it (the daemon itself releases NVML and stops the NVIDIA services); a compositor holds it
-        // while it runs: how to keep it on the integrated GPU
+        // The released discrete GPU still in the system (iGPU only, Auto on the battery: dgpu_released of the daemon, not
+        // the name of the mode): the daemon removes it when nothing uses it, the processes which hold it (the daemon
+        // itself releases NVML and stops the NVIDIA services); a compositor holds it while it runs: how to keep it on
+        // the integrated GPU
         Instantiator {
             id: holdersSource
 
-            active: page.visible && gpuControl.mode === 1
+            active: page.visible && gpuControl.released
             delegate: DataSource {
                 dataType: "GPU_RUNTIME_PM"
                 request: ({ "processes": true })
@@ -406,7 +408,7 @@ SettingsPage {
 
             Layout.fillWidth: true
             Layout.topMargin: 8
-            visible: gpuControl.mode === 1 && present
+            visible: gpuControl.released && present
             implicitHeight: holdersColumn.implicitHeight + 24
             radius: theme.radius
             color: theme.base
@@ -452,7 +454,7 @@ SettingsPage {
                     visible: holders.open
                     wrapMode: Text.Wrap
                     text: holders.names.length > 0
-                          ? "The daemon removes it from the system as soon as no program holds it, at the latest at the next start of the system (before the graphical session opens it). These programs hold it now:"
+                          ? "The daemon removes it from the system as soon as no program holds it, at the latest at the next start of the system in this mode (before the graphical session opens it). These programs hold it now:"
                           : "No program holds it now: the daemon removes it in a few seconds."
                 }
 

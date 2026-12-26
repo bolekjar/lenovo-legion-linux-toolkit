@@ -84,6 +84,10 @@ message GpuSwitchValue
     // seconds since the epoch, not set while it is not on the bus. A graphical session started before does not use it
     // (Xwayland opens the GPUs at its start only): the GUI asks to log in again.
     optional uint64            dgpu_plugged_time = 6 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // Read only: the daemon releases the dGPU now (iGPU only, Auto on the battery: the NVIDIA services stopped, NVML
+    // closed, removed from the system once no program holds it; DgpuPolicy of the daemon)
+    optional bool              dgpu_released    = 7 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
 
