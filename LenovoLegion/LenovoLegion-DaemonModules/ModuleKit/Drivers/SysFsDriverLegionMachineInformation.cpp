@@ -35,21 +35,26 @@ void SysFsDriverLegionMachineInformation::init()
     {
         LOG_D(QString("Found DMI machine information in path: ") + m_path.c_str());
 
-        m_descriptor["bios_date"] = std::filesystem::path(m_path).append("bios_date");
-        m_descriptor["bios_release"] = std::filesystem::path(m_path).append("bios_release");
-        m_descriptor["bios_vendor"] = std::filesystem::path(m_path).append("bios_vendor");
-        m_descriptor["bios_version"] = std::filesystem::path(m_path).append("bios_version");
-        m_descriptor["board_name"] = std::filesystem::path(m_path).append("board_name");
-        m_descriptor["board_vendor"] = std::filesystem::path(m_path).append("board_vendor");
-        m_descriptor["board_version"] = std::filesystem::path(m_path).append("board_version");
-        m_descriptor["chassis_type"] = std::filesystem::path(m_path).append("chassis_type");
-        m_descriptor["chassis_vendor"] = std::filesystem::path(m_path).append("chassis_vendor");
-        m_descriptor["chassis_version"] = std::filesystem::path(m_path).append("chassis_version");
-        m_descriptor["product_family"] = std::filesystem::path(m_path).append("product_family");
-        m_descriptor["product_name"] = std::filesystem::path(m_path).append("product_name");
-        m_descriptor["product_sku"] = std::filesystem::path(m_path).append("product_sku");
-        m_descriptor["product_version"] = std::filesystem::path(m_path).append("product_version");
-        m_descriptor["sys_vendor"] = std::filesystem::path(m_path).append("sys_vendor");
+        /*
+         * Only the fields the kernel shows: it has no file for a field the BIOS does not fill, an older kernel has not
+         * all of them (product_family 4.12, product_sku 4.18, bios_release 5.8). A missing one is an empty value, not
+         * a driver which is not available (validate() checks all files of the descriptor).
+         */
+        for(const char* field : {"bios_date","bios_release","bios_vendor","bios_version","board_name","board_vendor",
+                                 "board_version","chassis_type","chassis_vendor","chassis_version","product_family",
+                                 "product_name","product_sku","product_version","sys_vendor"})
+        {
+            const std::filesystem::path path = std::filesystem::path(m_path).append(field);
+
+            if(std::filesystem::exists(path))
+            {
+                m_descriptor[field] = path;
+            }
+            else
+            {
+                LOG_D(QString("DMI field without a file: ").append(field));
+            }
+        }
     }
 }
 
