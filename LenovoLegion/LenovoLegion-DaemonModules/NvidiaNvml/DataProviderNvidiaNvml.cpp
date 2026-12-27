@@ -7,7 +7,6 @@
 
 #include <NvidiaNvml.pb.h>
 
-#include <SysFs.h>
 
 namespace LenovoLegionDaemon::Kit {
 

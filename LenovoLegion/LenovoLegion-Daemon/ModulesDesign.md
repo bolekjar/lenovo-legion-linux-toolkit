@@ -8,6 +8,9 @@ Goal: turn the daemon into a **generic framework** (protocol, authorization, loa
 
 ## 1. Current state
 
+*The state before the modules (2026-10): the drivers and providers of the daemon. Today the providers get typed
+views of the drivers, ch. 2.7.*
+
 **Drivers (16)** inherit from `SysFsDriver`. A provider communicates with them in two ways:
 
 - **At run time only by the name:** `SysFsDriverManager::getDriverDesriptor(DRIVER_NAME)` returns the map `name → path in sysfs`.
@@ -477,7 +480,7 @@ Decision of the author: shared drivers as source code without sharing at run tim
 **`LenovoLegion-DaemonModules/ModuleKit/`** (static library `libDaemonModuleKit.a`, linked into every module, nothing shared at run time):
 - `SysFsDriver`, `SysFsDriverManager`, `DataProvider`, `SysFsDataProvider` – the same interface as in the daemon (the code of the providers and drivers is converted mechanically), without `QObject` and BJLibs, connected to `IModuleHost`: `emit kernelEvent/dataProviderEvent` are ordinary methods, `startTimer/killTimer/timerEvent` through the timers of the host, `LOG_*` through the logger of the host (`KitLog.h`), `THROW_EXCEPTION`/`DEFINE_EXCEPTION`/`errcodeInfo`/`descriptionInfo` in `KitException.h` (exceptions derived from `Module::Error`).
 - `SysFsDriverManager` (kit): one udev filter per subsystem with merged properties (the old `SysFsDriverManager` passed `EVENT_TYPE` to the drivers on `wmi` by the order in the map), filter `module` – when the kernel module is loaded the drivers are initialized again, an error of a driver is logged and the driver is cleaned; drivers that are not loaded yet (the kernel module creates the sysfs files only a while after the event, `lenovo_legion` binds the WMI parts later) are retried after 250 ms at most 12 times and meanwhile the module reports `kernelModuleWaiting(module, true)`; on removal the drivers are cleaned.
-- `SysFsDataProvider::setData` (kit): unbuffered write, a failed open throws an exception (as before), a write error is logged (item 3 of `ToDoList.txt`).
+- `SysFsDataProvider::setData` (kit): unbuffered write, a failed open throws an exception (as before), a write error is logged (item 3 of `ToDoList.txt`). *Replaced: the writes are in `Kit::FileIO`, a refused write throws (ch. 2.7, 8.2).*
 - `ProviderModule` – generic `IModule` over a provider and its drivers: hooks `notificationFor` (events of the drivers and of the provider), `readSettings`/`writeSettings` (conversion of the message to keys), helpers `notification`, `eventType`, `arrayKey`/`arraySizeKey` (arrays in the `QSettings` format), `serialize`/`parse`.
 - `ModuleEntry.h` – macro `LEGION_KIT_MODULE(class, name, version, dataType, settings group)` for the entry points.
 - `ModuleKit.pri` – common settings of a module `.pro` (`plugin`, `hide_symbols`, `INCLUDEPATH` only kit/SDK/messages, `libLenovoLegionMessages.so`, `rpath $ORIGIN/..`, `--no-undefined`, `--as-needed`).
@@ -829,8 +832,9 @@ classDiagram
         +handleKernelEvent(event)
         +setEventSink(sink)
         +blockKernelEvent(driver, block)
-        +getDriverDesriptor(driver)
+        +view~Driver~() / find~Driver~()
         +processAllUdevEvents(timeout)
+        -getDriverDesriptor(driver)
     }
     class KitSysFsDriver["Kit::SysFsDriver"] {
         <<abstract>>
@@ -840,8 +844,16 @@ classDiagram
         +desriptor()
         +setEventSink(sink)
     }
-    class Drivers["SysFsDriverLegion*, SysFsDriverCPU*, ... (14)"]
+    class Drivers["SysFsDriverLegion*, SysFsDriverCPU*, ..."] {
+        +View: the typed view (methods, private paths)
+    }
     KitSysFsDriver <|-- Drivers
+
+    class KitFileIO["Kit::FileIO"] {
+        +read(path) / readOptional(path)
+        +write(path, value)
+    }
+    Drivers ..> KitFileIO
 
     class KitDataProvider["Kit::DataProvider"] {
         +serializeAndGetData()
@@ -855,8 +867,8 @@ classDiagram
         #timerEvent(event)
     }
     class KitSysFsDataProvider["Kit::SysFsDataProvider"] {
-        #getData(path)
-        #setData(path, value)
+        #m_sysFsDriverManager: the views of the drivers
+        +WriteBatch.run(field, write)
     }
     class SysFsDataProviderBattery["SysFsDataProviderBattery (example)"]
     KitDataProvider <|-- KitSysFsDataProvider
@@ -935,13 +947,13 @@ sequenceDiagram
         A->>A: checkRunning()
         A->>M: get(request)
         M->>P: serializeAndGetData()
-        P->>D: getDriverDesriptor() → read sysfs
+        P->>D: view of the driver → it reads sysfs (FileIO)
         PP-->>GUI: GET_DATA_RESPONSE
     else SET_DATA_REQUEST
         PP->>A: deserializeAndSetData(data)
         A->>M: set(request)
         M->>P: deserializeAndSetData()
-        P->>D: blockKernelEvent(true) → write sysfs → processAllUdevEvents → blockKernelEvent(false)
+        P->>D: blockKernelEvent(true) → the view writes sysfs → processAllUdevEvents → blockKernelEvent(false)
         PP-->>GUI: SET_DATA_RESPONSE
     end
     Note over PP,GUI: any exception (unknown dataType, FAILED module, error of the module)<br/>→ ERROR_RESPONSE with the error text, the connection stays
