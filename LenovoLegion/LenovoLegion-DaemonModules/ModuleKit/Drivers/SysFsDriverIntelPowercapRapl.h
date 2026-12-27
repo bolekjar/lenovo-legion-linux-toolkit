@@ -9,6 +9,8 @@
 
 #include "../SysFsDriver.h"
 
+#include <optional>
+
 namespace LenovoLegionDaemon::Kit {
 
 
@@ -17,86 +19,86 @@ class SysFsDriverIntelPowercapRapl : public SysFsDriver
 
 public:
 
-    struct IntelPowercapRapl {
+    /*
+     * The view of the driver (ModulesDesign.md 2.7): the package domain of the powercap RAPL, by the MSR (intel-rapl:0,
+     * also AMD) and by the MMIO of the processor (intel-rapl-mmio:0, Intel)
+     */
+    class Rapl {
+    public:
 
-        IntelPowercapRapl(const SysFsDriver::DescriptorType& descriptor) :
-            m_ltp_max_power_uw(descriptor["ltp_max_power_uw"]),
-            m_ltp_time_window_us(descriptor["ltp_time_window_us"]),
-            m_ltp_name(descriptor["ltp_name"]),
-            m_ltp_power_limit_uw(descriptor["ltp_power_limit_uw"]),
-            m_stp_max_power_uw(descriptor["stp_max_power_uw"]),
-            m_stp_time_window_us(descriptor["stp_time_window_us"]),
-            m_stp_name(descriptor["stp_name"]),
-            m_stp_power_limit_uw(descriptor["stp_power_limit_uw"]),
-            m_pp_max_power_uw(descriptor["pp_max_power_uw"]),
-            m_pp_time_window_us(descriptor["pp_time_window_us"]),
-            m_pp_name(descriptor["pp_name"]),
-            m_pp_power_limit_uw(descriptor["pp_power_limit_uw"]),
-            m_powercapCPUEnergy(descriptor["powercapCPUEnergy"]),
-            m_max_energy_range(descriptor["max_energy_range"]),
-            m_enabled(descriptor["enabled"])
+        /*
+         * A constraint of a domain (constraint_<n>_*): its files only when the kernel has the constraint. The writes
+         * are unbuffered and return the result of the kernel store (a limit locked by the BIOS refuses the value); the
+         * udev rule 99-rapl-readonly.rules makes the limits read-only (0440): sysfs refuses to open a file without any
+         * write bit even for root, so the owner write bit is added only for the write and the permissions are restored.
+         */
+        class Constraint {
+        public:
+            Constraint(const SysFsDriver::DescriptorType& descriptor,const QString& prefix) :
+                m_power_limit_uw(descriptor.value(prefix + "power_limit_uw")),
+                m_time_window_us(descriptor.value(prefix + "time_window_us"))
+            {}
+
+            bool exists() const { return !m_power_limit_uw.empty(); }
+
+            // false with the error (also without the file)
+            bool setPowerLimitUw(quint64 microwatts,QString& error) const;
+            bool setTimeWindowUs(quint64 microseconds,QString& error) const;
+
+        private:
+            const std::filesystem::path m_power_limit_uw;
+            const std::filesystem::path m_time_window_us;
+        };
+
+        class Domain {
+        public:
+            Domain(const SysFsDriver::DescriptorType& descriptor,const QString& prefix) :
+                m_longTerm(descriptor,prefix + "ltp_"),
+                m_shortTerm(descriptor,prefix + "stp_"),
+                m_peak(descriptor,prefix + "pp_"),
+                m_energy_uj(descriptor.value(prefix + "powercapCPUEnergy")),
+                m_max_energy_range_uj(descriptor.value(prefix + "max_energy_range")),
+                m_enabled(descriptor.value(prefix + "enabled"))
+            {}
+
+            // PL1 (constraint 0), PL2 (constraint 1), peak (constraint 2)
+            const Constraint& longTerm() const  { return m_longTerm; }
+            const Constraint& shortTerm() const { return m_shortTerm; }
+            const Constraint& peak() const      { return m_peak; }
+
+            // The energy counter (µJ, wraps at the maximal range): energy() throws when it can not be read
+            quint64                energy() const;
+            std::optional<quint64> optionalEnergy() const;
+            std::optional<quint64> maxEnergyRange() const;
+
+            // The domain is enabled, empty without the file; throws when it can not be read
+            std::optional<bool> enabled() const;
+            bool                enable(QString& error) const;
+
+        private:
+            const Constraint            m_longTerm;
+            const Constraint            m_shortTerm;
+            const Constraint            m_peak;
+            const std::filesystem::path m_energy_uj;
+            const std::filesystem::path m_max_energy_range_uj;
+            const std::filesystem::path m_enabled;
+        };
+
+        explicit Rapl(const SysFsDriver::DescriptorType& descriptor) :
+            m_package(descriptor,""),
+            m_mmio(descriptor,"mmio_")
         {}
 
-        const std::filesystem::path m_ltp_max_power_uw;
-        const std::filesystem::path m_ltp_time_window_us;
-        const std::filesystem::path m_ltp_name;
-        const std::filesystem::path m_ltp_power_limit_uw;
+        const Domain& package() const { return m_package; }      // intel-rapl:0
+        const Domain& mmio() const    { return m_mmio; }         // intel-rapl-mmio:0
 
-        const std::filesystem::path m_stp_max_power_uw;
-        const std::filesystem::path m_stp_time_window_us;
-        const std::filesystem::path m_stp_name;
-        const std::filesystem::path m_stp_power_limit_uw;
-
-        const std::filesystem::path m_pp_max_power_uw;
-        const std::filesystem::path m_pp_time_window_us;
-        const std::filesystem::path m_pp_name;
-        const std::filesystem::path m_pp_power_limit_uw;
-
-        const std::filesystem::path m_powercapCPUEnergy;
-        const std::filesystem::path m_max_energy_range;
-        const std::filesystem::path m_enabled;
+    private:
+        const Domain m_package;
+        const Domain m_mmio;
     };
 
+    using View = Rapl;
 
-    struct IntelPowercapRaplMMIO {
-
-        IntelPowercapRaplMMIO(const SysFsDriver::DescriptorType& descriptor) :
-            m_ltp_max_power_uw(descriptor["mmio_ltp_max_power_uw"]),
-            m_ltp_time_window_us(descriptor["mmio_ltp_time_window_us"]),
-            m_ltp_name(descriptor["mmio_ltp_name"]),
-            m_ltp_power_limit_uw(descriptor["mmio_ltp_power_limit_uw"]),
-            m_stp_max_power_uw(descriptor["mmio_stp_max_power_uw"]),
-            m_stp_time_window_us(descriptor["mmio_stp_time_window_us"]),
-            m_stp_name(descriptor["mmio_stp_name"]),
-            m_stp_power_limit_uw(descriptor["mmio_stp_power_limit_uw"]),
-            m_pp_max_power_uw(descriptor["mmio_pp_max_power_uw"]),
-            m_pp_time_window_us(descriptor["mmio_pp_time_window_us"]),
-            m_pp_name(descriptor["mmio_pp_name"]),
-            m_pp_power_limit_uw(descriptor["mmio_pp_power_limit_uw"]),
-            m_powercapCPUEnergy(descriptor["mmio_powercapCPUEnergy"]),
-            m_max_energy_range(descriptor["mmio_max_energy_range"]),
-            m_enabled(descriptor["mmio_enabled"])
-        {}
-
-        const std::filesystem::path m_ltp_max_power_uw;
-        const std::filesystem::path m_ltp_time_window_us;
-        const std::filesystem::path m_ltp_name;
-        const std::filesystem::path m_ltp_power_limit_uw;
-
-        const std::filesystem::path m_stp_max_power_uw;
-        const std::filesystem::path m_stp_time_window_us;
-        const std::filesystem::path m_stp_name;
-        const std::filesystem::path m_stp_power_limit_uw;
-
-        const std::filesystem::path m_pp_max_power_uw;
-        const std::filesystem::path m_pp_time_window_us;
-        const std::filesystem::path m_pp_name;
-        const std::filesystem::path m_pp_power_limit_uw;
-
-        const std::filesystem::path m_powercapCPUEnergy;
-        const std::filesystem::path m_max_energy_range;
-        const std::filesystem::path m_enabled;
-    };
 public:
 
     SysFsDriverIntelPowercapRapl();

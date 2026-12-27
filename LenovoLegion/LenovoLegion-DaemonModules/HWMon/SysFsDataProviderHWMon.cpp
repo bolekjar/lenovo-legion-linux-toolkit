@@ -74,9 +74,7 @@ legion::messages::HardwareMonitor SysFsDataProviderHWMon::read(bool coreTemperat
 
 
     try {
-        SysFsDriverIntelPowercapRapl::IntelPowercapRapl intelPowerapRapl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIntelPowercapRapl::DRIVER_NAME));
-
-        hardwareMonitoring.mutable_intel_power()->set_power_cap_cpu_energy(getData(intelPowerapRapl.m_powercapCPUEnergy).toULongLong());
+        hardwareMonitoring.mutable_intel_power()->set_power_cap_cpu_energy(m_sysFsDriverManager->view<SysFsDriverIntelPowercapRapl>().package().energy());
         hardwareMonitoring.mutable_intel_power()->set_energy_read_at_ms(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                                                             std::chrono::steady_clock::now().time_since_epoch()).count()));
 

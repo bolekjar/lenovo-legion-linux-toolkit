@@ -19,6 +19,7 @@
 
 #include <CpuPower.pb.h>
 #include <Drivers/SysFsDriverLegion.h>
+#include <Drivers/SysFsDriverIntelPowercapRapl.h>
 
 #include <QString>
 
@@ -54,8 +55,7 @@ private:
     /*
      * Writes the limits (0 = not known, not written), returns false when a write failed (e.g. locked by the BIOS)
      */
-    bool write(const QString& domain,const Limits& limits,
-               const std::filesystem::path& pl1,const std::filesystem::path& pl2,const std::filesystem::path& pl1Time);
+    bool write(const QString& name,const Limits& limits,const SysFsDriverIntelPowercapRapl::Rapl::Domain& domain);
 
 private:
 

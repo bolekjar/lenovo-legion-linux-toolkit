@@ -12,7 +12,6 @@
 #include <Drivers/SysFsDriverIntelPowercapRapl.h>
 
 #include <KitLog.h>
-#include <SysFs.h>
 
 #include <algorithm>
 
@@ -28,49 +27,6 @@ const Descriptor* descriptor(const Limit& limit,ThermalMode thermalMode)
     const auto it = limit.mode_descriptor_map().find(static_cast<int>(thermalMode));
 
     return it != limit.mode_descriptor_map().end() ? &it->second : nullptr;
-}
-
-/*
- * Unbuffered write, the result of the kernel store is returned (a locked limit refuses the value).
- * The udev rule 99-rapl-readonly.rules makes the limits read-only (0440): sysfs refuses to open a file without
- * any write bit even for root, so the owner write bit is added only for the write and the permissions are restored.
- */
-bool writeValue(const std::filesystem::path& path,quint64 value,QString& error)
-{
-    std::error_code                  ec;
-    const std::filesystem::perms     original = std::filesystem::status(path,ec).permissions();
-    const bool                       readOnly = !ec && (original & std::filesystem::perms::owner_write) == std::filesystem::perms::none;
-
-    if(readOnly)
-    {
-        std::filesystem::permissions(path,std::filesystem::perms::owner_write,std::filesystem::perm_options::add,ec);
-
-        if(ec)
-        {
-            error = QString(path.c_str()).append(": write permission not added: ").append(QString::fromStdString(ec.message()));
-            return false;
-        }
-    }
-
-    QString    writeError;
-    const bool written = Module::SysFs::write(path,static_cast<qint64>(value),&writeError);
-
-    if(!written)
-    {
-        error = QString(path.c_str()).append(" = ").append(QString::number(value)).append(": ").append(writeError);
-    }
-
-    if(readOnly)
-    {
-        std::filesystem::permissions(path,original,std::filesystem::perm_options::replace,ec);
-
-        if(ec)
-        {
-            LOG_E(QString(path.c_str()).append(": read-only permissions not restored: ").append(QString::fromStdString(ec.message())));
-        }
-    }
-
-    return written;
 }
 
 }
@@ -117,29 +73,31 @@ RaplPowerLimits::Limits RaplPowerLimits::msrLimits(ThermalMode thermalMode, cons
     return limits;
 }
 
-bool RaplPowerLimits::write(const QString &domain, const Limits &limits, const std::filesystem::path &pl1, const std::filesystem::path &pl2, const std::filesystem::path &pl1Time)
+bool RaplPowerLimits::write(const QString &name, const Limits &limits, const SysFsDriverIntelPowercapRapl::Rapl::Domain &domain)
 {
     QStringList errors;
     QString     error;
 
-    const auto writeLimit = [&](const std::filesystem::path& path,quint64 value) {
-        if(value > 0 && !path.empty() && !writeValue(path,value,error))
+    const auto writeLimit = [&](const auto& constraint,auto set,quint64 value) {
+        if(value > 0 && constraint.exists() && !(constraint.*set)(value,error))
         {
             errors.push_back(error);
         }
     };
 
-    writeLimit(pl1Time,static_cast<quint64>(limits.pl1Seconds) * 1000000);
-    writeLimit(pl1,    static_cast<quint64>(limits.pl1Watts)   * 1000000);
-    writeLimit(pl2,    static_cast<quint64>(limits.pl2Watts)   * 1000000);
+    using Constraint = SysFsDriverIntelPowercapRapl::Rapl::Constraint;
+
+    writeLimit(domain.longTerm(), &Constraint::setTimeWindowUs,static_cast<quint64>(limits.pl1Seconds) * 1000000);
+    writeLimit(domain.longTerm(), &Constraint::setPowerLimitUw,static_cast<quint64>(limits.pl1Watts)   * 1000000);
+    writeLimit(domain.shortTerm(),&Constraint::setPowerLimitUw,static_cast<quint64>(limits.pl2Watts)   * 1000000);
 
     if(!errors.isEmpty())
     {
-        LOG_W(QString("RAPL ").append(domain).append(": power limits not written (locked by the BIOS ?): ").append(errors.join(", ")));
+        LOG_W(QString("RAPL ").append(name).append(": power limits not written (locked by the BIOS ?): ").append(errors.join(", ")));
         return false;
     }
 
-    LOG_D(QString("RAPL ").append(domain).append(": PL1 ").append(QString::number(limits.pl1Watts)).append(" W, PL2 ").append(QString::number(limits.pl2Watts))
+    LOG_D(QString("RAPL ").append(name).append(": PL1 ").append(QString::number(limits.pl1Watts)).append(" W, PL2 ").append(QString::number(limits.pl2Watts))
           .append(" W, PL1 time window ").append(QString::number(limits.pl1Seconds)).append(" s"));
 
     return true;
@@ -154,13 +112,13 @@ void RaplPowerLimits::apply(ThermalMode thermalMode, const legion::messages::CPU
             return;
         }
 
-        const auto&                                         descriptor = m_drivers.getDriverDesriptor(SysFsDriverIntelPowercapRapl::DRIVER_NAME);
-        const SysFsDriverIntelPowercapRapl::IntelPowercapRaplMMIO mmio(descriptor);
-        const SysFsDriverIntelPowercapRapl::IntelPowercapRapl     msr(descriptor);
+        const auto  rapl = m_drivers.view<SysFsDriverIntelPowercapRapl>();
+        const auto& mmio = rapl.mmio();
+        const auto& msr  = rapl.package();
 
         LOG_D(QString("RAPL: power limits of the thermal mode ").append(QString::number(static_cast<int>(thermalMode))));
 
-        if(mmio.m_ltp_power_limit_uw.empty())
+        if(!mmio.longTerm().exists())
         {
             LOG_D("RAPL: intel-rapl-mmio is not available");
             return;
@@ -169,28 +127,28 @@ void RaplPowerLimits::apply(ThermalMode thermalMode, const legion::messages::CPU
         /*
          * The limits of the mode are used only when enabled (the kernel module enabled PL1 and PL2 as well)
          */
-        if(!mmio.m_enabled.empty() && SysFsDataProvider::getData(mmio.m_enabled).trimmed() == "0")
+        if(const auto enabled = mmio.enabled(); enabled && !*enabled)
         {
             QString error;
 
-            if(!writeValue(mmio.m_enabled,1,error))
+            if(!mmio.enable(error))
             {
                 LOG_W(QString("RAPL intel-rapl-mmio:0: not enabled: ").append(error));
             }
         }
 
-        if(!write("intel-rapl-mmio:0",mmioLimits(thermalMode,cpuPower),mmio.m_ltp_power_limit_uw,mmio.m_stp_power_limit_uw,mmio.m_ltp_time_window_us))
+        if(!write("intel-rapl-mmio:0",mmioLimits(thermalMode,cpuPower),mmio))
         {
             return;
         }
 
-        if(msr.m_ltp_power_limit_uw.empty() || msr.m_enabled.empty() || SysFsDataProvider::getData(msr.m_enabled).trimmed() != "1")
+        if(!msr.longTerm().exists() || msr.enabled() != std::optional<bool>(true))
         {
             LOG_D("RAPL intel-rapl:0: not available or disabled, only the MMIO limits are written");
             return;
         }
 
-        write("intel-rapl:0",msrLimits(thermalMode,cpuPower),msr.m_ltp_power_limit_uw,msr.m_stp_power_limit_uw,msr.m_ltp_time_window_us);
+        write("intel-rapl:0",msrLimits(thermalMode,cpuPower),msr);
     }
     catch(const std::exception& ex)
     {

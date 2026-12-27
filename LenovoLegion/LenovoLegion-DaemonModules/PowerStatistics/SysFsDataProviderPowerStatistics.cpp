@@ -41,14 +41,14 @@ SysFsDataProviderPowerStatistics::SysFsDataProviderPowerStatistics(SysFsDriverMa
 
 std::optional<double> SysFsDataProviderPowerStatistics::power()
 {
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverIntelPowercapRapl::DRIVER_NAME))
+    const auto rapl = m_sysFsDriverManager->find<SysFsDriverIntelPowercapRapl>();
+
+    if(!rapl)
     {
         return std::nullopt;
     }
 
-    const SysFsDriverIntelPowercapRapl::IntelPowercapRapl rapl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIntelPowercapRapl::DRIVER_NAME));
-
-    const auto energy = rapl.m_powercapCPUEnergy.empty() ? std::nullopt : number(getOptionalData(rapl.m_powercapCPUEnergy));
+    const auto energy = rapl->package().optionalEnergy();
     const auto now    = std::chrono::steady_clock::now();
 
     if(!energy)
@@ -68,7 +68,7 @@ std::optional<double> SysFsDataProviderPowerStatistics::power()
          */
         if(delta < 0)
         {
-            delta += static_cast<double>(number(getOptionalData(rapl.m_max_energy_range)).value_or(0));
+            delta += static_cast<double>(rapl->package().maxEnergyRange().value_or(0));
         }
 
         if(delta >= 0 && seconds > 0.1)

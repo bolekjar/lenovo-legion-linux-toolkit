@@ -8,6 +8,8 @@
 #include "SysFsDriverIntelPowercapRapl.h"
 
 #include "../KitLog.h"
+#include <SysFs.h>
+#include "../FileIO.h"
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -20,90 +22,38 @@ void SysFsDriverIntelPowercapRapl::init()
 
     clean();
 
-    if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/")))
+    /*
+     * The package domains (the keys of the MMIO one with the prefix mmio_), the files of a constraint only when the
+     * kernel has it
+     */
+    for(const auto& [domain,prefix] : std::initializer_list<std::pair<const char*,QString>> { { "intel-rapl:0", "" }, { "intel-rapl-mmio:0", "mmio_" } })
     {
-        LOG_D(QString("Found Intel Powercap RAPL driver in path: ") + m_path.c_str());
+        const std::filesystem::path path = std::filesystem::path(m_path).append(domain);
 
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_0_max_power_uw")))
-            m_descriptor["ltp_max_power_uw"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_0_max_power_uw");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_0_time_window_us")))
-            m_descriptor["ltp_time_window_us"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_0_time_window_us");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_0_name")))
-            m_descriptor["ltp_name"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_0_name");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_0_power_limit_uw")))
-            m_descriptor["ltp_power_limit_uw"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_0_power_limit_uw");
+        if(!std::filesystem::exists(path))
+        {
+            LOG_T(QString("Intel Powercap RAPL domain not found: ") + path.c_str());
+            continue;
+        }
 
+        LOG_D(QString("Found Intel Powercap RAPL domain in path: ") + path.c_str());
 
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_1_max_power_uw")))
-            m_descriptor["stp_max_power_uw"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_1_max_power_uw");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_1_time_window_us")))
-            m_descriptor["stp_time_window_us"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_1_time_window_us");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_1_name")))
-            m_descriptor["stp_name"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_1_name");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_1_power_limit_uw")))
-            m_descriptor["stp_power_limit_uw"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_1_power_limit_uw");
+        for(const auto& [constraint,name] : std::initializer_list<std::pair<const char*,const char*>> { { "constraint_0_", "ltp_" }, { "constraint_1_", "stp_" },
+                                                                                                         { "constraint_2_", "pp_" } })
+        {
+            for(const char* file : {"max_power_uw","time_window_us","name","power_limit_uw"})
+            {
+                if(const std::filesystem::path constraintFile = std::filesystem::path(path).append(std::string(constraint).append(file));
+                   std::filesystem::exists(constraintFile))
+                {
+                    m_descriptor[prefix + name + file] = constraintFile;
+                }
+            }
+        }
 
-
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_2_max_power_uw")))
-            m_descriptor["pp_max_power_uw"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_2_max_power_uw");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_2_time_window_us")))
-            m_descriptor["pp_time_window_us"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_2_time_window_us");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_2_name")))
-            m_descriptor["pp_name"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_2_name");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl:0/constraint_2_power_limit_uw")))
-            m_descriptor["pp_power_limit_uw"] = std::filesystem::path(m_path).append("intel-rapl:0/constraint_2_power_limit_uw");
-
-        m_descriptor["max_energy_range"] = std::filesystem::path(m_path).append("intel-rapl:0/max_energy_range_uj");
-        m_descriptor["powercapCPUEnergy"] = std::filesystem::path(m_path).append("intel-rapl:0/energy_uj");
-
-        m_descriptor["enabled"] = std::filesystem::path(m_path).append("intel-rapl:0/enabled");
-    }
-    else
-    {
-        LOG_T(QString("Intel Powercap RAPL driver not found in path: ") + m_path.c_str());
-    }
-
-    if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/")))
-    {
-        LOG_D(QString("Found Intel Powercap RAPL driver in path: ") + m_path.c_str());
-
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_0_max_power_uw")))
-            m_descriptor["mmio_ltp_max_power_uw"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_0_max_power_uw");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_0_time_window_us")))
-            m_descriptor["mmio_ltp_time_window_us"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_0_time_window_us");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_0_name")))
-            m_descriptor["mmio_ltp_name"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_0_name");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_0_power_limit_uw")))
-            m_descriptor["mmio_ltp_power_limit_uw"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_0_power_limit_uw");
-
-
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_1_max_power_uw")))
-            m_descriptor["mmio_stp_max_power_uw"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_1_max_power_uw");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_1_time_window_us")))
-            m_descriptor["mmio_stp_time_window_us"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_1_time_window_us");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_1_name")))
-            m_descriptor["mmio_stp_name"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_1_name");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_1_power_limit_uw")))
-            m_descriptor["mmio_stp_power_limit_uw"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_1_power_limit_uw");
-
-
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_2_max_power_uw")))
-            m_descriptor["mmio_pp_max_power_uw"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_2_max_power_uw");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_2_time_window_us")))
-            m_descriptor["mmio_pp_time_window_us"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_2_time_window_us");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_2_name")))
-            m_descriptor["mmio_pp_name"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_2_name");
-        if(std::filesystem::exists(std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_2_power_limit_uw")))
-            m_descriptor["mmio_pp_power_limit_uw"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/constraint_2_power_limit_uw");
-
-        m_descriptor["mmio_max_energy_range"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/max_energy_range_uj");
-        m_descriptor["mmio_powercapCPUEnergy"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/energy_uj");
-
-        m_descriptor["mmio_enabled"] = std::filesystem::path(m_path).append("intel-rapl-mmio:0/enabled");
-    }
-    else
-    {
-        LOG_T(QString("Intel Powercap RAPL driver not found in path: ") + m_path.c_str());
+        m_descriptor[prefix + "max_energy_range"]  = std::filesystem::path(path).append("max_energy_range_uj");
+        m_descriptor[prefix + "powercapCPUEnergy"] = std::filesystem::path(path).append("energy_uj");
+        m_descriptor[prefix + "enabled"]           = std::filesystem::path(path).append("enabled");
     }
 }
 
@@ -131,5 +81,98 @@ void SysFsDriverIntelPowercapRapl::handleKernelEvent(const KernelEvent::Event &e
     }
 }
 
+
+
+namespace {
+
+bool writeValue(const std::filesystem::path& path,quint64 value,QString& error)
+{
+    if(path.empty())
+    {
+        error = "the file is not available";
+        return false;
+    }
+
+    std::error_code                  ec;
+    const std::filesystem::perms     original = std::filesystem::status(path,ec).permissions();
+    const bool                       readOnly = !ec && (original & std::filesystem::perms::owner_write) == std::filesystem::perms::none;
+
+    if(readOnly)
+    {
+        std::filesystem::permissions(path,std::filesystem::perms::owner_write,std::filesystem::perm_options::add,ec);
+
+        if(ec)
+        {
+            error = QString(path.c_str()).append(": write permission not added: ").append(QString::fromStdString(ec.message()));
+            return false;
+        }
+    }
+
+    QString    writeError;
+    const bool written = Module::SysFs::write(path,static_cast<qint64>(value),&writeError);
+
+    if(!written)
+    {
+        error = QString(path.c_str()).append(" = ").append(QString::number(value)).append(": ").append(writeError);
+    }
+
+    if(readOnly)
+    {
+        std::filesystem::permissions(path,original,std::filesystem::perm_options::replace,ec);
+
+        if(ec)
+        {
+            LOG_E(QString(path.c_str()).append(": read-only permissions not restored: ").append(QString::fromStdString(ec.message())));
+        }
+    }
+
+    return written;
+}
+
+std::optional<quint64> optionalNumber(const std::filesystem::path& path)
+{
+    bool       ok    = false;
+    const auto text  = path.empty() ? std::nullopt : FileIO::readOptional(path);
+    const auto value = text ? text->trimmed().toULongLong(&ok) : 0;
+
+    return ok ? std::optional<quint64>(value) : std::nullopt;
+}
+
+}
+
+bool SysFsDriverIntelPowercapRapl::Rapl::Constraint::setPowerLimitUw(quint64 microwatts,QString& error) const
+{
+    return writeValue(m_power_limit_uw,microwatts,error);
+}
+
+bool SysFsDriverIntelPowercapRapl::Rapl::Constraint::setTimeWindowUs(quint64 microseconds,QString& error) const
+{
+    return writeValue(m_time_window_us,microseconds,error);
+}
+
+quint64 SysFsDriverIntelPowercapRapl::Rapl::Domain::energy() const
+{
+    return FileIO::read(m_energy_uj).toULongLong();
+}
+
+std::optional<quint64> SysFsDriverIntelPowercapRapl::Rapl::Domain::optionalEnergy() const
+{
+    return optionalNumber(m_energy_uj);
+}
+
+std::optional<quint64> SysFsDriverIntelPowercapRapl::Rapl::Domain::maxEnergyRange() const
+{
+    return optionalNumber(m_max_energy_range_uj);
+}
+
+std::optional<bool> SysFsDriverIntelPowercapRapl::Rapl::Domain::enabled() const
+{
+    return m_enabled.empty() ? std::nullopt : std::optional<bool>(FileIO::read(m_enabled).trimmed() == "1");
+}
+
+bool SysFsDriverIntelPowercapRapl::Rapl::Domain::enable(QString& error) const
+{
+    return writeValue(m_enabled,1,error);
+}
 
 }

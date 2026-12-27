@@ -30,6 +30,7 @@
 #include <Drivers/SysFsDriverLegionLighting.h>
 #include <Drivers/SysFsDriverLegionVpc.h>
 #include <Drivers/SysFsDriverGpuConfig.h>
+#include <Drivers/SysFsDriverIntelPowercapRapl.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -445,6 +446,56 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
         writeFile(root / "cpu_ltp_limitdefault_value","\n");
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
+    }
+
+    void intelPowercapRapl()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "powercap";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        // The package domain by the MSR (PL1, PL2) and by the MMIO (PL1 only, disabled)
+        for(const auto& [key,value] : std::initializer_list<std::pair<const char*,const char*>> {
+                { "ltp_power_limit_uw", "55000000" }, { "ltp_time_window_us", "28000000" }, { "stp_power_limit_uw", "90000000" },
+                { "powercapCPUEnergy", "123456789" }, { "max_energy_range", "262143328850" }, { "enabled", "1" },
+                { "mmio_ltp_power_limit_uw", "55000000" }, { "mmio_enabled", "0" } })
+        {
+            writeFile(root / key,QByteArray(value) + "\n");
+            descriptor[key] = root / key;
+        }
+
+        const SysFsDriverIntelPowercapRapl::Rapl rapl(descriptor);
+
+        QVERIFY(rapl.package().longTerm().exists());
+        QVERIFY(rapl.package().shortTerm().exists());
+        QVERIFY(!rapl.package().peak().exists());
+        QCOMPARE(rapl.package().energy(),quint64(123456789));
+        QCOMPARE(rapl.package().maxEnergyRange(),std::optional<quint64>(262143328850));
+        QCOMPARE(rapl.package().enabled(),std::optional<bool>(true));
+
+        QVERIFY(!rapl.mmio().optionalEnergy().has_value());
+        QVERIFY_THROWS_EXCEPTION(std::exception,rapl.mmio().energy());
+        QCOMPARE(rapl.mmio().enabled(),std::optional<bool>(false));
+
+        QString error;
+
+        QVERIFY(rapl.mmio().enable(error));
+        QCOMPARE(readFile(root / "mmio_enabled"),QByteArray("1"));
+
+        // Read-only by the udev rule (0440): written, the permissions restored
+        const auto limit = root / "ltp_power_limit_uw";
+
+        std::filesystem::permissions(limit,std::filesystem::perms::owner_read | std::filesystem::perms::group_read,std::filesystem::perm_options::replace);
+
+        QVERIFY2(rapl.package().longTerm().setPowerLimitUw(60000000,error),qPrintable(error));
+        QCOMPARE(readFile(limit),QByteArray("60000000"));
+        QCOMPARE(std::filesystem::status(limit).permissions(),std::filesystem::perms::owner_read | std::filesystem::perms::group_read);
+
+        QVERIFY(rapl.package().longTerm().setTimeWindowUs(32000000,error));
+        QCOMPARE(readFile(root / "ltp_time_window_us"),QByteArray("32000000"));
+
+        // A constraint without the file
+        QVERIFY(!rapl.package().peak().setPowerLimitUw(1,error));
     }
 
     void gpuConfig()
