@@ -361,18 +361,36 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
                 const auto&   feature = (*features).*member;
                 const QString name    = feature.m_current_value.parent_path().filename().c_str();
 
-                if(!batch.set(feature.m_current_value, value->current(), name))
+                /*
+                 * The kernel verifies the write: a write ignored by the firmware (e.g. camera power reported by the
+                 * firmware but not controlled by it) is refused (-EIO) and marks the feature as not supported; it is
+                 * reported as ignored, not as a failed write
+                 */
+                const auto notSupported = [&feature] { return getData(feature.m_supported).toUShort() != 1; };
+
+                bool ignoredByFirmware = false;
+
+                if(!batch.run(name,[&] {
+                       try {
+                           setData(feature.m_current_value,value->current());
+                       }
+                       catch(const exception_T&)
+                       {
+                           if(!notSupported())
+                           {
+                               throw;
+                           }
+
+                           ignoredByFirmware = true;
+                       }
+                   }))
                 {
                     continue;
                 }
 
                 LOG_D(QString("Setting VPC feature ").append(name).append(" to: ").append(QString::number(value->current())));
 
-                /*
-                 * The kernel verifies the write: a write ignored by the firmware (e.g. camera power reported by the
-                 * firmware but not controlled by it) marks the feature as not supported
-                 */
-                if(getData(feature.m_supported).toUShort() != 1)
+                if(ignoredByFirmware || notSupported())
                 {
                     ignored.append(LABELS.value(name,name));
                 }

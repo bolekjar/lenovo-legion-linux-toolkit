@@ -15,7 +15,9 @@
 #include "SysFsDataProvider.h"
 #include "Drivers/SysFsDriverLegionCpuGpu.h"
 
+#include <optional>
 #include <stdexcept>
+#include <string>
 
 namespace LenovoLegionDaemon::Kit::CpuGpuLimits {
 
@@ -97,12 +99,28 @@ void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionCpuGpu::C
     const quint32 value = limit.current_value();
 
     batch.run(label,[&paths,&unit,value] {
-        SysFsDataProvider::setData(paths.m_current_value,value);
+        /*
+         * The kernel refuses (-EIO) a value the firmware did not apply: the value it keeps explains it
+         */
+        std::optional<std::string> refused;
+
+        try {
+            SysFsDataProvider::setData(paths.m_current_value,value);
+        }
+        catch(const std::exception& ex)
+        {
+            refused = ex.what();
+        }
 
         const auto read = SysFsDataProvider::getOptionalData(paths.m_current_value);
 
         if(!read.has_value() || read->trimmed().toUInt() == value)
         {
+            if(refused)
+            {
+                throw std::runtime_error(*refused);
+            }
+
             return;
         }
 

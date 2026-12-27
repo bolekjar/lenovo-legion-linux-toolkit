@@ -288,7 +288,17 @@ SysFsDataProviderGPUConfig::Fixes SysFsDataProviderGPUConfig::fixes(const SysFsD
             const std::filesystem::path control = pm.m_control;
 
             result["pci-power-control"] = { { "Set power/control of the GPU to auto (Power down when idle)" },
-                                            [control](QString&) { setData(control,std::string_view("auto")); return true; } };
+                                            [control](QString& error) {
+                                                try {
+                                                    setData(control,std::string_view("auto"));
+                                                    return true;
+                                                }
+                                                catch(const std::exception& ex)
+                                                {
+                                                    error = ex.what();
+                                                    return false;
+                                                }
+                                            } };
         }
     }
 

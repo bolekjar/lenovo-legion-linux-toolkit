@@ -67,9 +67,17 @@ void SysFsDataProvider::writeData(const std::filesystem::path &path, const QByte
         THROW_EXCEPTION(exception_T,ERROR_CODES::OPEN_FOR_WRITING_ERROR,std::string("I can not open file (").append(path.string()).append(") with permision=WriteOnly !"));
     }
 
+    /*
+     * The kernel refused the value (its store returned an error): thrown, the client and the batch get it
+     */
     if(file.write(data) != data.size())
     {
-        LOG_E(QString("Unable to write ").append(QString::fromUtf8(data)).append(" to ").append(QString::fromStdString(path.string())).append(" : ").append(file.errorString()));
+        const QString error = QString("the kernel refused ").append(QString::fromUtf8(data)).append(" for ").append(QString::fromStdString(path.string()))
+                                  .append(": ").append(file.errorString());
+
+        LOG_D(error);
+
+        THROW_EXCEPTION(exception_T,ERROR_CODES::WRITE_ERROR,error.toStdString());
     }
 }
 
