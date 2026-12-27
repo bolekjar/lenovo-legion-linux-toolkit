@@ -19,7 +19,9 @@
 #include <CpuPower.pb.h>
 #include <GPUPower.pb.h>
 
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace LenovoLegionDaemon::Kit::CpuGpuLimits {
@@ -98,7 +100,7 @@ void read(const View& view,const Table<View,Message>& table,Message& message)
 
 /*
  * Write of a limit of the request (only a limit the firmware supports, the request was checked by settable), read back:
- * the kernel driver verifies the write and logs a value the firmware did not apply, the user gets the reason by the
+ * the kernel driver verifies the write and refuses a value the firmware did not apply, the user gets the reason by the
  * batch (an error of the request, the summary of the saved settings). E.g. Legion 5 15ACH6H: the firmware takes the
  * GPU limits of 0 W as not set and returns its default when they are read (ASL WMB4), a bug of the firmware.
  */
@@ -106,12 +108,28 @@ inline void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionCp
                   const QString& label,const QString& unit)
 {
     batch.run(label,[&firmware,&unit,value] {
-        firmware.set(value);
+        /*
+         * The kernel refuses (-EIO) a value the firmware did not apply: the value it keeps explains it
+         */
+        std::optional<std::string> refused;
+
+        try {
+            firmware.set(value);
+        }
+        catch(const std::exception& ex)
+        {
+            refused = ex.what();
+        }
 
         const auto read = firmware.optionalValue();
 
         if(!read.has_value() || *read == value)
         {
+            if(refused)
+            {
+                throw std::runtime_error(*refused);
+            }
+
             return;
         }
 

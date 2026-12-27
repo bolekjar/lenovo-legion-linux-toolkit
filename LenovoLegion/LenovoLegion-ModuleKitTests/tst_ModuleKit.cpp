@@ -1166,6 +1166,14 @@ private slots:
 
         QVERIFY(!FileIO::readOptional(path.parent_path() / "missing").has_value());
         QVERIFY_THROWS_EXCEPTION(std::exception,FileIO::read(path.parent_path() / "missing"));
+
+        // A write the kernel refuses (the store returns an error; /dev/full: ENOSPC) throws, as an open failure
+        if(std::filesystem::exists("/dev/full"))
+        {
+            QVERIFY_THROWS_EXCEPTION(std::exception,FileIO::write("/dev/full",quint32(1)));
+        }
+
+        QVERIFY_THROWS_EXCEPTION(std::exception,FileIO::write(path.parent_path() / "missing" / "value",quint32(1)));
     }
 };
 

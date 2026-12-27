@@ -11,7 +11,7 @@
  * procfs, debugfs); binary devices (hidraw, MSR) have their own I/O in their drivers. The same
  * behaviour as the helpers of SysFsDataProvider (they are used by the old code of the providers): read() throws when
  * the file can not be opened, readOptional() is empty then; write() opens the file unbuffered (the error of the store of
- * the kernel), an open failure throws, a write failure is logged.
+ * the kernel), an open failure and a write the kernel refused throw.
  *
  * A text is written as std::string_view only (a string literal would be taken for bool by an overload of a number).
  */

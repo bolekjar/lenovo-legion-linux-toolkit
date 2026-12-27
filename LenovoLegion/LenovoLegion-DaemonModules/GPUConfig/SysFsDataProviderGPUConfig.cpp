@@ -285,7 +285,17 @@ SysFsDataProviderGPUConfig::Fixes SysFsDataProviderGPUConfig::fixes(const SysFsD
         SysFsDriverManager* const drivers = m_sysFsDriverManager;
 
         result["pci-power-control"] = { { "Set power/control of the GPU to auto (Power down when idle)" },
-                                        [drivers](QString&) { drivers->view<SysFsDriverGPURuntimePM>().setAutoSuspend(true); return true; } };
+                                        [drivers](QString& error) {
+                                            try {
+                                                drivers->view<SysFsDriverGPURuntimePM>().setAutoSuspend(true);
+                                                return true;
+                                            }
+                                            catch(const std::exception& ex)
+                                            {
+                                                error = ex.what();
+                                                return false;
+                                            }
+                                        } };
     }
 
     if(const auto powerd = system.service("nvidia-powerd","nvidia-powerd"); powerd.m_installed && system.nvidiaLoaded() && !DgpuPolicy::released(*m_sysFsDriverManager))

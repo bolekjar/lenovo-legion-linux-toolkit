@@ -170,7 +170,8 @@ void readSwitches(const std::optional<View>& view,const Switches<View,Switch>& s
 
 /*
  * The switches of the request written (settable() removed the fields without the driver or support); verify: the
- * labels of the switches the firmware ignored (the kernel verifies the write and marks the switch not supported)
+ * labels of the switches the firmware ignored (the kernel verifies the write: it refuses it, -EIO, and marks the switch
+ * not supported; reported as ignored, not as a failed write)
  */
 template<class View,class Switch>
 QStringList writeSwitches(SysFsDataProvider::WriteBatch& batch,const View& view,const Switches<View,Switch>& switches,const OtherSettings& settings,
@@ -190,14 +191,29 @@ QStringList writeSwitches(SysFsDataProvider::WriteBatch& batch,const View& view,
         const auto&   feature = (view.*member)();
         const QString text    = label(name);
 
-        if(!batch.run(text,[&feature,value] { feature.setEnabled(value->current()); }))
+        bool ignoredByFirmware = false;
+
+        if(!batch.run(text,[&] {
+               try {
+                   feature.setEnabled(value->current());
+               }
+               catch(const std::exception&)
+               {
+                   if(!verify || (feature.*switches.settable)())
+                   {
+                       throw;
+                   }
+
+                   ignoredByFirmware = true;
+               }
+           }))
         {
             continue;
         }
 
         LOG_D(QString("Setting ").append(text).append(" to: ").append(QString::number(value->current())));
 
-        if(verify && !(feature.*switches.settable)())
+        if(verify && (ignoredByFirmware || !(feature.*switches.settable)()))
         {
             ignored.append(text);
         }

@@ -10,9 +10,9 @@
 /*
  * Sysfs data provider of a daemon module. Same interface as the daemon SysFsDataProvider.
  *
- * setData: the file is opened unbuffered, so the error of the kernel store (-EINVAL, -EBUSY, ...)
- * is returned by write(). Open failure throws (as before), write failure is only logged
- * (the client re-reads the values after set, other values of the request are still written).
+ * setData: the file is opened unbuffered, so the error of the kernel store (-EINVAL, -EBUSY, -EPERM of a value locked
+ * by the BIOS, ...) is returned by write(). An open failure and a write failure throw: the client gets the error, a
+ * WriteBatch reports the failed value and writes the other ones of the request.
  */
 
 #include "DataProvider.h"
@@ -35,6 +35,7 @@ public:
     enum ERROR_CODES : int {
         OPEN_FOR_READING_ERROR              = 1,
         OPEN_FOR_WRITING_ERROR              = 2,
+        WRITE_ERROR                         = 3,
     };
 
 public:
