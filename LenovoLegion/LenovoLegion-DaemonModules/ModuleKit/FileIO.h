@@ -31,7 +31,8 @@ enum ERROR_CODES : int {
     WRITE_ERROR            = 3,     // the kernel refused the value (its store returned an error)
 };
 
-// Trimmed; read() throws (DataProvider::exception_T) when the file can not be opened, readOptional() is empty then
+// Trimmed; read() throws (DataProvider::exception_T) when the file can not be opened or the path is empty (the driver
+// has no such file), readOptional() is empty then
 QString                read(const std::filesystem::path& path);
 std::optional<QString> readOptional(const std::filesystem::path& path);
 

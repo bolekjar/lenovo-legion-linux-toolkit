@@ -16,8 +16,19 @@ namespace LenovoLegionDaemon::Kit::FileIO {
 
 namespace {
 
+/*
+ * An empty path: the driver has no such file (an optional attribute the hardware does not have), not opened (QFile
+ * would warn "No file name specified")
+ */
+constexpr const char* NO_FILE = "the file is not there (the driver has no such attribute)";
+
 void writeData(const std::filesystem::path& path,const QByteArray& data)
 {
+    if(path.empty())
+    {
+        THROW_EXCEPTION(DataProvider::exception_T,OPEN_FOR_WRITING_ERROR,NO_FILE);
+    }
+
     QFile file(QString::fromStdString(path.string()));
 
     if(!file.open(QIODeviceBase::WriteOnly | QIODeviceBase::Unbuffered))
@@ -61,6 +72,11 @@ QByteArray join(const std::vector<T>& values)
 
 QString read(const std::filesystem::path& path)
 {
+    if(path.empty())
+    {
+        THROW_EXCEPTION(DataProvider::exception_T,OPEN_FOR_READING_ERROR,NO_FILE);
+    }
+
     std::optional<QString> data = Module::SysFs::readOptional(path);
 
     if(!data.has_value())
@@ -73,7 +89,7 @@ QString read(const std::filesystem::path& path)
 
 std::optional<QString> readOptional(const std::filesystem::path& path)
 {
-    return Module::SysFs::readOptional(path);
+    return path.empty() ? std::nullopt : Module::SysFs::readOptional(path);
 }
 
 void write(const std::filesystem::path& path,std::string_view value) { writeData(path,QByteArray(value.data(),static_cast<qsizetype>(value.size()))); }

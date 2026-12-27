@@ -1523,6 +1523,11 @@ private slots:
         }
 
         QVERIFY_THROWS_EXCEPTION(std::exception,FileIO::write(path.parent_path() / "missing" / "value",quint32(1)));
+
+        // An empty path (the driver has no such file): the same results, not opened
+        QVERIFY(!FileIO::readOptional({}).has_value());
+        QVERIFY_THROWS_EXCEPTION(std::exception,FileIO::read({}));
+        QVERIFY_THROWS_EXCEPTION(std::exception,FileIO::write({},quint32(1)));
     }
 };
 
