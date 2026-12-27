@@ -16,6 +16,18 @@ if [ "$1" = "configure" ]; then
     # The daemon is not started here: it needs the kernel modules and the blacklist, active after a restart
     echo "==> Restart the system to use Lenovo Legion Linux Toolkit: the kernel modules and the daemon are loaded at"
     echo "    the boot (the application shows 'Restart needed' while an older daemon or kernel module runs)."
+
+    # The restart asked by the system too: "Restart required" of update-notifier (Ubuntu desktop), motd, the tools
+    # which read /run/reboot-required; the helper adds the package (DPKG_MAINTSCRIPT_PACKAGE) to reboot-required.pkgs,
+    # without it (Debian without update-notifier-common) the same files directly
+    if [ -x /usr/share/update-notifier/notify-reboot-required ]; then
+        /usr/share/update-notifier/notify-reboot-required || true
+    else
+        touch /run/reboot-required 2>/dev/null || true
+        if ! grep -qx "lenovo-legion-linux-toolkit" /run/reboot-required.pkgs 2>/dev/null; then
+            echo "lenovo-legion-linux-toolkit" >> /run/reboot-required.pkgs 2>/dev/null || true
+        fi
+    fi
 fi
 
 exit 0
