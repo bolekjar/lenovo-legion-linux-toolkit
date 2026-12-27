@@ -27,6 +27,7 @@
 #include <Drivers/SysFsDriverLegionFanMode.h>
 #include <Drivers/SysFsDriverLegionOther.h>
 #include <Drivers/SysFsDriverLegionMachineInformation.h>
+#include <Drivers/SysFsDriverLegionLighting.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -442,6 +443,44 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
         writeFile(root / "cpu_ltp_limitdefault_value","\n");
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
+    }
+
+    void legionLighting()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "lighting";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        // The ports light and the keyboard backlight, no Y logo (not controlled by the firmware)
+        for(const auto& [key,value] : std::initializer_list<std::pair<const char*,const char*>> {
+                { "ports_light_current_value", "1" }, { "ports_light_supported", "1" },
+                { "keyboard_backlight_current_value", "2" }, { "keyboard_backlight_supported", "1" },
+                { "keyboard_backlight_max_value", "2" } })
+        {
+            writeFile(root / key,QByteArray(value) + "\n");
+            descriptor[key] = root / key;
+        }
+
+        const SysFsDriverLegionLighting::Lighting lighting(descriptor);
+
+        QVERIFY(!lighting.logoLight().exists());
+        QVERIFY(lighting.portsLight().exists());
+        QVERIFY(lighting.portsLight().supported());
+        QVERIFY(lighting.portsLight().enabled());
+
+        lighting.portsLight().setEnabled(false);
+        QCOMPARE(readFile(root / "ports_light_current_value"),QByteArray("0"));
+
+        QVERIFY(lighting.keyboardBacklight().exists());
+        QCOMPARE(lighting.keyboardBacklight().level(),2u);
+        QCOMPARE(lighting.keyboardBacklight().maxLevel(),std::optional<quint32>(2));
+
+        lighting.keyboardBacklight().setLevel(1);
+        QCOMPARE(readFile(root / "keyboard_backlight_current_value"),QByteArray("1"));
+
+        // Older kernel module: no maximal level
+        descriptor.remove("keyboard_backlight_max_value");
+        QVERIFY(!SysFsDriverLegionLighting::Lighting(descriptor).keyboardBacklight().maxLevel().has_value());
     }
 
     void machineInformation()

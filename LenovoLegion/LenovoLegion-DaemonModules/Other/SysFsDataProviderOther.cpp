@@ -61,31 +61,24 @@ uint SysFsDataProviderOther::keyboardBacklightHighest(const SysFsDriverLegionLig
 {
     using Backlight = legion::messages::OtherSettings::KeyboardBacklightValue;
 
-    const auto max = lights.m_keyboardBacklightMax.empty() ? std::nullopt : getOptionalData(lights.m_keyboardBacklightMax);
-
     constexpr uint HIGH = Backlight::KEYBOARD_BACKLIGHT_HIGH;
 
-    return std::min(max.has_value() ? max->trimmed().toUInt() : HIGH,HIGH);
+    return std::min(lights.keyboardBacklight().maxLevel().value_or(HIGH),HIGH);
 }
 
 std::optional<SysFsDriverLegionLighting::Lighting> SysFsDataProviderOther::lighting() const
 {
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionLighting::DRIVER_NAME))
-    {
-        return std::nullopt;
-    }
-
-    return SysFsDriverLegionLighting::Lighting(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionLighting::DRIVER_NAME));
+    return m_sysFsDriverManager->find<SysFsDriverLegionLighting>();
 }
 
 /*
  * Fields of the lights of the firmware in the message
  */
 static const std::vector<std::tuple<legion::messages::OtherSettings::EnableDisableValue* (legion::messages::OtherSettings::*)(),
-                                    const SysFsDriverLegionLighting::Lighting::Light SysFsDriverLegionLighting::Lighting::*,
+                                    const SysFsDriverLegionLighting::Lighting::Light& (SysFsDriverLegionLighting::Lighting::*)() const,
                                     const char*>> LIGHT_FIELDS = {
-    { &legion::messages::OtherSettings::mutable_logo_light,  &SysFsDriverLegionLighting::Lighting::m_logoLight,  "Y logo light" },
-    { &legion::messages::OtherSettings::mutable_ports_light, &SysFsDriverLegionLighting::Lighting::m_portsLight, "ports light"  },
+    { &legion::messages::OtherSettings::mutable_logo_light,  &SysFsDriverLegionLighting::Lighting::logoLight,  "Y logo light" },
+    { &legion::messages::OtherSettings::mutable_ports_light, &SysFsDriverLegionLighting::Lighting::portsLight, "ports light"  },
 };
 
 std::optional<SysFsDriverLegionOther::Other> SysFsDataProviderOther::other() const
@@ -177,29 +170,29 @@ QByteArray SysFsDataProviderOther::serializeAndGetData()
         {
             for(const auto& [field,member,name] : LIGHT_FIELDS)
             {
-                const auto& light = (*lights).*member;
+                const auto& light = ((*lights).*member)();
 
                 if(light.exists())
                 {
                     auto* value = (otherSettingsMsg.*field)();
 
-                    value->set_supported(getData(light.m_supported).toUShort() == 1);
+                    value->set_supported(light.supported());
 
                     if(value->supported())
                     {
-                        value->set_current(getData(light.m_current_value).toUShort() == 1);
+                        value->set_current(light.enabled());
                     }
                 }
             }
 
             // The white keyboard backlight: its levels up to the highest one of the firmware (Off, Low, High)
-            if(const auto& keyboard = (*lights).m_keyboardBacklight; keyboard.exists())
+            if(const auto& keyboard = lights->keyboardBacklight(); keyboard.exists())
             {
                 using Backlight = legion::messages::OtherSettings::KeyboardBacklightValue;
 
                 auto* value = otherSettingsMsg.mutable_keyboard_backlight();
 
-                value->set_supported(getData(keyboard.m_supported).toUShort() == 1);
+                value->set_supported(keyboard.supported());
 
                 if(value->supported())
                 {
@@ -210,7 +203,7 @@ QByteArray SysFsDataProviderOther::serializeAndGetData()
                         value->add_settable_levels(static_cast<Backlight::Level>(level));
                     }
 
-                    value->set_current(static_cast<Backlight::Level>(std::min(getData(keyboard.m_current_value).toUInt(),highest)));
+                    value->set_current(static_cast<Backlight::Level>(std::min(keyboard.level(),highest)));
                 }
             }
         }
@@ -306,9 +299,9 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
 
             if(value->has_current())
             {
-                const auto& light = (*lights).*member;
+                const auto& light = ((*lights).*member)();
 
-                batch.set(light.m_current_value, value->current(), name);
+                batch.run(name,[&light,value] { light.setEnabled(value->current()); });
                 LOG_D(QString("Setting the ").append(name).append(" to: ").append(QString::number(value->current())));
             }
         }
@@ -317,7 +310,7 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
         {
             const auto level = static_cast<quint32>(otherSettingsMsg.keyboard_backlight().current());
 
-            batch.set(lights->m_keyboardBacklight.m_current_value, level, "keyboard backlight");
+            batch.run("keyboard backlight",[&lights,level] { lights->keyboardBacklight().setLevel(level); });
             LOG_D(QString("Setting the keyboard backlight to: ").append(QString::number(level)));
         }
 
@@ -494,9 +487,9 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
         const auto lights = lighting();
 
         auto checkLight = [&](legion::messages::OtherSettings::EnableDisableValue* value,
-                              const SysFsDriverLegionLighting::Lighting::Light SysFsDriverLegionLighting::Lighting::* member,
+                              const SysFsDriverLegionLighting::Lighting::Light& (SysFsDriverLegionLighting::Lighting::* member)() const,
                               const char* field) {
-            if(!lights.has_value() || !((*lights).*member).exists())
+            if(!lights.has_value() || !((*lights).*member)().exists())
             {
                 value->clear_supported();
 
@@ -508,19 +501,19 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
                 return false;
             }
 
-            const std::filesystem::path supported = ((*lights).*member).m_supported;
+            const auto& light = ((*lights).*member)();
 
-            return check(true,value,[&supported] { return getData(supported).toUShort() == 1; },field);
+            return check(true,value,[&light] { return light.supported(); },field);
         };
 
         if(settings.has_logo_light() &&
-           !checkLight(settings.mutable_logo_light(),&SysFsDriverLegionLighting::Lighting::m_logoLight,"Y logo light"))
+           !checkLight(settings.mutable_logo_light(),&SysFsDriverLegionLighting::Lighting::logoLight,"Y logo light"))
         {
             settings.clear_logo_light();
         }
 
         if(settings.has_ports_light() &&
-           !checkLight(settings.mutable_ports_light(),&SysFsDriverLegionLighting::Lighting::m_portsLight,"ports light"))
+           !checkLight(settings.mutable_ports_light(),&SysFsDriverLegionLighting::Lighting::portsLight,"ports light"))
         {
             settings.clear_ports_light();
         }
@@ -543,12 +536,12 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
         {
             settings.clear_keyboard_backlight();
         }
-        else if(!lights.has_value() || !lights->m_keyboardBacklight.exists())
+        else if(!lights.has_value() || !lights->keyboardBacklight().exists())
         {
             skipField(origin,field,"not controlled by the firmware");
             settings.clear_keyboard_backlight();
         }
-        else if(getData(lights->m_keyboardBacklight.m_supported).toUShort() != 1)
+        else if(!lights->keyboardBacklight().supported())
         {
             skipField(origin,field,"not supported");
             settings.clear_keyboard_backlight();

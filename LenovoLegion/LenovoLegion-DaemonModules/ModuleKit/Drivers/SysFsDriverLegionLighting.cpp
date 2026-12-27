@@ -8,6 +8,7 @@
 
 #include "SysFsDriverLegionLighting.h"
 
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 namespace LenovoLegionDaemon::Kit {
@@ -80,6 +81,32 @@ void SysFsDriverLegionLighting::handleKernelEvent(const KernelEvent::Event &even
             .m_DriverSpecificEventValue = event.m_properties.value("EVENT_VALUE", "")
         });
     }
+}
+
+
+bool SysFsDriverLegionLighting::Lighting::Light::supported() const { return FileIO::read(m_supported).toUShort() == 1; }
+bool SysFsDriverLegionLighting::Lighting::Light::enabled() const   { return FileIO::read(m_current_value).toUShort() == 1; }
+
+void SysFsDriverLegionLighting::Lighting::Light::setEnabled(bool enabled) const
+{
+    FileIO::write(m_current_value,enabled);
+}
+
+quint32 SysFsDriverLegionLighting::Lighting::Backlight::level() const
+{
+    return FileIO::read(m_current_value).toUInt();
+}
+
+void SysFsDriverLegionLighting::Lighting::Backlight::setLevel(quint32 level) const
+{
+    FileIO::write(m_current_value,level);
+}
+
+std::optional<quint32> SysFsDriverLegionLighting::Lighting::Backlight::maxLevel() const
+{
+    const auto max = m_max_value.empty() ? std::nullopt : FileIO::readOptional(m_max_value);
+
+    return max ? std::optional<quint32>(max->trimmed().toUInt()) : std::nullopt;
 }
 
 }
