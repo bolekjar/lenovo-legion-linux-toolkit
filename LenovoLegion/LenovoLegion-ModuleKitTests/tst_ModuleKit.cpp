@@ -40,6 +40,7 @@
 #include <Drivers/SysFsDriverCPUIntelPState.h>
 #include <Drivers/SysFsDriverCPUAmdPState.h>
 #include <EppPolicies.h>
+#include <Drivers/SysFsDriverCPUXList.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -503,6 +504,70 @@ private slots:
         QVERIFY(!SysFsDriverCPUAtom::View(SysFsDriver::DescriptorType{ { "cpus", root / "missing" } }).optionalCpus().has_value());
     }
 
+    void cpuXList()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "cpux";
+
+        // CPU0 (no online file, its topology and cpufreq), CPU1 offline (its policy inactive)
+        SysFsDriver::DescriptorType cpu0;
+
+        for(const auto& [key,file,value] : std::initializer_list<std::tuple<const char*,const char*,const char*>> {
+                { "cpuInfoMinFreq", "cpuinfo_min_freq", "400000" }, { "cpuInfoMaxFreq", "cpuinfo_max_freq", "5400000" },
+                { "cpuBaseFreq", "base_frequency", "2700000" }, { "cpuScalingCurFreq", "scaling_cur_freq", "1200000" },
+                { "cpuScalingMinFreq", "scaling_min_freq", "400000" }, { "cpuScalingMaxFreq", "scaling_max_freq", "5400000" },
+                { "cpuScalingGovernor", "scaling_governor", "powersave" }, { "cpuScalingAvailableGovernors", "scaling_available_governors", "performance powersave" },
+                { "clusterId", "cluster_id", "8" }, { "physicalPackageId", "physical_package_id", "0" }, { "coreId", "core_id", "4" },
+                { "dieId", "die_id", "0" }, { "clusterCpusList", "cluster_cpus_list", "0-1" }, { "packageCpusList", "package_cpus_list", "0-1" },
+                { "dieCpusList", "die_cpus_list", "0-1" }, { "coreCpusList", "core_cpus_list", "0" }, { "coreSiblingsList", "core_siblings_list", "0-1" },
+                { "threadSiblingsList", "thread_siblings_list", "0" } })
+        {
+            writeFile(root / "cpu0" / file,QByteArray(value) + "\n");
+            cpu0[key] = root / "cpu0" / file;
+        }
+
+        writeFile(root / "cpu1" / "online","0\n");
+
+        SysFsDriver::DescriptorType cpu1 { { "cpuOnline", root / "cpu1" / "online" }, { "cpuScalingMaxFreq", root / "cpu1" / "scaling_max_freq" } };
+
+        const SysFsDriverCPUXList::CPUXList list(SysFsDriver::DescriptorsInVectorType{ cpu0,cpu1 });
+
+        QCOMPARE(list.cpus().size(),2u);
+
+        const auto& first  = list.cpus()[0];
+        const auto& second = list.cpus()[1];
+
+        QVERIFY(!first.canGoOffline());
+        QVERIFY(first.online());
+        QCOMPARE(first.optionalOnline(),std::optional<bool>(true));
+        QCOMPARE(first.baseFreq(),2700000u);
+        QCOMPARE(first.infoMaxFreq(),5400000u);
+        QCOMPARE(first.scalingCurFreq(),1200000u);
+        QCOMPARE(first.scalingGovernor(),std::optional<QString>("powersave"));
+        QCOMPARE(first.availableGovernors(),std::optional<QStringList>(QStringList{"performance","powersave"}));
+        QVERIFY(first.hasTopology());
+        QCOMPARE(first.coreId(),4u);
+        QCOMPARE(first.clusterId(),8u);
+
+        first.setScalingMaxFreq(4000000);
+        QCOMPARE(readFile(root / "cpu0" / "scaling_max_freq"),QByteArray("4000000"));
+        first.setScalingGovernor("performance");
+        QCOMPARE(readFile(root / "cpu0" / "scaling_governor"),QByteArray("performance"));
+
+        QVERIFY(second.canGoOffline());
+        QVERIFY(!second.online());
+        QVERIFY(!second.hasTopology());
+        QVERIFY(!second.hasBaseFreq());
+        QVERIFY(!second.optionalInfoMaxFreq().has_value());
+        QVERIFY_THROWS_EXCEPTION(std::exception,second.scalingMaxFreq());
+
+        second.setOnline(true);
+        QCOMPARE(readFile(root / "cpu1" / "online"),QByteArray("1"));
+
+        // The online file can not be read
+        std::filesystem::remove(root / "cpu1" / "online");
+        QVERIFY(!second.optionalOnline().has_value());
+    }
+
     void cpuIntelUncore()
     {
         const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "uncore";
@@ -907,11 +972,11 @@ private slots:
 
     void limitTables()
     {
-        // Every field of the tables is a limit of the message
+        // Every field of the tables is a limit of the message (the numbers are checked by the compiler, the type here)
         auto check = [](const auto& table,auto message) {
             for(const auto& entry : table.entries)
             {
-                QVERIFY2(LimitFields::field<decltype(message)>(entry.field),entry.field);
+                QVERIFY2(LimitFields::field<decltype(message)>(entry.field),qPrintable(QString::number(entry.field)));
             }
         };
 
@@ -920,13 +985,17 @@ private slots:
         check(CpuGpuLimits::CPU_POWER,legion::messages::CPUPower());
         check(CpuGpuLimits::GPU_POWER,legion::messages::GPUPower());
 
-        QVERIFY(!LimitFields::field<legion::messages::CPUPower>("cpu_no_limit"));
-        QVERIFY_THROWS_EXCEPTION(std::logic_error,LimitFields::requiredField<legion::messages::GPUPower>("ctgp_offset"));
+        // Not a limit: nullptr, an error when required
+        QVERIFY(!LimitFields::field<legion::messages::GPUPower>(legion::messages::GPUPower::kCtgpOffsetFieldNumber));
+        QVERIFY_THROWS_EXCEPTION(std::logic_error,LimitFields::requiredField<legion::messages::GPUPower>(legion::messages::GPUPower::kCtgpOffsetFieldNumber));
+        QCOMPARE(LimitFields::name<legion::messages::CPUPower>(legion::messages::CPUPower::kCpuLtpLimitFieldNumber),std::string("cpu_ltp_limit"));
 
         // All limits of the message
         QStringList names;
 
-        LimitFields::forEach<legion::messages::GPUPower>([&names](const std::string& name) { names.append(QString::fromStdString(name)); });
+        LimitFields::forEach<legion::messages::GPUPower>([&names](int number) {
+            names.append(QString::fromStdString(LimitFields::name<legion::messages::GPUPower>(number)));
+        });
 
         QCOMPARE(names,(QStringList{"gpu_configurable_tgp","gpu_power_boost","gpu_temperature_limit"}));
     }

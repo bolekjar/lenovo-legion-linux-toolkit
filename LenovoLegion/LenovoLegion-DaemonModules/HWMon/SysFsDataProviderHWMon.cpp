@@ -93,27 +93,25 @@ legion::messages::HardwareMonitor SysFsDataProviderHWMon::read(bool coreTemperat
 
     try {
 
-        SysFsDriverCPUXList::CPUXList cpus(m_sysFsDriverManager->getDriverDescriptorsInVector(SysFsDriverCPUXList::DRIVER_NAME));
+        const auto cpus = m_sysFsDriverManager->view<SysFsDriverCPUXList>();
 
-
-        for(size_t i = 0; i < cpus.cpuList().size() ; ++i)
+        for(size_t i = 0; i < cpus.cpus().size(); ++i)
         {
-           legion::messages::HardwareMonitor::CPUXFreq* cpFreq =  hardwareMonitoring.add_cpux_freq();
+            const auto& cpu = cpus.cpus()[i];
 
+            legion::messages::HardwareMonitor::CPUXFreq* cpFreq = hardwareMonitoring.add_cpux_freq();
 
-
-            cpFreq->set_cpu_online(cpus.cpuList().at(i).isOnlineAvailable() ? getData(cpus.cpuList().at(i).m_cpuOnline.value()).toUShort() == 1 : true);
-
+            cpFreq->set_cpu_online(cpu.online());
 
             if(cpFreq->cpu_online())
             try
             {
-                cpFreq->set_cpu_base_freq(cpus.cpuList().at(i).m_freq.m_cpuBaseFreq.has_value() ? getData(cpus.cpuList().at(i).m_freq.m_cpuBaseFreq.value()).toUInt() : 0);
-                cpFreq->set_cpu_info_min_freq(getData(cpus.cpuList().at(i).m_freq.m_cpuInfoMinFreq).toUInt());
-                cpFreq->set_cpu_info_max_freq(getData(cpus.cpuList().at(i).m_freq.m_cpuInfoMaxFreq).toUInt());
-                cpFreq->set_cpu_scaling_cur_freq(getData(cpus.cpuList().at(i).m_freq.m_cpuScalingCurFreq).toUInt());
-                cpFreq->set_cpu_scaling_min_freq(getData(cpus.cpuList().at(i).m_freq.m_cpuScalingMinFreq).toUInt());
-                cpFreq->set_cpu_scaling_max_freq(getData(cpus.cpuList().at(i).m_freq.m_cpuScalingMaxFreq).toUInt());
+                cpFreq->set_cpu_base_freq(cpu.hasBaseFreq() ? cpu.baseFreq() : 0);
+                cpFreq->set_cpu_info_min_freq(cpu.infoMinFreq());
+                cpFreq->set_cpu_info_max_freq(cpu.infoMaxFreq());
+                cpFreq->set_cpu_scaling_cur_freq(cpu.scalingCurFreq());
+                cpFreq->set_cpu_scaling_min_freq(cpu.scalingMinFreq());
+                cpFreq->set_cpu_scaling_max_freq(cpu.scalingMaxFreq());
             }
             catch(DataProvider::exception_T&)
             {

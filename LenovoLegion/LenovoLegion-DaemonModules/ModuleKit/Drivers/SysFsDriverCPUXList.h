@@ -9,6 +9,12 @@
 
 #include "../SysFsDriver.h"
 
+#include <QStringList>
+
+#include <optional>
+#include <string_view>
+#include <vector>
+
 
 #include <optional>
 
@@ -19,110 +25,81 @@ class SysFsDriverCPUXList : public SysFsDriver
 {
 public:
 
-    struct CPUXList {
+    /*
+     * The view of the driver (ModulesDesign.md 2.7): every CPU (thread) with its online state, its cpufreq policy (kHz)
+     * and its topology. The cpufreq files are re-created when the scaling driver changes and the policy of an offline
+     * CPU is inactive: the values throw when they can not be read, the optional ones are empty then.
+     */
+    class CPUXList {
+    public:
 
-        struct CPUX {
+        class CPU {
+        public:
+            explicit CPU(const SysFsDriver::DescriptorType& descriptor);
 
-            struct CPUXFreq {
+            // CPU0 has no online file: it can not be switched off, it is always online
+            bool                canGoOffline() const { return !m_online.empty(); }
+            bool                online() const;
+            std::optional<bool> optionalOnline() const;         // empty when it can not be read
+            void                setOnline(bool online) const;
 
-                CPUXFreq(const SysFsDriver::DescriptorType& descriptor) :
-                    m_affectedCpus(descriptor["affectedCpus"]),
-                    m_cpuBaseFreq((descriptor.find("cpuBaseFreq") == descriptor.end()) ? std::optional<std::filesystem::path>() : descriptor["cpuBaseFreq"]),
-                    m_cpuInfoMinFreq(descriptor["cpuInfoMinFreq"]),
-                    m_cpuInfoMaxFreq(descriptor["cpuInfoMaxFreq"]),
-                    m_cpuScalingAvailableGovernors(descriptor["cpuScalingAvailableGovernors"]),
-                    m_cpuScalingGovernor(descriptor["cpuScalingGovernor"]),
-                    m_cpuScalingCurFreq(descriptor["cpuScalingCurFreq"]),
-                    m_cpuScalingMinFreq(descriptor["cpuScalingMinFreq"]),
-                    m_cpuScalingMaxFreq(descriptor["cpuScalingMaxFreq"])
-                {}
+            bool                   hasBaseFreq() const { return !m_baseFreq.empty(); }      // intel_pstate
+            quint32                baseFreq() const;
+            std::optional<quint32> optionalBaseFreq() const;
+            quint32                infoMinFreq() const;         // the range of the hardware
+            quint32                infoMaxFreq() const;
+            std::optional<quint32> optionalInfoMinFreq() const;
+            std::optional<quint32> optionalInfoMaxFreq() const;
+            quint32                scalingCurFreq() const;
+            quint32                scalingMinFreq() const;
+            quint32                scalingMaxFreq() const;
+            void                   setScalingMinFreq(quint32 khz) const;
+            void                   setScalingMaxFreq(quint32 khz) const;
 
-                const std::filesystem::path                m_affectedCpus;                    //List of online CPUs belonging to this policy (i.e. sharing the hardware performance scaling interface represented by the policyX policy object).
-                const std::optional<std::filesystem::path> m_cpuBaseFreq;                     //Base operating frequency the CPUs belonging to this policy can run at (in kHz).
-                const std::filesystem::path                m_cpuInfoMinFreq;                  //Minimum possible operating frequency the CPUs belonging to this policy can run at (in kHz).
-                const std::filesystem::path                m_cpuInfoMaxFreq;                  //Maximum possible operating frequency the CPUs belonging to this policy can run at (in kHz).
-                const std::filesystem::path                m_cpuScalingAvailableGovernors;    //List of CPUFreq scaling governors present in the kernel that can be attached to this policy or (if the intel_pstate scaling driver is in use) list of scaling algorithms provided by the driver that can be applied to this policy.
-                const std::filesystem::path                m_cpuScalingGovernor;              //The scaling governor currently attached to this policy or (if the intel_pstate scaling driver is in use) the scaling algorithm provided by the driver that is currently applied to this policy.
-                const std::filesystem::path                m_cpuScalingCurFreq;               //Current frequency of all of the CPUs belonging to this policy (in kHz).
-                const std::filesystem::path                m_cpuScalingMinFreq;               //Minimum frequency the CPUs belonging to this policy are allowed to be running at (in kHz).
-                const std::filesystem::path                m_cpuScalingMaxFreq;               //Maximum frequency the CPUs belonging to this policy are allowed to be running at (in kHz).
-            };
+            std::optional<QString>     scalingGovernor() const;
+            void                       setScalingGovernor(std::string_view governor) const;
+            std::optional<QStringList> availableGovernors() const;
 
-            struct CPUXTopology {
+            // The topology (all its files), core / die / cluster / package ids
+            bool    hasTopology() const { return m_hasTopology; }
+            quint32 coreId() const;
+            quint32 dieId() const;
+            quint32 clusterId() const;
+            quint32 physicalPackageId() const;
 
-                CPUXTopology(const SysFsDriver::DescriptorType& descriptor) :
-                    m_clusterId(descriptor["clusterId"]),
-                    m_physicalPackageId(descriptor["physicalPackageId"]),
-                    m_coreId(descriptor["coreId"]),
-                    m_dieId(descriptor["dieId"]),
-                    m_clusterCpusList(descriptor["clusterCpusList"]),
-                    m_packageCpusList(descriptor["packageCpusList"]),
-                    m_dieCpusList(descriptor["dieCpusList"]),
-                    m_coreCpusList(descriptor["coreCpusList"]),
-                    m_coreSiblingsList(descriptor["coreSiblingsList"]),
-                    m_threadSiblingsList(descriptor["threadSiblingsList"])
-                {}
-
-                const std::filesystem::path m_clusterId;          //The CPU cluster ID of cpuX. Typically it is the hardware platform’s identifier (rather than the kernel’s). The actual value is architecture and platform dependent.
-                const std::filesystem::path m_physicalPackageId;  //Physical package id of cpuX. Typically corresponds to a physical socket number, but the actual value is architecture and platform dependent.
-                const std::filesystem::path m_coreId;             //The CPU core ID of cpuX. Typically it is the hardware platform’s identifier (rather than the kernel’s). The actual value is architecture and platform dependent.
-                const std::filesystem::path m_dieId;              //The CPU die ID of cpuX. Typically it is the hardware platform’s identifier (rather than the kernel’s). The actual value is architecture and platform dependent.
-
-                const std::filesystem::path m_clusterCpusList;    //Human-readable list of CPUs sharing the same cluster_id.
-                const std::filesystem::path m_packageCpusList;    //Human-readable list of CPUs sharing the same physical_package_id. (deprecated name: “core_siblings_list”)
-                const std::filesystem::path m_dieCpusList;        //Human-readable list of CPUs within the same die.
-                const std::filesystem::path m_coreCpusList;       //Human-readable list of CPUs within the same core. (deprecated name: “thread_siblings_list”);
-                const std::filesystem::path m_coreSiblingsList;   //Human-readable list of cpuX's hardware threads within the same
-                const std::filesystem::path m_threadSiblingsList; //Human-readable list of cpuX's hardware threads within the same core as cpuX.
-            };
-
-            CPUX(const SysFsDriver::DescriptorType& descriptor) :
-                m_freq(descriptor),
-                m_topology(descriptor.find("clusterId") == descriptor.end()         ||
-                           descriptor.find("physicalPackageId") == descriptor.end() ||
-                           descriptor.find("coreId") == descriptor.end()            ||
-                           descriptor.find("dieId") == descriptor.end()             ||
-                           descriptor.find("clusterCpusList") == descriptor.end()   ||
-                           descriptor.find("packageCpusList") == descriptor.end()   ||
-                           descriptor.find("dieCpusList") == descriptor.end()       ||
-                           descriptor.find("coreCpusList") == descriptor.end()      ||
-                           descriptor.find("coreSiblingsList") == descriptor.end()  ||
-                           descriptor.find("threadSiblingsList") == descriptor.end()
-                           ? std::nullopt : std::make_optional(CPUXTopology(descriptor))),
-                m_cpuOnline((descriptor.find("cpuOnline") == descriptor.end()) ? std::optional<std::filesystem::path>() : descriptor["cpuOnline"])
-            {}
-
-            CPUX(const CPUX& ) = default;
-
-            CPUXFreq                           m_freq;
-            const std::optional<CPUXTopology>  m_topology;
-
-
-            bool isOnlineAvailable() const
-            {
-                return  m_cpuOnline.has_value();
-            }
-
-            const std::optional<std::filesystem::path> m_cpuOnline;
+        private:
+            std::filesystem::path m_online;
+            std::filesystem::path m_baseFreq;
+            std::filesystem::path m_infoMinFreq;
+            std::filesystem::path m_infoMaxFreq;
+            std::filesystem::path m_scalingCurFreq;
+            std::filesystem::path m_scalingMinFreq;
+            std::filesystem::path m_scalingMaxFreq;
+            std::filesystem::path m_scalingGovernor;
+            std::filesystem::path m_availableGovernors;
+            bool                  m_hasTopology = false;
+            std::filesystem::path m_coreId;
+            std::filesystem::path m_dieId;
+            std::filesystem::path m_clusterId;
+            std::filesystem::path m_physicalPackageId;
         };
 
-
-        CPUXList(const SysFsDriver::DescriptorsInVectorType& descriptorsInVector)
+        explicit CPUXList(const SysFsDriver::DescriptorsInVectorType& descriptorsInVector)
         {
-            for (const auto& descriptor : descriptorsInVector) {
+            for(const auto& descriptor : descriptorsInVector)
+            {
                 m_cpus.emplace_back(descriptor);
             }
         }
 
-        const std::vector<CPUX>& cpuList() const
-        {
-            return m_cpus;
-        }
+        // By the CPU number
+        const std::vector<CPU>& cpus() const { return m_cpus; }
 
     private:
+        std::vector<CPU> m_cpus;
+    };
 
-        std::vector<CPUX> m_cpus; //List of CPUs
-    };;
+    using View = CPUXList;
 
 public:
 

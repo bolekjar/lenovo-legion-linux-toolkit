@@ -27,13 +27,13 @@
 namespace LenovoLegionDaemon::Kit::CpuGpuLimits {
 
 /*
- * A limit of the firmware in a message: the view of it, the field of the message, the label and the unit of a refused
- * write
+ * A limit of the firmware in a message: the view of it, the number of the field of the message, the label and the unit
+ * of a refused write
  */
 template<class View>
 struct Entry {
     const SysFsDriverLegionCpuGpu::CpuGpu::Limit& (View::*limit)() const;
-    const char* field;
+    int         field;      // the number of the field of the message
     const char* label;
     const char* unit;
 };
@@ -49,19 +49,22 @@ using GPU = SysFsDriverLegionCpuGpu::CpuGpu::GPU;
 /*
  * The limits of CPUPower and GPUPower in the order of Lenovo Legion Toolkit (the order of the writes)
  */
-inline const Table<CPU,legion::messages::CPUPower> CPU_POWER { {
-    { &CPU::cpuLtpLimit,   "cpu_ltp_limit",   "CPU long term power limit",     "W"  },
-    { &CPU::cpuStpLimit,   "cpu_stp_limit",   "CPU short term power limit",    "W"  },
-    { &CPU::cpuPpLimit,    "cpu_pp_limit",    "CPU peak power limit",          "W"  },
-    { &CPU::cpuClpLimit,   "cpu_clp_limit",   "CPU cross loading power limit", "W"  },
-    { &CPU::apusPptpLimit, "apus_pptp_limit", "APU sPPT power limit",          "W"  },
-    { &CPU::cpuTmpLimit,   "cpu_tmp_limit",   "CPU temperature limit",         "°C" },
+using CPUPower = legion::messages::CPUPower;
+using GPUPower = legion::messages::GPUPower;
+
+inline const Table<CPU,CPUPower> CPU_POWER { {
+    { &CPU::cpuLtpLimit,   CPUPower::kCpuLtpLimitFieldNumber,   "CPU long term power limit",     "W"  },
+    { &CPU::cpuStpLimit,   CPUPower::kCpuStpLimitFieldNumber,   "CPU short term power limit",    "W"  },
+    { &CPU::cpuPpLimit,    CPUPower::kCpuPpLimitFieldNumber,    "CPU peak power limit",          "W"  },
+    { &CPU::cpuClpLimit,   CPUPower::kCpuClpLimitFieldNumber,   "CPU cross loading power limit", "W"  },
+    { &CPU::apusPptpLimit, CPUPower::kApusPptpLimitFieldNumber, "APU sPPT power limit",          "W"  },
+    { &CPU::cpuTmpLimit,   CPUPower::kCpuTmpLimitFieldNumber,   "CPU temperature limit",         "°C" },
 } };
 
-inline const Table<GPU,legion::messages::GPUPower> GPU_POWER { {
-    { &GPU::gpuPowerBoost,       "gpu_power_boost",       "GPU Dynamic Boost",     "W"  },
-    { &GPU::gpuConfigurableTgp,  "gpu_configurable_tgp",  "GPU configurable TGP",  "W"  },
-    { &GPU::gpuTemperatureLimit, "gpu_temperature_limit", "GPU temperature limit", "°C" },
+inline const Table<GPU,GPUPower> GPU_POWER { {
+    { &GPU::gpuPowerBoost,       GPUPower::kGpuPowerBoostFieldNumber,       "GPU Dynamic Boost",     "W"  },
+    { &GPU::gpuConfigurableTgp,  GPUPower::kGpuConfigurableTgpFieldNumber,  "GPU configurable TGP",  "W"  },
+    { &GPU::gpuTemperatureLimit, GPUPower::kGpuTemperatureLimitFieldNumber, "GPU temperature limit", "°C" },
 } };
 
 /*

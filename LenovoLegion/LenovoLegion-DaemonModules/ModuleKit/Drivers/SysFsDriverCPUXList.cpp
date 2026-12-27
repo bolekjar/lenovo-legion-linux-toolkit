@@ -7,7 +7,10 @@
  */
 #include "SysFsDriverCPUXList.h"
 
+#include "../FileIO.h"
 #include "../KitLog.h"
+
+#include <algorithm>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -124,5 +127,95 @@ void SysFsDriverCPUXList::handleKernelEvent(const KernelEvent::Event &event)
     }
 }
 
+
+namespace {
+
+std::optional<quint32> optionalNumber(const std::filesystem::path& path)
+{
+    bool       ok    = false;
+    const auto text  = path.empty() ? std::nullopt : FileIO::readOptional(path);
+    const auto value = text ? text->trimmed().toUInt(&ok) : 0;
+
+    return ok ? std::optional<quint32>(value) : std::nullopt;
 }
 
+quint32 number(const std::filesystem::path& path)
+{
+    return FileIO::read(path).toUInt();
+}
+
+// The files of the topology (all of them or no topology)
+constexpr const char* TOPOLOGY[] = { "clusterId","physicalPackageId","coreId","dieId","clusterCpusList","packageCpusList","dieCpusList",
+                                     "coreCpusList","coreSiblingsList","threadSiblingsList" };
+
+}
+
+SysFsDriverCPUXList::CPUXList::CPU::CPU(const SysFsDriver::DescriptorType& descriptor) :
+    m_online(descriptor.value("cpuOnline")),
+    m_baseFreq(descriptor.value("cpuBaseFreq")),
+    m_infoMinFreq(descriptor.value("cpuInfoMinFreq")),
+    m_infoMaxFreq(descriptor.value("cpuInfoMaxFreq")),
+    m_scalingCurFreq(descriptor.value("cpuScalingCurFreq")),
+    m_scalingMinFreq(descriptor.value("cpuScalingMinFreq")),
+    m_scalingMaxFreq(descriptor.value("cpuScalingMaxFreq")),
+    m_scalingGovernor(descriptor.value("cpuScalingGovernor")),
+    m_availableGovernors(descriptor.value("cpuScalingAvailableGovernors")),
+    m_hasTopology(std::all_of(std::begin(TOPOLOGY),std::end(TOPOLOGY),[&descriptor](const char* key) { return descriptor.contains(key); })),
+    m_coreId(descriptor.value("coreId")),
+    m_dieId(descriptor.value("dieId")),
+    m_clusterId(descriptor.value("clusterId")),
+    m_physicalPackageId(descriptor.value("physicalPackageId"))
+{}
+
+bool SysFsDriverCPUXList::CPUXList::CPU::online() const
+{
+    return m_online.empty() || FileIO::read(m_online).toUShort() == 1;
+}
+
+std::optional<bool> SysFsDriverCPUXList::CPUXList::CPU::optionalOnline() const
+{
+    if(m_online.empty())
+    {
+        return true;
+    }
+
+    const auto value = FileIO::readOptional(m_online);
+
+    return value ? std::optional<bool>(value->trimmed() == "1") : std::nullopt;
+}
+
+void SysFsDriverCPUXList::CPUXList::CPU::setOnline(bool online) const { FileIO::write(m_online,online); }
+
+quint32                SysFsDriverCPUXList::CPUXList::CPU::baseFreq() const            { return number(m_baseFreq); }
+std::optional<quint32> SysFsDriverCPUXList::CPUXList::CPU::optionalBaseFreq() const    { return optionalNumber(m_baseFreq); }
+quint32                SysFsDriverCPUXList::CPUXList::CPU::infoMinFreq() const         { return number(m_infoMinFreq); }
+quint32                SysFsDriverCPUXList::CPUXList::CPU::infoMaxFreq() const         { return number(m_infoMaxFreq); }
+std::optional<quint32> SysFsDriverCPUXList::CPUXList::CPU::optionalInfoMinFreq() const { return optionalNumber(m_infoMinFreq); }
+std::optional<quint32> SysFsDriverCPUXList::CPUXList::CPU::optionalInfoMaxFreq() const { return optionalNumber(m_infoMaxFreq); }
+quint32                SysFsDriverCPUXList::CPUXList::CPU::scalingCurFreq() const      { return number(m_scalingCurFreq); }
+quint32                SysFsDriverCPUXList::CPUXList::CPU::scalingMinFreq() const      { return number(m_scalingMinFreq); }
+quint32                SysFsDriverCPUXList::CPUXList::CPU::scalingMaxFreq() const      { return number(m_scalingMaxFreq); }
+
+void SysFsDriverCPUXList::CPUXList::CPU::setScalingMinFreq(quint32 khz) const { FileIO::write(m_scalingMinFreq,khz); }
+void SysFsDriverCPUXList::CPUXList::CPU::setScalingMaxFreq(quint32 khz) const { FileIO::write(m_scalingMaxFreq,khz); }
+
+std::optional<QString> SysFsDriverCPUXList::CPUXList::CPU::scalingGovernor() const
+{
+    return m_scalingGovernor.empty() ? std::nullopt : FileIO::readOptional(m_scalingGovernor);
+}
+
+void SysFsDriverCPUXList::CPUXList::CPU::setScalingGovernor(std::string_view governor) const { FileIO::write(m_scalingGovernor,governor); }
+
+std::optional<QStringList> SysFsDriverCPUXList::CPUXList::CPU::availableGovernors() const
+{
+    const auto text = m_availableGovernors.empty() ? std::nullopt : FileIO::readOptional(m_availableGovernors);
+
+    return text ? std::optional<QStringList>(text->split(' ',Qt::SkipEmptyParts)) : std::nullopt;
+}
+
+quint32 SysFsDriverCPUXList::CPUXList::CPU::coreId() const            { return number(m_coreId); }
+quint32 SysFsDriverCPUXList::CPUXList::CPU::dieId() const             { return number(m_dieId); }
+quint32 SysFsDriverCPUXList::CPUXList::CPU::clusterId() const         { return number(m_clusterId); }
+quint32 SysFsDriverCPUXList::CPUXList::CPU::physicalPackageId() const { return number(m_physicalPackageId); }
+
+}

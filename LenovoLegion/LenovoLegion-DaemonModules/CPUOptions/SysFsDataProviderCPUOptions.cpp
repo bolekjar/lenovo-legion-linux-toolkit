@@ -31,13 +31,14 @@ QByteArray SysFsDataProviderCPUOptions::serializeAndGetData()
     LOG_T(__PRETTY_FUNCTION__);
 
     try {
-        SysFsDriverCPUXList::CPUXList cpuXlist(m_sysFsDriverManager->getDriverDescriptorsInVector(SysFsDriverCPUXList::DRIVER_NAME));
+        const auto cpuXlist = m_sysFsDriverManager->view<SysFsDriverCPUXList>();
 
-        for(size_t i = 0; i < cpuXlist.cpuList().size() ; ++i)
+        for(size_t i = 0; i < cpuXlist.cpus().size() ; ++i)
         {
-            legion::messages::CPUOptions::CPUX *cpux = cpuOption.add_cpus();
+            const auto&                         cpu  = cpuXlist.cpus()[i];
+            legion::messages::CPUOptions::CPUX* cpux = cpuOption.add_cpus();
 
-            cpux->set_cpu_online(cpuXlist.cpuList().at(i).isOnlineAvailable() ? getData(cpuXlist.cpuList().at(i).m_cpuOnline.value()).toUShort() == 1 : true);
+            cpux->set_cpu_online(cpu.online());
 
             if(cpux->cpu_online())
             {
@@ -46,26 +47,26 @@ QByteArray SysFsDataProviderCPUOptions::serializeAndGetData()
                  * The cpufreq files are re-created when the scaling driver changes (intel_pstate passive <-> active):
                  * a thread which can not be read now is sent without the governor, the others are read
                  */
-                if(const auto available = getOptionalData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingAvailableGovernors); available.has_value())
+                if(const auto available = cpu.availableGovernors(); available.has_value())
                 {
-                    cpux->set_available_governors(available->toStdString());
+                    cpux->set_available_governors(available->join(' ').toStdString());
                 }
 
-                if(const auto governor = getOptionalData(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingGovernor); governor.has_value())
+                if(const auto governor = cpu.scalingGovernor(); governor.has_value())
                 {
                     cpux->set_governor(governor->toStdString());
                 }
 
-                if(!cpuXlist.cpuList().at(i).m_topology.has_value())
+                if(!cpu.hasTopology())
                 {
                     LOG_D(QString(__PRETTY_FUNCTION__) + QString("- CPU %1: topology not available").arg(i));
                     continue;
                 }
 
-                cpux->set_cpu_core_id(getData(cpuXlist.cpuList().at(i).m_topology.value().m_coreId).toUInt());
-                cpux->set_die_id(getData(cpuXlist.cpuList().at(i).m_topology.value().m_dieId).toUInt());
-                cpux->set_cluster_id(getData(cpuXlist.cpuList().at(i).m_topology.value().m_clusterId).toUInt());
-                cpux->set_physical_package_id(getData(cpuXlist.cpuList().at(i).m_topology.value().m_physicalPackageId).toUInt());
+                cpux->set_cpu_core_id(cpu.coreId());
+                cpux->set_die_id(cpu.dieId());
+                cpux->set_cluster_id(cpu.clusterId());
+                cpux->set_physical_package_id(cpu.physicalPackageId());
             }
         }
     } catch(SysFsDriver::exception_T& ex)
@@ -93,7 +94,7 @@ QByteArray SysFsDataProviderCPUOptions::serializeAndGetData()
 
 QByteArray SysFsDataProviderCPUOptions::deserializeAndSetData(const QByteArray &data)
 {
-    SysFsDriverCPUXList::CPUXList cpuXlist(m_sysFsDriverManager->getDriverDescriptorsInVector(SysFsDriverCPUXList::DRIVER_NAME));
+    const auto                    cpuXlist = m_sysFsDriverManager->view<SysFsDriverCPUXList>();
     legion::messages::CPUOptions  cpuOptions;
 
     LOG_T(__PRETTY_FUNCTION__);
@@ -121,7 +122,7 @@ QByteArray SysFsDataProviderCPUOptions::deserializeAndSetData(const QByteArray &
 
     for (int i = 0 ; i < cpuOptions.cpus_size() ;++i)
     {
-        if(i >= static_cast<int>(cpuXlist.cpuList().size()))
+        if(i >= static_cast<int>(cpuXlist.cpus().size()))
         {
             LOG_W(QString(__PRETTY_FUNCTION__) + "- core_id=" + QString::number(i) + QString( " out of range !"));
             break;
@@ -129,12 +130,12 @@ QByteArray SysFsDataProviderCPUOptions::deserializeAndSetData(const QByteArray &
 
         if(cpuOptions.cpus().at(i).has_cpu_online())
         {
-            batch.set(cpuXlist.cpuList().at(i).m_cpuOnline.value(),cpuOptions.cpus().at(i).cpu_online(),QString("CPU%1 online").arg(i));
+            batch.run(QString("CPU%1 online").arg(i),[&] { cpuXlist.cpus()[i].setOnline(cpuOptions.cpus().at(i).cpu_online()); });
         }
 
         if(cpuOptions.cpus().at(i).has_governor())
         {
-            batch.set(cpuXlist.cpuList().at(i).m_freq.m_cpuScalingGovernor,std::string_view(cpuOptions.cpus().at(i).governor()),QString("CPU%1 scaling_governor").arg(i));
+            batch.run(QString("CPU%1 scaling_governor").arg(i),[&] { cpuXlist.cpus()[i].setScalingGovernor(cpuOptions.cpus().at(i).governor()); });
         }
     }
 
@@ -153,9 +154,9 @@ QByteArray SysFsDataProviderCPUOptions::settableData(const QByteArray &data, Ori
 
 void SysFsDataProviderCPUOptions::settable(legion::messages::CPUOptions &options, Origin origin) const
 {
-    SysFsDriverCPUXList::CPUXList cpuXlist(m_sysFsDriverManager->getDriverDescriptorsInVector(SysFsDriverCPUXList::DRIVER_NAME));
+    const auto cpuXlist = m_sysFsDriverManager->view<SysFsDriverCPUXList>();
 
-    const int cpuCount = static_cast<int>(cpuXlist.cpuList().size());
+    const int cpuCount = static_cast<int>(cpuXlist.cpus().size());
 
     if(options.cpus_size() > cpuCount)
     {
@@ -168,11 +169,11 @@ void SysFsDataProviderCPUOptions::settable(legion::messages::CPUOptions &options
      */
     std::optional<QStringList> availableGovernors;
 
-    for(const auto& cpu : cpuXlist.cpuList())
+    for(const auto& cpu : cpuXlist.cpus())
     {
-        if(const auto governors = getOptionalData(cpu.m_freq.m_cpuScalingAvailableGovernors))
+        if(const auto governors = cpu.availableGovernors())
         {
-            availableGovernors = governors->split(' ',Qt::SkipEmptyParts);
+            availableGovernors = governors;
             break;
         }
     }
@@ -180,7 +181,7 @@ void SysFsDataProviderCPUOptions::settable(legion::messages::CPUOptions &options
     for(int i = 0; i < options.cpus_size(); ++i)
     {
         legion::messages::CPUOptions::CPUX* cpux = options.mutable_cpus(i);
-        const auto&                         cpu  = cpuXlist.cpuList().at(i);
+        const auto&                         cpu  = cpuXlist.cpus().at(i);
         const QString                       name = QString("CPU").append(QString::number(i));
 
         cpux->clear_available_governors();
@@ -192,7 +193,7 @@ void SysFsDataProviderCPUOptions::settable(legion::messages::CPUOptions &options
         /*
          * CPU without online attribute (CPU0) is always online
          */
-        if(cpux->has_cpu_online() && !cpu.isOnlineAvailable())
+        if(cpux->has_cpu_online() && !cpu.canGoOffline())
         {
             if(!cpux->cpu_online())
             {
@@ -216,7 +217,7 @@ void SysFsDataProviderCPUOptions::settable(legion::messages::CPUOptions &options
         {
             cpux->clear_governor();
         }
-        else if(!cpux->has_cpu_online() && cpu.isOnlineAvailable() && getOptionalData(cpu.m_cpuOnline.value()).value_or("0") != "1")
+        else if(!cpux->has_cpu_online() && !cpu.optionalOnline().value_or(false))
         {
             /*
              * Offline now, the CPU may be switched on before by the other settings (a check does not know it)

@@ -177,18 +177,18 @@ protected:
     template<class Message>
     void settableLimits(Message& message,const Message& current,int mode,Origin origin) const
     {
-        LimitFields::forEach<Message>([&](const std::string& name) {
-            if(!LimitFields::limit(message,name))
+        LimitFields::forEach<Message>([&](int number) {
+            if(!LimitFields::limit(message,number))
             {
                 return;
             }
 
-            const auto* hardware = LimitFields::limit(current,name);
+            const auto* hardware = LimitFields::limit(current,number);
 
-            if(!settableLimit(*LimitFields::mutableLimit(message,name),hardware ? *hardware : Message::Limit::default_instance(),mode,origin,
-                              QString::fromStdString(name)))
+            if(!settableLimit(*LimitFields::mutableLimit(message,number),hardware ? *hardware : Message::Limit::default_instance(),mode,origin,
+                              QString::fromStdString(LimitFields::name<Message>(number))))
             {
-                message.GetReflection()->ClearField(&message,LimitFields::requiredField<Message>(name));
+                message.GetReflection()->ClearField(&message,LimitFields::requiredField<Message>(number));
             }
         });
     }

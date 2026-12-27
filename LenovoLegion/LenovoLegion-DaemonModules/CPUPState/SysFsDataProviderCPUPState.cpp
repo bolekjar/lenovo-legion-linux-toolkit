@@ -174,7 +174,7 @@ void SysFsDataProviderCPUPState::refreshTurboRange()
         return;
     }
 
-    const SysFsDriverCPUXList::CPUXList cpuXlist(m_sysFsDriverManager->getDriverDescriptorsInVector(SysFsDriverCPUXList::DRIVER_NAME));
+    const auto cpuXlist = m_sysFsDriverManager->view<SysFsDriverCPUXList>();
 
     /*
      * Online CPUs with the maximum of the range at the base frequency
@@ -182,20 +182,19 @@ void SysFsDataProviderCPUPState::refreshTurboRange()
     auto stale = [&]() {
         std::vector<int> result;
 
-        for(size_t i = 0; i < cpuXlist.cpuList().size(); ++i)
+        for(size_t i = 0; i < cpuXlist.cpus().size(); ++i)
         {
-            const auto& cpu = cpuXlist.cpuList().at(i);
+            const auto& cpu = cpuXlist.cpus().at(i);
 
-            if(m_withoutTurbo.contains(static_cast<int>(i)) || !cpu.m_freq.m_cpuBaseFreq.has_value() ||
-               (cpu.isOnlineAvailable() && getOptionalData(cpu.m_cpuOnline.value()).value_or("0").trimmed() != "1"))
+            if(m_withoutTurbo.contains(static_cast<int>(i)) || !cpu.hasBaseFreq() || !cpu.optionalOnline().value_or(false))
             {
                 continue;
             }
 
-            const auto max  = getOptionalData(cpu.m_freq.m_cpuInfoMaxFreq);
-            const auto base = getOptionalData(cpu.m_freq.m_cpuBaseFreq.value());
+            const auto max  = cpu.optionalInfoMaxFreq();
+            const auto base = cpu.optionalBaseFreq();
 
-            if(max.has_value() && base.has_value() && max->trimmed().toUInt() > 0 && max->trimmed() == base->trimmed())
+            if(max.has_value() && base.has_value() && *max > 0 && *max == *base)
             {
                 result.push_back(static_cast<int>(i));
             }

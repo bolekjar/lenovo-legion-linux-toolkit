@@ -25,13 +25,13 @@ namespace LenovoLegionDaemon::Kit::OtherLimits {
 enum class Kind { Range, Steps };
 
 /*
- * A limit of the firmware in a message: the view of it, its kind, the field of the message (also the name of a
- * refused write)
+ * A limit of the firmware in a message: the view of it, its kind, the number of the field of the message (its name is
+ * the name of a refused write)
  */
 struct Entry {
     const SysFsDriverLegionOther::Other::Limit& (SysFsDriverLegionOther::Other::*limit)() const;
-    Kind        kind;
-    const char* field;
+    Kind kind;
+    int  field;
 };
 
 template<class Message>
@@ -44,22 +44,25 @@ using Other = SysFsDriverLegionOther::Other;
 /*
  * The limits of CPUPower and GPUPower, in the order of the writes
  */
-inline const Table<legion::messages::CPUPower> CPU_POWER { {
-    { &Other::cpuTmpLimit,          Kind::Range, "cpu_tmp_limit"            },
-    { &Other::cpuClpLimit,          Kind::Range, "cpu_clp_limit"            },
-    { &Other::cpuLtpLimit,          Kind::Range, "cpu_ltp_limit"            },
-    { &Other::cpuStpLimit,          Kind::Range, "cpu_stp_limit"            },
-    { &Other::cpuPpLimit,           Kind::Range, "cpu_pp_limit"             },     // AMD: only when the firmware has it
-    { &Other::apusPptpLimit,        Kind::Range, "apus_pptp_limit"          },     // AMD: only when the firmware has it
-    { &Other::cpuPl1Tau,            Kind::Steps, "cpu_pl1_tau"              },
-    { &Other::gpuTotalOnac,         Kind::Range, "gpu_total_onac"           },
-    { &Other::gpuToCpuDynamicBoost, Kind::Steps, "gpu_to_cpu_dynamic_boost" },
+using CPUPower = legion::messages::CPUPower;
+using GPUPower = legion::messages::GPUPower;
+
+inline const Table<CPUPower> CPU_POWER { {
+    { &Other::cpuTmpLimit,          Kind::Range, CPUPower::kCpuTmpLimitFieldNumber          },
+    { &Other::cpuClpLimit,          Kind::Range, CPUPower::kCpuClpLimitFieldNumber          },
+    { &Other::cpuLtpLimit,          Kind::Range, CPUPower::kCpuLtpLimitFieldNumber          },
+    { &Other::cpuStpLimit,          Kind::Range, CPUPower::kCpuStpLimitFieldNumber          },
+    { &Other::cpuPpLimit,           Kind::Range, CPUPower::kCpuPpLimitFieldNumber           },     // AMD: only when the firmware has it
+    { &Other::apusPptpLimit,        Kind::Range, CPUPower::kApusPptpLimitFieldNumber        },     // AMD: only when the firmware has it
+    { &Other::cpuPl1Tau,            Kind::Steps, CPUPower::kCpuPl1TauFieldNumber            },
+    { &Other::gpuTotalOnac,         Kind::Range, CPUPower::kGpuTotalOnacFieldNumber         },
+    { &Other::gpuToCpuDynamicBoost, Kind::Steps, CPUPower::kGpuToCpuDynamicBoostFieldNumber },
 } };
 
-inline const Table<legion::messages::GPUPower> GPU_POWER { {
-    { &Other::gpuPowerBoost,        Kind::Steps, "gpu_power_boost"          },
-    { &Other::gpuConfigurableTgp,   Kind::Steps, "gpu_configurable_tgp"     },
-    { &Other::gpuTemperatureLimit,  Kind::Range, "gpu_temperature_limit"    },
+inline const Table<GPUPower> GPU_POWER { {
+    { &Other::gpuPowerBoost,       Kind::Steps, GPUPower::kGpuPowerBoostFieldNumber       },
+    { &Other::gpuConfigurableTgp,  Kind::Steps, GPUPower::kGpuConfigurableTgpFieldNumber  },
+    { &Other::gpuTemperatureLimit, Kind::Range, GPUPower::kGpuTemperatureLimitFieldNumber },
 } };
 
 /*
@@ -127,7 +130,7 @@ void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionOther::Ot
             const quint32 value    = limit->current_value();
             const auto&   firmware = (other.*entry.limit)();
 
-            batch.run(entry.field,[&firmware,value] { firmware.set(value); });
+            batch.run(QString::fromStdString(LimitFields::name<Message>(entry.field)),[&firmware,value] { firmware.set(value); });
         }
     }
 }
