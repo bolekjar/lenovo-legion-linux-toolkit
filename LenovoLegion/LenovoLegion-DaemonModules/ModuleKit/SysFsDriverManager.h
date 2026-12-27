@@ -117,11 +117,11 @@ private:
         }
     }
 
-public:
-
-    // The old access by the name of the driver (the code not converted yet: view<>() / find<>())
+    // The descriptors stay inside the manager: the views are made of them (ModulesDesign.md 2.7)
     const SysFsDriver::DescriptorType&          getDriverDesriptor(const QString& driverName) const;
     const SysFsDriver::DescriptorsInVectorType& getDriverDescriptorsInVector(const QString& driverName) const;
+
+public:
 
     void processAllUdevEvents(int timeoutInMiliseconds);
 

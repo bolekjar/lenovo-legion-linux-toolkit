@@ -12,6 +12,9 @@
    to timing), changes without an event (backlight timeout, resume) are shown after the page is opened again.
    Original: Fix issue in brightness of keyboard - not able to simulate but sometimes shows brightness off and keyboard lights on.
 3) DONE - Kit SysFsDataProvider writes unbuffered and logs the error of write() (LOG_E), no exception.
+   REPLACED (2026-12-27, main fe3cc63): a write the kernel refused throws (WRITE_ERROR, FileIO on the branch of the driver
+   views); the reasons below no longer hold: the errors of the providers are an error response (no disconnection), the
+   WriteBatch writes the other values of the request and reports the failed ones, IntelMSR writes its planes itself.
    Original: Daemon ignores sysfs write errors - SysFsDataProvider::setData writes via QTextStream and errors from the kernel store (-EINVAL, -EBUSY, -EOPNOTSUPP) are lost on flush.
    GUI re-reads the values after set, so it shows the real state. Only log the error (LOG_E) in setData: write unbuffered and check the result of write(), no exception, no protocol change.
    Do not throw - exception would disconnect the GUI and stop writing of the other values in the same request (e.g. other IntelMSR planes, -EOPNOTSUPP for analogio on Meteor/Arrow Lake).

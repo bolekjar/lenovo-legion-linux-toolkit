@@ -79,6 +79,7 @@ HEADERS += \
     Drivers/SysFsDriverPowerSuplyBattery0.h
 
 SOURCES += \
+    FileIO.cpp \
     KitLog.cpp \
     SysFsDriver.cpp \
     SysFsDriverManager.cpp \

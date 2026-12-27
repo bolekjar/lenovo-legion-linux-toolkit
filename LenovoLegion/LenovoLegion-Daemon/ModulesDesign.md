@@ -160,26 +160,35 @@ A module (ModuleKit) has two layers:
 Rules:
 
 - **I/O only in the views of the drivers.** A provider or a module calls the methods of a view, it reads or writes no
-  file itself and parses no file format. The static helpers `getData` / `setData` / `getOptionalData` are for the
-  drivers (`Kit::FileIO`: the text files of the kernel, sysfs and procfs); their use in the providers is the old code, converted when it is touched.
+  file itself and parses no file format. `Kit::FileIO` (the text files of the kernel, sysfs and procfs) is for the
+  drivers only; `SysFsDataProvider` has no file helpers. A write the kernel refused throws (`FileIO::WRITE_ERROR`):
+  a `WriteBatch` reports the value and writes the other ones of the request.
 - **The descriptor stays inside the driver.** `DescriptorType` (paths by name) is the storage of the driver, filled by
   `init()` and updated by the kernel events. It is not given out: the modules get the view.
 - **A view is short lived.** It is made from the current descriptor for one use and not kept (neither the view nor its
   paths): a change of the hardware (the dGPU removed and back, a card registered later) is then always seen.
 - **Access by the type of the driver:** `drivers().view<Driver>()` (the error `DRIVER_NOT_AVAILABLE` without it) and
-  `drivers().find<Driver>()` (empty without it), `Driver::View` is the type of its view. Not by the name of the driver
-  (`getDriverDesriptor(NAME)`, kept as an alias for the old code).
+  `drivers().find<Driver>()` (empty without it), `Driver::View` is the type of its view; a driver with its descriptors
+  in a vector (fans, CPUs) gets them in its view (also with the descriptor when the view takes both). The descriptors
+  by the name of the driver are private to `SysFsDriverManager`.
 - **Required and optional parts:** the driver tells its required keys (`requiredKeys()`), `validate()` checks only them;
   an optional part (e.g. the files of the NVIDIA driver) is asked by the view (`hasNvidiaDriver()`), not by the presence
   of a key in the descriptor.
 - **A rule over several drivers** (e.g. `DgpuPolicy`: the iGPU mode and the power adapter) takes their views, it reads
   nothing itself.
-- **Tests:** a driver gets its root path in the constructor; a unit test points it to a temporary directory with fake
-  files and tests the view and the provider without the hardware.
+- **Repeated fields are a table.** The same read / write / check of several fields of a message (the firmware limits,
+  the switches of the other settings) is one table (the view of the field, the number of the field of the message
+  `Message::k<Name>FieldNumber`, its kind) and generic code (`OtherLimits`, `CpuGpuLimits`, `LimitFields`,
+  `DataProvider::settableLimits`, the switch tables of the Other provider). The fields are found by their numbers
+  (a field renamed or removed does not compile), the labels for the user come from the UI options of the messages.
+- **Shared parts of several drivers** are one view class (`LegionFirmwareSwitch`, `CpufreqEppPolicy`, `CpuList`).
+- **Tests:** a view is made from a descriptor of fake files in a temporary directory (`LenovoLegion-ModuleKitTests`):
+  the view is tested without the hardware.
 
-Converted step by step: new code by these rules, the old code when it is touched (first `SysFsDriverGPURuntimePM` and its
-users, then the game zone and the battery for `DgpuPolicy`). Not part of it: shared instances of the drivers for several
-modules (system services, ch. 2.2) and renaming "SysFs" (the drivers read also `/proc`, hidraw and MSR).
+Done on the branch `feature/driver-views` (2026-12-26 .. 2026-12-27): every driver of ModuleKit has its view, no
+provider uses the descriptors or file helpers. Not part of it: the module IntelMSR (only the SDK, without ModuleKit),
+shared instances of the drivers for several modules (system services, ch. 2.2) and renaming "SysFs" (the drivers read
+also `/proc`, hidraw and MSR).
 
 ---
 
@@ -552,7 +561,10 @@ The remaining known problems are in `LenovoLegion/ToDoList.txt`.
 ### 8.2 Decisions and preferences of the author
 
 - **Invalid request from a client:** the daemon **only logs it (`LOG_E`) and ignores it**, it does not throw an exception (an exception today disconnects the GUI through `Application::notify()`). After a SET the GUI loads the value again and shows the real state.
-- **Sysfs write errors:** logging them is enough, without a change of the protocol (item 3 in `ToDoList.txt`).
+- **Sysfs write errors:** a write the kernel refused is an error for the client (2026-12-27, main fe3cc63, the
+  former decision "logging is enough" of item 3 in `ToDoList.txt` replaced): the requests of the GUI return the error
+  (no disconnection: the errors of the providers are an error response), the batches write the other values and
+  report the failed ones, the saved settings and profiles report them in the summary.
 - **Blocking of own kernel events** during a SET (`blockKernelEvent` + `processAllUdevEvents(100)`) stays, the author does not want to change it.
 - **Permissions:** `log/`, `data/` writable by the group `legion`, nothing for the others. `modules/` will be for root only.
 - **`bj::framework::Signal`** stays in BJLibs, it is used in other projects as well.
