@@ -8,6 +8,7 @@
 
 #include "SysFsDriverLegionVpc.h"
 
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 namespace LenovoLegionDaemon::Kit {
@@ -75,6 +76,15 @@ void SysFsDriverLegionVpc::handleKernelEvent(const KernelEvent::Event &event)
             .m_DriverSpecificEventValue = event.m_properties.value("EVENT_VALUE", "")
         });
     }
+}
+
+
+bool SysFsDriverLegionVpc::Vpc::Feature::supported() const { return FileIO::read(m_supported).toUShort() == 1; }
+bool SysFsDriverLegionVpc::Vpc::Feature::enabled() const   { return FileIO::read(m_current_value).toUShort() == 1; }
+
+void SysFsDriverLegionVpc::Vpc::Feature::setEnabled(bool enabled) const
+{
+    FileIO::write(m_current_value,enabled);
 }
 
 }

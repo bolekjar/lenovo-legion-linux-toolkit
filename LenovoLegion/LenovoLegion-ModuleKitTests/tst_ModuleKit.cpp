@@ -28,6 +28,7 @@
 #include <Drivers/SysFsDriverLegionOther.h>
 #include <Drivers/SysFsDriverLegionMachineInformation.h>
 #include <Drivers/SysFsDriverLegionLighting.h>
+#include <Drivers/SysFsDriverLegionVpc.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -443,6 +444,36 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
         writeFile(root / "cpu_ltp_limitdefault_value","\n");
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
+    }
+
+    void legionVpc()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "vpc";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        // Conservation mode supported, camera power not supported (no current value), no Fn lock
+        for(const auto& [key,value] : std::initializer_list<std::pair<const char*,const char*>> {
+                { "conservation_mode_current_value", "1" }, { "conservation_mode_supported", "1" },
+                { "camera_power_supported", "0" } })
+        {
+            writeFile(root / key,QByteArray(value) + "\n");
+            descriptor[key] = root / key;
+        }
+
+        descriptor["camera_power_current_value"] = root / "camera_power_current_value";
+
+        const SysFsDriverLegionVpc::Vpc vpc(descriptor);
+
+        QVERIFY(vpc.conservationMode().exists());
+        QVERIFY(vpc.conservationMode().supported());
+        QVERIFY(vpc.conservationMode().enabled());
+        QVERIFY(!vpc.fnLock().exists());
+        QVERIFY(!vpc.cameraPower().supported());
+        QVERIFY_THROWS_EXCEPTION(std::exception,vpc.cameraPower().enabled());
+
+        vpc.conservationMode().setEnabled(false);
+        QCOMPARE(readFile(root / "conservation_mode_current_value"),QByteArray("0"));
     }
 
     void legionLighting()

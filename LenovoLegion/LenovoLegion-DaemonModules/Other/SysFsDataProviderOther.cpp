@@ -16,13 +16,11 @@
 
 #include <Other.pb.h>
 
-#include <QMap>
 #include <QStringList>
 
 #include <algorithm>
 #include <optional>
-#include <tuple>
-#include <tuple>
+#include <stdexcept>
 
 
 #include <KitLog.h>
@@ -37,25 +35,8 @@ std::optional<SysFsDriverLegionVpc::Vpc> SysFsDataProviderOther::vpc() const
     /*
      * Optional: the ACPI device VPC2004 is not on every model, the other settings work without it
      */
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionVpc::DRIVER_NAME))
-    {
-        return std::nullopt;
-    }
-
-    return SysFsDriverLegionVpc::Vpc(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionVpc::DRIVER_NAME));
+    return m_sysFsDriverManager->find<SysFsDriverLegionVpc>();
 }
-
-/*
- * Fields of the VPC features in the message, by their names in the driver
- */
-static const std::vector<std::pair<legion::messages::OtherSettings::EnableDisableValue* (legion::messages::OtherSettings::*)(),
-                                   const SysFsDriverLegionVpc::Vpc::Feature SysFsDriverLegionVpc::Vpc::*>> VPC_FIELDS = {
-    { &legion::messages::OtherSettings::mutable_conservation_mode, &SysFsDriverLegionVpc::Vpc::m_conservationMode },
-    { &legion::messages::OtherSettings::mutable_usb_charging,      &SysFsDriverLegionVpc::Vpc::m_usbCharging      },
-    { &legion::messages::OtherSettings::mutable_fn_lock,           &SysFsDriverLegionVpc::Vpc::m_fnLock           },
-    { &legion::messages::OtherSettings::mutable_camera_power,      &SysFsDriverLegionVpc::Vpc::m_cameraPower      },
-    { &legion::messages::OtherSettings::mutable_rapid_charge,      &SysFsDriverLegionVpc::Vpc::m_rapidCharge      },
-};
 
 uint SysFsDataProviderOther::keyboardBacklightHighest(const SysFsDriverLegionLighting::Lighting& lights)
 {
@@ -71,33 +52,198 @@ std::optional<SysFsDriverLegionLighting::Lighting> SysFsDataProviderOther::light
     return m_sysFsDriverManager->find<SysFsDriverLegionLighting>();
 }
 
-/*
- * Fields of the lights of the firmware in the message
- */
-static const std::vector<std::tuple<legion::messages::OtherSettings::EnableDisableValue* (legion::messages::OtherSettings::*)(),
-                                    const SysFsDriverLegionLighting::Lighting::Light& (SysFsDriverLegionLighting::Lighting::*)() const,
-                                    const char*>> LIGHT_FIELDS = {
-    { &legion::messages::OtherSettings::mutable_logo_light,  &SysFsDriverLegionLighting::Lighting::logoLight,  "Y logo light" },
-    { &legion::messages::OtherSettings::mutable_ports_light, &SysFsDriverLegionLighting::Lighting::portsLight, "ports light"  },
-};
-
 std::optional<SysFsDriverLegionOther::Other> SysFsDataProviderOther::other() const
 {
     return m_sysFsDriverManager->find<SysFsDriverLegionOther>();
 }
 
-/*
- * Fields of the features of the other mode in the message
- */
-using OtherSwitch = const LegionFirmwareSwitch& (SysFsDriverLegionOther::Other::*)() const;
+namespace {
 
-static const std::vector<std::tuple<legion::messages::OtherSettings::EnableDisableValue* (legion::messages::OtherSettings::*)(),
-                                    OtherSwitch,const char*>> OTHER_FIELDS = {
-    { &legion::messages::OtherSettings::mutable_instant_boot_ac,     &SysFsDriverLegionOther::Other::instantBootAc,               "instant_boot_ac"                 },
-    { &legion::messages::OtherSettings::mutable_instant_boot_usb_pd, &SysFsDriverLegionOther::Other::instantBootUsbPowerDelivery, "instant_boot_usb_power_delivery" },
-    { &legion::messages::OtherSettings::mutable_flip_to_start,       &SysFsDriverLegionOther::Other::flipToStart,                 "flip_to_start"                   },
-    { &legion::messages::OtherSettings::mutable_over_drive,          &SysFsDriverLegionOther::Other::overDrive,                   "over_drive"                      },
+using legion::messages::OtherSettings;
+using Value = OtherSettings::EnableDisableValue;
+
+/*
+ * The label of a field of the message for the user (legion.ui.field label of Other.proto, the same as on the Device
+ * page), its name without it
+ */
+QString label(const std::string& name)
+{
+    const auto* field = OtherSettings::descriptor()->FindFieldByName(name);
+
+    if(field == nullptr || !field->options().HasExtension(legion::ui::field) || field->options().GetExtension(legion::ui::field).label().empty())
+    {
+        return QString::fromStdString(name);
+    }
+
+    return QString::fromStdString(std::string(field->options().GetExtension(legion::ui::field).label()));
+}
+
+const google::protobuf::FieldDescriptor* switchField(const std::string& name)
+{
+    const auto* field = OtherSettings::descriptor()->FindFieldByName(name);
+
+    if(field == nullptr || field->message_type() != Value::descriptor())
+    {
+        throw std::logic_error(std::string("No switch ").append(name).append(" in OtherSettings"));
+    }
+
+    return field;
+}
+
+Value* mutableSwitch(OtherSettings& settings,const std::string& name)
+{
+    return static_cast<Value*>(settings.GetReflection()->MutableMessage(&settings,switchField(name)));
+}
+
+// nullptr when the field is not set
+const Value* switchValue(const OtherSettings& settings,const std::string& name)
+{
+    const auto* field = switchField(name);
+
+    return settings.GetReflection()->HasField(settings,field) ? static_cast<const Value*>(&settings.GetReflection()->GetMessage(settings,field))
+                                                              : nullptr;
+}
+
+/*
+ * The switches of a driver in the message: the field of the message, the view of the switch; settable by the
+ * firmware (supported, the other mode: writable), the reason for a field without the driver or the switch
+ */
+template<class View,class Switch>
+struct Switches {
+    std::vector<std::pair<const char*,const Switch& (View::*)() const>> entries;
+    bool (Switch::*settable)() const;
+    const char* missing;
 };
+
+/*
+ * The features of the other mode: offered when the firmware marks them supported and writable (capability bits valid
+ * and set)
+ */
+const Switches<SysFsDriverLegionOther::Other,LegionFirmwareSwitch> OTHER_SWITCHES { {
+        { "instant_boot_ac",     &SysFsDriverLegionOther::Other::instantBootAc               },
+        { "instant_boot_usb_pd", &SysFsDriverLegionOther::Other::instantBootUsbPowerDelivery },
+        { "flip_to_start",       &SysFsDriverLegionOther::Other::flipToStart                 },
+        { "over_drive",          &SysFsDriverLegionOther::Other::overDrive                   },
+    },
+    &LegionFirmwareSwitch::writable,"not supported" };
+
+// The features of the ACPI device VPC2004 (not on every model): an unsupported feature has no current value
+const Switches<SysFsDriverLegionVpc::Vpc,SysFsDriverLegionVpc::Vpc::Feature> VPC_SWITCHES { {
+        { "conservation_mode", &SysFsDriverLegionVpc::Vpc::conservationMode },
+        { "usb_charging",      &SysFsDriverLegionVpc::Vpc::usbCharging      },
+        { "fn_lock",           &SysFsDriverLegionVpc::Vpc::fnLock           },
+        { "camera_power",      &SysFsDriverLegionVpc::Vpc::cameraPower      },
+        { "rapid_charge",      &SysFsDriverLegionVpc::Vpc::rapidCharge      },
+    },
+    &SysFsDriverLegionVpc::Vpc::Feature::supported,"no VPC driver" };
+
+// The lights of the firmware: the files of a light only when the firmware controls it
+const Switches<SysFsDriverLegionLighting::Lighting,SysFsDriverLegionLighting::Lighting::Light> LIGHT_SWITCHES { {
+        { "logo_light",  &SysFsDriverLegionLighting::Lighting::logoLight  },
+        { "ports_light", &SysFsDriverLegionLighting::Lighting::portsLight },
+    },
+    &SysFsDriverLegionLighting::Lighting::Light::supported,"not controlled by the firmware" };
+
+template<class View,class Switch>
+void readSwitches(const std::optional<View>& view,const Switches<View,Switch>& switches,OtherSettings& settings)
+{
+    if(!view)
+    {
+        return;
+    }
+
+    for(const auto& [name,member] : switches.entries)
+    {
+        if(const auto& feature = ((*view).*member)(); feature.exists())
+        {
+            auto* value = mutableSwitch(settings,name);
+
+            value->set_supported((feature.*switches.settable)());
+
+            if(value->supported())
+            {
+                value->set_current(feature.enabled());
+            }
+        }
+    }
+}
+
+/*
+ * The switches of the request written (settable() removed the fields without the driver or support); verify: the
+ * labels of the switches the firmware ignored (the kernel verifies the write and marks the switch not supported)
+ */
+template<class View,class Switch>
+QStringList writeSwitches(SysFsDataProvider::WriteBatch& batch,const View& view,const Switches<View,Switch>& switches,const OtherSettings& settings,
+                  bool verify)
+{
+    QStringList ignored;
+
+    for(const auto& [name,member] : switches.entries)
+    {
+        const auto* value = switchValue(settings,name);
+
+        if(value == nullptr || !value->has_current())
+        {
+            continue;
+        }
+
+        const auto&   feature = (view.*member)();
+        const QString text    = label(name);
+
+        if(!batch.run(text,[&feature,value] { feature.setEnabled(value->current()); }))
+        {
+            continue;
+        }
+
+        LOG_D(QString("Setting ").append(text).append(" to: ").append(QString::number(value->current())));
+
+        if(verify && !(feature.*switches.settable)())
+        {
+            ignored.append(text);
+        }
+    }
+
+    return ignored;
+}
+
+/*
+ * The switches of a request checked: without the driver or the switch, or not settable by the firmware, the field is
+ * removed (skip: the label with the value, the reason)
+ */
+template<class View,class Switch,class Skip>
+void settableSwitches(const std::optional<View>& view,const Switches<View,Switch>& switches,OtherSettings& settings,const Skip& skip)
+{
+    for(const auto& [name,member] : switches.entries)
+    {
+        if(!switchValue(settings,name))
+        {
+            continue;
+        }
+
+        auto* value = mutableSwitch(settings,name);
+
+        value->clear_supported();
+
+        const QString text = label(name).append('=').append(QString::number(value->current()));
+
+        if(!value->has_current())
+        {
+            settings.GetReflection()->ClearField(&settings,switchField(name));
+        }
+        else if(!view || !((*view).*member)().exists())
+        {
+            skip(text,switches.missing);
+            settings.GetReflection()->ClearField(&settings,switchField(name));
+        }
+        else if(!((((*view).*member)()).*switches.settable)())
+        {
+            skip(text,"not supported");
+            settings.GetReflection()->ClearField(&settings,switchField(name));
+        }
+    }
+}
+
+}
 
 QByteArray SysFsDataProviderOther::serializeAndGetData()
 {
@@ -120,72 +266,14 @@ QByteArray SysFsDataProviderOther::serializeAndGetData()
         otherSettingsMsg.mutable_win_key()->set_current(gameZone.disableWinKey().enabled());
         otherSettingsMsg.mutable_win_key()->set_supported(gameZone.disableWinKey().supported());
 
-        // Legion WMI other mode: instant boot, flip to start, overdrive
-        if(const auto features = other())
-        {
-            /*
-             * A feature is offered when the firmware marks it supported and writable (capability bits valid and set)
-             */
-            for(const auto& [field,member,name] : OTHER_FIELDS)
-            {
-                const auto& feature = ((*features).*member)();
+        // Legion WMI other mode (instant boot, flip to start, overdrive), ACPI device VPC2004, lights of the firmware
+        readSwitches(other(),OTHER_SWITCHES,otherSettingsMsg);
+        readSwitches(vpc(),VPC_SWITCHES,otherSettingsMsg);
+        readSwitches(lighting(),LIGHT_SWITCHES,otherSettingsMsg);
 
-                if(feature.exists())
-                {
-                    auto* value = (otherSettingsMsg.*field)();
-
-                    value->set_supported(feature.writable());
-
-                    if(value->supported())
-                    {
-                        value->set_current(feature.enabled());
-                    }
-                }
-            }
-        }
-
-        // ACPI device VPC2004: an unsupported feature has no current value (the read fails)
-        if(const auto features = vpc())
-        {
-            for(const auto& [field,member] : VPC_FIELDS)
-            {
-                const auto& feature = (*features).*member;
-
-                if(feature.exists())
-                {
-                    auto* value = (otherSettingsMsg.*field)();
-
-                    value->set_supported(getData(feature.m_supported).toUShort() == 1);
-
-                    if(value->supported())
-                    {
-                        value->set_current(getData(feature.m_current_value).toUShort() == 1);
-                    }
-                }
-            }
-        }
-
-        // Lights of the firmware: the directory of a light only when the firmware controls it
+        // The white keyboard backlight: its levels up to the highest one of the firmware (Off, Low, High)
         if(const auto lights = lighting())
         {
-            for(const auto& [field,member,name] : LIGHT_FIELDS)
-            {
-                const auto& light = ((*lights).*member)();
-
-                if(light.exists())
-                {
-                    auto* value = (otherSettingsMsg.*field)();
-
-                    value->set_supported(light.supported());
-
-                    if(value->supported())
-                    {
-                        value->set_current(light.enabled());
-                    }
-                }
-            }
-
-            // The white keyboard backlight: its levels up to the highest one of the firmware (Off, Low, High)
             if(const auto& keyboard = lights->keyboardBacklight(); keyboard.exists())
             {
                 using Backlight = legion::messages::OtherSettings::KeyboardBacklightValue;
@@ -255,13 +343,13 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
 
     // Set DisableTouchPad if provided
     if(otherSettingsMsg.has_touch_pad() && otherSettingsMsg.touch_pad().has_current()) {
-        batch.run("touch_pad",[&] { gameZone.disableTouchPad().setEnabled(otherSettingsMsg.touch_pad().current()); });
+        batch.run(label("touch_pad"),[&] { gameZone.disableTouchPad().setEnabled(otherSettingsMsg.touch_pad().current()); });
         LOG_D(QString("Setting disable touchpad to: ").append(QString::number(otherSettingsMsg.touch_pad().current())));
     }
 
     // Set DisableWinKey if provided
     if(otherSettingsMsg.has_win_key() && otherSettingsMsg.win_key().has_current()) {
-        batch.run("win_key",[&] { gameZone.disableWinKey().setEnabled(otherSettingsMsg.win_key().current()); });
+        batch.run(label("win_key"),[&] { gameZone.disableWinKey().setEnabled(otherSettingsMsg.win_key().current()); });
         LOG_D(QString("Setting disable win key to: ").append(QString::number(otherSettingsMsg.win_key().current())));
     }
 
@@ -271,18 +359,7 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
         m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,true);
         auto cleanupOther =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,false); });
 
-        for(const auto& [field,member,name] : OTHER_FIELDS)
-        {
-            const auto* value = (otherSettingsMsg.*field)();
-
-            if(value->has_current())
-            {
-                const auto& feature = ((*features).*member)();
-
-                batch.run(name,[&feature,value] { feature.setEnabled(value->current()); });
-                LOG_D(QString("Setting other mode feature ").append(name).append(" to: ").append(QString::number(value->current())));
-            }
-        }
+        writeSwitches(batch,*features,OTHER_SWITCHES,otherSettingsMsg,false);
 
         m_sysFsDriverManager->processAllUdevEvents(100);
     }
@@ -293,18 +370,7 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
         m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionLighting::DRIVER_NAME,true);
         auto cleanupLighting =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionLighting::DRIVER_NAME,false); });
 
-        for(const auto& [field,member,name] : LIGHT_FIELDS)
-        {
-            const auto* value = (otherSettingsMsg.*field)();
-
-            if(value->has_current())
-            {
-                const auto& light = ((*lights).*member)();
-
-                batch.run(name,[&light,value] { light.setEnabled(value->current()); });
-                LOG_D(QString("Setting the ").append(name).append(" to: ").append(QString::number(value->current())));
-            }
-        }
+        writeSwitches(batch,*lights,LIGHT_SWITCHES,otherSettingsMsg,false);
 
         if(otherSettingsMsg.has_keyboard_backlight() && otherSettingsMsg.keyboard_backlight().has_current())
         {
@@ -324,44 +390,10 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
         auto cleanupVpc =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionVpc::DRIVER_NAME,false); });
 
         /*
-         * Labels of the features for the client (the same as on the Device page)
+         * The kernel verifies the write: a write ignored by the firmware (e.g. camera power reported by the firmware but
+         * not controlled by it) marks the feature as not supported
          */
-        static const QMap<QString,QString> LABELS = {
-            { "conservation_mode", "Battery conservation mode" },
-            { "rapid_charge",      "Rapid charge"              },
-            { "usb_charging",      "USB charging when off"     },
-            { "fn_lock",           "Fn lock"                   },
-            { "camera_power",      "Camera power"              },
-        };
-
-        QStringList ignored;
-
-        for(const auto& [field,member] : VPC_FIELDS)
-        {
-            const auto* value = (otherSettingsMsg.*field)();
-
-            if(value->has_current())
-            {
-                const auto&   feature = (*features).*member;
-                const QString name    = feature.m_current_value.parent_path().filename().c_str();
-
-                if(!batch.set(feature.m_current_value, value->current(), name))
-                {
-                    continue;
-                }
-
-                LOG_D(QString("Setting VPC feature ").append(name).append(" to: ").append(QString::number(value->current())));
-
-                /*
-                 * The kernel verifies the write: a write ignored by the firmware (e.g. camera power reported by the
-                 * firmware but not controlled by it) marks the feature as not supported
-                 */
-                if(getData(feature.m_supported).toUShort() != 1)
-                {
-                    ignored.append(LABELS.value(name,name));
-                }
-            }
-        }
+        const QStringList ignored = writeSwitches(batch,*features,VPC_SWITCHES,otherSettingsMsg,true);
 
         m_sysFsDriverManager->processAllUdevEvents(100);
 
@@ -393,7 +425,7 @@ QByteArray SysFsDataProviderOther::settableData(const QByteArray &data, Origin o
 void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings, Origin origin) const
 {
     // supported: asked only for a value to set (it may throw without the attribute)
-    auto check = [&](bool has,legion::messages::OtherSettings::EnableDisableValue* value,const std::function<bool()>& supported,const char* field) {
+    auto check = [&](bool has,legion::messages::OtherSettings::EnableDisableValue* value,const std::function<bool()>& supported,const QString& field) {
         if(!has)
         {
             return true;
@@ -419,105 +451,25 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
     {
         const auto gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
 
-        if(!check(settings.has_touch_pad(),settings.mutable_touch_pad(),[&] { return gameZone.disableTouchPad().supported(); },"disable touchpad"))
+        if(!check(settings.has_touch_pad(),settings.mutable_touch_pad(),[&] { return gameZone.disableTouchPad().supported(); },label("touch_pad")))
         {
             settings.clear_touch_pad();
         }
 
-        if(!check(settings.has_win_key(),settings.mutable_win_key(),[&] { return gameZone.disableWinKey().supported(); },"disable win key"))
+        if(!check(settings.has_win_key(),settings.mutable_win_key(),[&] { return gameZone.disableWinKey().supported(); },label("win_key")))
         {
             settings.clear_win_key();
         }
     }
 
     /*
-     * Legion WMI other mode: without the driver or a writable feature the field is skipped
+     * Legion WMI other mode, lights of the firmware, ACPI device VPC2004: without the driver or the switch, or not
+     * settable, the field is skipped
      */
-    if(settings.has_instant_boot_ac() || settings.has_instant_boot_usb_pd() || settings.has_flip_to_start() || settings.has_over_drive())
-    {
-        const auto features = other();
+    const auto skip = [this,origin](const QString& field,const char* reason) { skipField(origin,field,reason); };
 
-        auto checkOther = [&](legion::messages::OtherSettings::EnableDisableValue* value,OtherSwitch member,const char* field) {
-            value->clear_supported();
-
-            if(!value->has_current())
-            {
-                return false;
-            }
-
-            if(!features.has_value() || !((*features).*member)().writable())
-            {
-                skipField(origin,QString(field).append('=').append(QString::number(value->current())),"not supported");
-                return false;
-            }
-
-            return true;
-        };
-
-        if(settings.has_instant_boot_ac() &&
-           !checkOther(settings.mutable_instant_boot_ac(),&SysFsDriverLegionOther::Other::instantBootAc,"instant boot (charger)"))
-        {
-            settings.clear_instant_boot_ac();
-        }
-
-        if(settings.has_instant_boot_usb_pd() &&
-           !checkOther(settings.mutable_instant_boot_usb_pd(),&SysFsDriverLegionOther::Other::instantBootUsbPowerDelivery,"instant boot (USB-C)"))
-        {
-            settings.clear_instant_boot_usb_pd();
-        }
-
-        if(settings.has_flip_to_start() &&
-           !checkOther(settings.mutable_flip_to_start(),&SysFsDriverLegionOther::Other::flipToStart,"flip to start"))
-        {
-            settings.clear_flip_to_start();
-        }
-
-        if(settings.has_over_drive() &&
-           !checkOther(settings.mutable_over_drive(),&SysFsDriverLegionOther::Other::overDrive,"display overdrive"))
-        {
-            settings.clear_over_drive();
-        }
-    }
-
-    /*
-     * Lights of the firmware: without the driver or the light the field is skipped
-     */
-    if(settings.has_logo_light() || settings.has_ports_light())
-    {
-        const auto lights = lighting();
-
-        auto checkLight = [&](legion::messages::OtherSettings::EnableDisableValue* value,
-                              const SysFsDriverLegionLighting::Lighting::Light& (SysFsDriverLegionLighting::Lighting::* member)() const,
-                              const char* field) {
-            if(!lights.has_value() || !((*lights).*member)().exists())
-            {
-                value->clear_supported();
-
-                if(value->has_current())
-                {
-                    skipField(origin,QString(field).append('=').append(QString::number(value->current())),"not controlled by the firmware");
-                }
-
-                return false;
-            }
-
-            const auto& light = ((*lights).*member)();
-
-            return check(true,value,[&light] { return light.supported(); },field);
-        };
-
-        if(settings.has_logo_light() &&
-           !checkLight(settings.mutable_logo_light(),&SysFsDriverLegionLighting::Lighting::logoLight,"Y logo light"))
-        {
-            settings.clear_logo_light();
-        }
-
-        if(settings.has_ports_light() &&
-           !checkLight(settings.mutable_ports_light(),&SysFsDriverLegionLighting::Lighting::portsLight,"ports light"))
-        {
-            settings.clear_ports_light();
-        }
-    }
+    settableSwitches(other(),OTHER_SWITCHES,settings,skip);
+    settableSwitches(lighting(),LIGHT_SWITCHES,settings,skip);
 
     /*
      * The white keyboard backlight: without the driver or the light the field is skipped, a level over the highest
@@ -553,63 +505,7 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
         }
     }
 
-    /*
-     * ACPI device VPC2004: without the driver or the feature the field is skipped
-     */
-    if(!settings.has_conservation_mode() && !settings.has_usb_charging() && !settings.has_fn_lock() && !settings.has_camera_power() && !settings.has_rapid_charge())
-    {
-        return;
-    }
-
-    const auto features = vpc();
-
-    auto checkVpc = [&](bool has,legion::messages::OtherSettings::EnableDisableValue* value,const SysFsDriverLegionVpc::Vpc::Feature SysFsDriverLegionVpc::Vpc::* member,const char* field) {
-        if(!has)
-        {
-            return true;
-        }
-
-        if(!features.has_value() || !((*features).*member).exists())
-        {
-            value->clear_supported();
-
-            if(value->has_current())
-            {
-                skipField(origin,QString(field).append('=').append(QString::number(value->current())),"no VPC driver");
-            }
-
-            return false;
-        }
-
-        const std::filesystem::path supported = ((*features).*member).m_supported;
-
-        return check(true,value,[&supported] { return getData(supported).toUShort() == 1; },field);
-    };
-
-    if(!checkVpc(settings.has_conservation_mode(),settings.mutable_conservation_mode(),&SysFsDriverLegionVpc::Vpc::m_conservationMode,"conservation mode"))
-    {
-        settings.clear_conservation_mode();
-    }
-
-    if(!checkVpc(settings.has_usb_charging(),settings.mutable_usb_charging(),&SysFsDriverLegionVpc::Vpc::m_usbCharging,"USB charging"))
-    {
-        settings.clear_usb_charging();
-    }
-
-    if(!checkVpc(settings.has_fn_lock(),settings.mutable_fn_lock(),&SysFsDriverLegionVpc::Vpc::m_fnLock,"Fn lock"))
-    {
-        settings.clear_fn_lock();
-    }
-
-    if(!checkVpc(settings.has_camera_power(),settings.mutable_camera_power(),&SysFsDriverLegionVpc::Vpc::m_cameraPower,"camera power"))
-    {
-        settings.clear_camera_power();
-    }
-
-    if(!checkVpc(settings.has_rapid_charge(),settings.mutable_rapid_charge(),&SysFsDriverLegionVpc::Vpc::m_rapidCharge,"rapid charge"))
-    {
-        settings.clear_rapid_charge();
-    }
+    settableSwitches(vpc(),VPC_SWITCHES,settings,skip);
 }
 
 }
