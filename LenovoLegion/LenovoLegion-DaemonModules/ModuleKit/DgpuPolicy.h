@@ -17,9 +17,9 @@
  *    powered down at that moment),
  *  - released (the NVIDIA services stopped, NVML closed, the dGPU removed by the daemon when no process holds it):
  *    iGPU only and Auto on the battery.
- * The module using it adds the drivers SysFsDriverLegionGameZone and (released) SysFsDriverPowerSuplyBattery0.
+ * The module using it adds the drivers SysFsDriverLegionGameZone and (released) SysFsDriverPowerSuplyBattery0; the
+ * rule reads nothing itself, it asks their views (ModulesDesign.md 2.7).
  */
-#include "SysFsDataProvider.h"
 #include "SysFsDriverManager.h"
 #include "Drivers/SysFsDriverLegionGameZone.h"
 #include "Drivers/SysFsDriverPowerSuplyBattery0.h"
@@ -35,41 +35,28 @@ enum IGPUMode : int {
 };
 
 /*
- * The iGPU mode of the firmware, Default without the Lenovo driver (no other notebook)
+ * The iGPU mode of the firmware (the view of the game zone), Default without it
  */
+inline int iGpuMode(const SysFsDriverLegionGameZone::GameZone& gameZone)
+{
+    return gameZone.igpuMode().current().value_or(IGPU_MODE_DEFAULT);
+}
+
 inline int iGpuMode(const SysFsDriverManager& drivers)
 {
-    if(!drivers.isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
-    {
-        return IGPU_MODE_DEFAULT;
-    }
+    const auto gameZone = drivers.find<SysFsDriverLegionGameZone>();
 
-    const SysFsDriverLegionGameZone::GameZone gameZone(drivers.getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-
-    return gameZone.m_igpuMode.m_current_value.empty() ? IGPU_MODE_DEFAULT
-                                                       : SysFsDataProvider::getOptionalData(gameZone.m_igpuMode.m_current_value).value_or("0").trimmed().toInt();
+    return gameZone ? iGpuMode(*gameZone) : IGPU_MODE_DEFAULT;
 }
 
 /*
- * The power adapter is connected, empty when it is not known (no adapter of type Mains)
+ * The power adapter is connected (the view of the battery), empty when it is not known (no adapter of type Mains)
  */
 inline std::optional<bool> acOnline(const SysFsDriverManager& drivers)
 {
-    if(!drivers.isLoaded(SysFsDriverPowerSuplyBattery0::DRIVER_NAME))
-    {
-        return {};
-    }
+    const auto battery = drivers.find<SysFsDriverPowerSuplyBattery0>();
 
-    const SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0 battery(drivers.getDriverDesriptor(SysFsDriverPowerSuplyBattery0::DRIVER_NAME));
-
-    if(battery.m_acOnline.empty())
-    {
-        return {};
-    }
-
-    const std::optional<QString> online = SysFsDataProvider::getOptionalData(battery.m_acOnline);
-
-    return online.has_value() ? std::optional<bool>(online->trimmed() == "1") : std::nullopt;
+    return battery ? battery->acOnline() : std::nullopt;
 }
 
 inline bool keptPowered(int mode)

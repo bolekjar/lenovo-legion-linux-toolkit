@@ -11,7 +11,10 @@
 #include "../SysFsDriver.h"
 #include "SysFsDriverLegion.h"
 
+#include "../PciAddress.h"
+
 #include <chrono>
+#include <optional>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -75,36 +78,62 @@ public:
             const std::filesystem::path m_supported;
         };
 
-        struct IGPUMode {
-            IGPUMode(const SysFsDriver::DescriptorType& descriptor) :
-                m_current_value(descriptor["igpu_mode_current_value"]),
-                m_display_name(descriptor["igpu_mode_display_name"]),
-                m_supported(descriptor["igpu_mode_supported"])
+        /*
+         * The iGPU mode of the firmware (0 Default, 1 iGPU only, 2 Auto), without the attribute on the firmware without it
+         */
+        class IGPUMode {
+        public:
+            explicit IGPUMode(const SysFsDriver::DescriptorType& descriptor) :
+                m_current_value(descriptor.value("igpu_mode_current_value")),
+                m_supported(descriptor.value("igpu_mode_supported"))
             {}
 
+            // The firmware has it (the attribute, its supported > 0)
+            bool supported() const;
+
+            // The mode, empty without the attribute or when it can not be read
+            std::optional<int> current() const;
+
+            void set(int mode) const;
+
+        private:
             const std::filesystem::path m_current_value;
-            const std::filesystem::path m_display_name;
             const std::filesystem::path m_supported;
         };
 
         /*
          * dGPU of the firmware (gpu/dgpu_hwid: "PCI\\VEN_10DE&DEV_2C58&...", only with a vendor and a device), its
-         * device on the PCI bus (/sys/bus/pci/devices/..., empty when it is not on the bus: switched off in the BIOS or
-         * removed by the firmware in the iGPU mode iGPU only; followed by the events of the PCI bus) and the notification
-         * of the firmware whether the system sees the dGPU (gpu/notify_dgpu_satus, NotifyDGPUStatus: 1 present, 0 not;
-         * after the iGPU mode Default the firmware brings the dGPU back only with it), empty path without it
+         * device on the PCI bus (/sys/bus/pci/devices/..., not there when it is switched off in the BIOS or removed in
+         * iGPU only / Auto on the battery; followed by the events of the PCI bus) and the notification of the firmware
+         * whether the system sees the dGPU (gpu/notify_dgpu_satus, NotifyDGPUStatus: 1 present, 0 not; after the iGPU
+         * mode Default the firmware brings the dGPU back only with it)
          */
-        struct Dgpu {
-
-            Dgpu(const SysFsDriver::DescriptorType& descriptor) :
-                m_hwid(descriptor["dgpu_hwid"]),
-                m_device(descriptor["dgpu_device"]),
-                m_notify(descriptor["dgpu_notify"])
+        class Dgpu {
+        public:
+            explicit Dgpu(const SysFsDriver::DescriptorType& descriptor) :
+                m_hwid(descriptor.value("dgpu_hwid")),
+                m_device(descriptor.value("dgpu_device")),
+                m_notify(descriptor.value("dgpu_notify"))
             {}
 
-            const std::filesystem::path m_hwid;
-            const std::filesystem::path m_device;
-            const std::filesystem::path m_notify;
+            // The firmware has a dGPU (its hardware ID)
+            bool known() const { return !m_hwid.empty(); }
+
+            // The dGPU is on the PCI bus
+            bool present() const { return !m_device.empty(); }
+
+            // Its address on the PCI bus, empty when it is not there
+            std::optional<PciAddress> address() const;
+
+            /*
+             * The hardware ID without the subsystem ("...&SUBSYS_FFFFFFFF"): the BIOS switched the dGPU off (GPU Working
+             * Mode Integrated, 16IAX10H; a dGPU removed in iGPU only keeps its subsystem)
+             */
+            bool withoutSubsystem() const;
+
+            // The firmware can be notified (NotifyDGPUStatus)
+            bool canNotify() const { return !m_notify.empty(); }
+            void notify(bool present) const;
 
             enum class Removal {
                 DONE,       // the script ended: the NVIDIA driver unloaded, the functions removed (the event of the PCI bus)
@@ -137,6 +166,11 @@ public:
              * The PCI bus scanned again (a dGPU powered on again by the firmware is found)
              */
             static bool rescan(QString& error);
+
+        private:
+            const std::filesystem::path m_hwid;
+            const std::filesystem::path m_device;
+            const std::filesystem::path m_notify;
         };
 
         struct Other {
@@ -171,7 +205,13 @@ public:
         const Gsync         m_gsync;
         const IGPUMode      m_igpuMode;
         const Dgpu          m_dgpu;
+
+        // The view of the converted parts (ModulesDesign.md 2.7: IGPUMode, Dgpu)
+        const IGPUMode& igpuMode() const { return m_igpuMode; }
+        const Dgpu&     dgpu() const     { return m_dgpu; }
     };
+
+    using View = GameZone;
 
 public:
 

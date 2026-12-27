@@ -38,7 +38,7 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
         if(const Support parts = support(gameZone); parts.any())
         {
             const auto gSync    = parts.m_gSync    ? static_cast<GSyncState>(getData(gameZone.m_gsync.m_current_value).toUShort())     : GSYNC_DISABLED;
-            const auto iGPUMode = parts.m_iGPUMode ? static_cast<IGPUModeState>(getData(gameZone.m_igpuMode.m_current_value).toShort()) : IGPU_MODE_DEFAULT;
+            const auto iGPUMode = parts.m_iGPUMode ? static_cast<IGPUModeState>(gameZone.igpuMode().current().value_or(IGPU_MODE_DEFAULT)) : IGPU_MODE_DEFAULT;
 
             gpuSwitchMsg = unPackGPUSettings({gSync,iGPUMode});
             gpuSwitchMsg.set_supported(true);
@@ -154,7 +154,7 @@ QByteArray SysFsDataProviderOtherGpuSwitch::deserializeAndSetData(const QByteArr
         setData(gameZone.m_gsync.m_current_value,packedSettings.m_gSyncState);
     }
 
-    if(parts.m_iGPUMode && (pending || getData(gameZone.m_igpuMode.m_current_value).toShort() != packedSettings.m_iGPUModeState))
+    if(parts.m_iGPUMode && (pending || gameZone.igpuMode().current() != std::optional<int>(packedSettings.m_iGPUModeState)))
     {
         /*
          * iGPU only, Auto: the dGPU woken and kept powered first. The firmware ejects a powered down dGPU at once (ACPI
@@ -167,7 +167,7 @@ QByteArray SysFsDataProviderOtherGpuSwitch::deserializeAndSetData(const QByteArr
             pm->setAutoSuspend(false);
         }
 
-        setData(gameZone.m_igpuMode.m_current_value, packedSettings.m_iGPUModeState);
+        gameZone.igpuMode().set(packedSettings.m_iGPUModeState);
 
         if(m_iGPUModeWritten)
         {
@@ -243,7 +243,7 @@ SysFsDataProviderOtherGpuSwitch::Support SysFsDataProviderOtherGpuSwitch::suppor
 {
     const auto supported = [](const std::filesystem::path& path) { return !path.empty() && getData(path).toUShort() > 0; };
 
-    return { supported(gameZone.m_gsync.m_supported), supported(gameZone.m_igpuMode.m_supported) };
+    return { supported(gameZone.m_gsync.m_supported), gameZone.igpuMode().supported() };
 }
 
 QList<legion::messages::GpuSwitchValue_HybridModeState> SysFsDataProviderOtherGpuSwitch::modes(const Support& support)

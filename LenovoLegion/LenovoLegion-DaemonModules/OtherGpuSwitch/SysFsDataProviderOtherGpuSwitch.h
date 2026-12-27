@@ -94,17 +94,17 @@ private:
      */
     static bool dgpuDisabled(const SysFsDriverLegionGameZone::GameZone& gameZone)
     {
-        if(gameZone.m_dgpu.m_hwid.empty() || !gameZone.m_dgpu.m_device.empty())
+        if(!gameZone.dgpu().known() || gameZone.dgpu().present())
         {
             return false;
         }
 
-        if(getData(gameZone.m_dgpu.m_hwid).toUpper().contains("SUBSYS_FFFFFFFF"))
+        if(gameZone.dgpu().withoutSubsystem())
         {
             return true;
         }
 
-        return gameZone.m_igpuMode.m_current_value.empty() || getData(gameZone.m_igpuMode.m_current_value).toShort() == IGPU_MODE_DEFAULT;
+        return gameZone.igpuMode().current().value_or(IGPU_MODE_DEFAULT) == IGPU_MODE_DEFAULT;
     }
 
 private:

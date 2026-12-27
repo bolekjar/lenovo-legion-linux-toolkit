@@ -295,18 +295,17 @@ private:
      */
     bool checkDgpu()
     {
-        const int mode = DgpuPolicy::iGpuMode(drivers());
+        const auto gameZone = drivers().find<SysFsDriverLegionGameZone>();
+        const int  mode     = gameZone ? DgpuPolicy::iGpuMode(*gameZone) : DgpuPolicy::IGPU_MODE_DEFAULT;
 
-        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME) || !DgpuPolicy::keptPowered(mode))
+        if(!gameZone || !DgpuPolicy::keptPowered(mode))
         {
             dgpuChecks(false);
             return false;
         }
 
-        const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-
         // Not on the bus (removed, the firmware switched it off): the check goes on (it may come back)
-        if(gameZone.m_dgpu.m_device.empty())
+        if(!gameZone->dgpu().present())
         {
             return false;
         }
@@ -393,7 +392,7 @@ private:
 
         QString error;
 
-        switch(gameZone.m_dgpu.remove(label,REMOVAL_TIMEOUT,error))
+        switch(gameZone->dgpu().remove(label,REMOVAL_TIMEOUT,error))
         {
         case SysFsDriverLegionGameZone::GameZone::Dgpu::Removal::DONE:
             m_removalTried.reset();
@@ -451,14 +450,14 @@ private:
         m_rescan = host().addTimer(RESCAN_DELAY,[this] {
             cancelRescan();
 
-            if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME) || DgpuPolicy::released(drivers()))
+            const auto gameZone = drivers().find<SysFsDriverLegionGameZone>();
+
+            if(!gameZone || DgpuPolicy::released(drivers()))
             {
                 return;
             }
 
-            const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-
-            if(gameZone.m_dgpu.m_device.empty() && !gameZone.m_dgpu.m_hwid.empty())
+            if(!gameZone->dgpu().present() && gameZone->dgpu().known())
             {
                 LOG_I("The dGPU is not on the PCI bus, scanning it again");
 
@@ -481,12 +480,9 @@ private:
 
     bool dgpuPresent()
     {
-        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
-        {
-            return false;
-        }
+        const auto gameZone = drivers().find<SysFsDriverLegionGameZone>();
 
-        return !SysFsDriverLegionGameZone::GameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME)).m_dgpu.m_device.empty();
+        return gameZone && gameZone->dgpu().present();
     }
 
     /*
@@ -563,21 +559,23 @@ private:
 
     void notifyDgpu(const QString& reason)
     {
-        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+        const auto gameZone = drivers().find<SysFsDriverLegionGameZone>();
+
+        if(!gameZone)
         {
             return;
         }
 
-        const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+        const auto& dgpu = gameZone->dgpu();
 
-        if(gameZone.m_dgpu.m_notify.empty() || gameZone.m_dgpu.m_hwid.empty())
+        if(!dgpu.canNotify() || !dgpu.known())
         {
             cancelNotify();
             return;
         }
 
-        const bool present = !gameZone.m_dgpu.m_device.empty();
-        const int  mode    = DgpuPolicy::iGpuMode(drivers());
+        const bool present = dgpu.present();
+        const int  mode    = DgpuPolicy::iGpuMode(*gameZone);
 
         /*
          * iGPU only: notified only while the dGPU is still on the bus in this mode, the retries end when it left the bus
@@ -598,7 +596,7 @@ private:
         LOG_I(QString("Notifying the firmware: the dGPU is %1 the PCI bus (%2)").arg(present ? "on" : "not on",reason));
 
         try {
-            SysFsDataProvider::setData(gameZone.m_dgpu.m_notify,std::string_view(present ? "1" : "0"));
+            dgpu.notify(present);
 
             if(!present)
             {

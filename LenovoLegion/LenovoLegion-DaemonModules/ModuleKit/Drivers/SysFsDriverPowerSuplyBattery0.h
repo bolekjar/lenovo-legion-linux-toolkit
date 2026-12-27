@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include <optional>
+
 #include "../SysFsDriver.h"
 
 namespace LenovoLegionDaemon::Kit {
@@ -44,6 +46,9 @@ public:
             m_acOnline(descriptor.value("ac_online"))
         {}
 
+        // The power adapter is connected, empty without an adapter of type Mains or when it can not be read
+        std::optional<bool> acOnline() const;
+
         const std::filesystem::path m_powerSuplyBattery0;
         const std::filesystem::path m_capacity;
         const std::filesystem::path m_capacityLevel;
@@ -63,6 +68,8 @@ public:
         const std::filesystem::path m_modelName;
         const std::filesystem::path m_acOnline;
     };
+
+    using View = PowerSuplyBattery0;
 
 public:
 

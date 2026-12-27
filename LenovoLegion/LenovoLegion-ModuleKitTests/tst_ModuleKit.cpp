@@ -8,9 +8,13 @@
 /*
  * The views of the drivers of ModuleKit on fake files of the kernel (ModulesDesign.md 2.7): no hardware, no daemon
  */
+#include <DgpuPolicy.h>
 #include <FileIO.h>
+#include <PciAddress.h>
 #include <SysFsDriver.h>
 #include <Drivers/SysFsDriverGPURuntimePM.h>
+#include <Drivers/SysFsDriverLegionGameZone.h>
+#include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 
 #include <QFile>
 #include <QTemporaryDir>
@@ -100,7 +104,7 @@ private slots:
 
     void runtimePMAddress()
     {
-        QCOMPARE(SysFsDriverGPURuntimePM::RuntimePM(descriptor()).address(),std::string("0000:02:00.0"));
+        QCOMPARE(SysFsDriverGPURuntimePM::RuntimePM(descriptor()).address(),PciAddress::parse("0000:02:00.0"));
     }
 
     void runtimePMStatus()
@@ -175,6 +179,120 @@ private slots:
 
         std::filesystem::remove(std::filesystem::path(m_dir.path().toStdString()) / "required");
         QVERIFY_THROWS_EXCEPTION(SysFsDriver::exception_T,driver.validate());
+    }
+
+    void pciAddress()
+    {
+        const auto gpu = PciAddress::parse("0000:02:00.0");
+
+        QVERIFY(gpu.has_value());
+        QCOMPARE(gpu->bus,quint8(2));
+        QCOMPARE(gpu->toString(),std::string("0000:02:00.0"));
+        QCOMPARE(PciAddress::parse("10000:00:1f.7"),std::optional<PciAddress>());   // too long
+        QCOMPARE(PciAddress::parse("0000:80:1f.7")->toString(),std::string("0000:80:1f.7"));
+
+        for(const char* text : { "", "0000:02:00", "0000:02:00.8", "0000:02:20.0", "0000-02:00.0", "000g:02:00.0" })
+        {
+            QVERIFY2(!PciAddress::parse(text).has_value(),text);
+        }
+
+        // The functions of one slot, the audio function after the GPU
+        const auto audio = PciAddress::parse("0000:02:00.1");
+
+        QVERIFY(gpu->sameSlot(*audio));
+        QVERIFY(!gpu->sameSlot(*PciAddress::parse("0000:03:00.0")));
+        QVERIFY(*gpu < *audio);
+    }
+
+    void gameZoneIgpuMode()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "gamezone";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        // Without the attribute: not supported, no mode, Default for the policy
+        QVERIFY(!SysFsDriverLegionGameZone::GameZone(descriptor).igpuMode().supported());
+        QVERIFY(!SysFsDriverLegionGameZone::GameZone(descriptor).igpuMode().current().has_value());
+        QCOMPARE(DgpuPolicy::iGpuMode(SysFsDriverLegionGameZone::GameZone(descriptor)),int(DgpuPolicy::IGPU_MODE_DEFAULT));
+
+        descriptor["igpu_mode_current_value"] = root / "igpu_mode" / "current_value";
+        descriptor["igpu_mode_supported"]     = root / "igpu_mode" / "supported";
+
+        writeFile(root / "igpu_mode" / "current_value","2\n");
+        writeFile(root / "igpu_mode" / "supported","1\n");
+
+        const SysFsDriverLegionGameZone::GameZone gameZone(descriptor);
+
+        QVERIFY(gameZone.igpuMode().supported());
+        QCOMPARE(gameZone.igpuMode().current(),std::optional<int>(2));
+        QCOMPARE(DgpuPolicy::iGpuMode(gameZone),int(DgpuPolicy::IGPU_MODE_AUTO));
+
+        gameZone.igpuMode().set(1);
+        QCOMPARE(readFile(root / "igpu_mode" / "current_value"),QByteArray("1"));
+        QVERIFY(DgpuPolicy::released(DgpuPolicy::iGpuMode(gameZone),std::nullopt));
+    }
+
+    void gameZoneDgpu()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "gamezone";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        QVERIFY(!SysFsDriverLegionGameZone::GameZone(descriptor).dgpu().known());
+
+        descriptor["dgpu_hwid"]   = root / "gpu" / "dgpu_hwid";
+        descriptor["dgpu_notify"] = root / "gpu" / "notify_dgpu_satus";
+
+        writeFile(root / "gpu" / "dgpu_hwid","PCI\\VEN_10DE&DEV_2C58&SUBSYS_FFFFFFFF\n");
+        writeFile(root / "gpu" / "notify_dgpu_satus","");
+
+        // Switched off in the BIOS: known by the firmware, not on the PCI bus, without its subsystem
+        {
+            const SysFsDriverLegionGameZone::GameZone gameZone(descriptor);
+
+            QVERIFY(gameZone.dgpu().known());
+            QVERIFY(!gameZone.dgpu().present());
+            QVERIFY(!gameZone.dgpu().address().has_value());
+            QVERIFY(gameZone.dgpu().withoutSubsystem());
+
+            QVERIFY(gameZone.dgpu().canNotify());
+            gameZone.dgpu().notify(false);
+            QCOMPARE(readFile(root / "gpu" / "notify_dgpu_satus"),QByteArray("0"));
+        }
+
+        // On the PCI bus with its subsystem
+        writeFile(root / "gpu" / "dgpu_hwid","PCI\\VEN_10DE&DEV_2C58&SUBSYS_801017AA\n");
+        descriptor["dgpu_device"] = m_device;
+
+        const SysFsDriverLegionGameZone::GameZone gameZone(descriptor);
+
+        QVERIFY(gameZone.dgpu().present());
+        QVERIFY(!gameZone.dgpu().withoutSubsystem());
+        QCOMPARE(gameZone.dgpu().address(),PciAddress::parse("0000:02:00.0"));
+    }
+
+    void batteryAcOnline()
+    {
+        const std::filesystem::path online = std::filesystem::path(m_dir.path().toStdString()) / "AC" / "online";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        QVERIFY(!SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).acOnline().has_value());
+
+        descriptor["ac_online"] = online;
+
+        writeFile(online,"1\n");
+        QCOMPARE(SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).acOnline(),std::optional<bool>(true));
+
+        writeFile(online,"0\n");
+        QCOMPARE(SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).acOnline(),std::optional<bool>(false));
+
+        // Auto: released on the battery only, not with the adapter unknown
+        QVERIFY(DgpuPolicy::released(DgpuPolicy::IGPU_MODE_AUTO,false));
+        QVERIFY(!DgpuPolicy::released(DgpuPolicy::IGPU_MODE_AUTO,true));
+        QVERIFY(!DgpuPolicy::released(DgpuPolicy::IGPU_MODE_AUTO,std::nullopt));
+        QVERIFY(DgpuPolicy::keptPowered(DgpuPolicy::IGPU_MODE_AUTO));
+        QVERIFY(!DgpuPolicy::keptPowered(DgpuPolicy::IGPU_MODE_DEFAULT));
     }
 
     void fileIO()

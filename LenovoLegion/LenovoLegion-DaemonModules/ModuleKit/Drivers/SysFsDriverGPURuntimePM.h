@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include "../PciAddress.h"
 #include "../SysFsDriver.h"
 
 #include <optional>
@@ -60,8 +61,8 @@ public:
             m_proc(descriptor.value("proc"))
         {}
 
-        // The PCI address of the GPU ("0000:02:00.0")
-        std::string address() const { return m_device.filename().string(); }
+        // The PCI address of the GPU ("0000:02:00.0"), empty for a name of the device which is none
+        std::optional<PciAddress> address() const { return PciAddress::parse(m_device.filename().string()); }
 
         /*
          * power/runtime_status as the kernel tells it ("active", "suspended", "suspending", "resuming", ...); throws when

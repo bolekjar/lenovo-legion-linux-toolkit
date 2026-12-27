@@ -164,14 +164,9 @@ private:
      */
     bool dgpuPresent()
     {
-        if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
-        {
-            return true;
-        }
+        const auto gameZone = drivers().find<SysFsDriverLegionGameZone>();
 
-        const SysFsDriverLegionGameZone::GameZone gameZone(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-
-        return gameZone.m_dgpu.m_hwid.empty() || !gameZone.m_dgpu.m_device.empty();
+        return !gameZone || !gameZone->dgpu().known() || gameZone->dgpu().present();
     }
 
     void schedulePowerdRestart(const QString& reason)

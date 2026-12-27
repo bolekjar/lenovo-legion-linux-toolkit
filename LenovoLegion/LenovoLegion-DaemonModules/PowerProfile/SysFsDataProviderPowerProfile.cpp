@@ -213,21 +213,9 @@ bool SysFsDataProviderPowerProfile::onBattery() const
      * Only a disconnected adapter (a low wattage one counts as connected, the same as Lenovo Legion Toolkit). Without
      * the AC power_supply (unknown state) nothing is blocked.
      */
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverPowerSuplyBattery0::DRIVER_NAME))
-    {
-        return false;
-    }
+    const auto battery = m_sysFsDriverManager->find<SysFsDriverPowerSuplyBattery0>();
 
-    const SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0 battery(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverPowerSuplyBattery0::DRIVER_NAME));
-
-    if(battery.m_acOnline.empty())
-    {
-        return false;
-    }
-
-    const std::optional<QString> online = getOptionalData(battery.m_acOnline);
-
-    return online.has_value() && online->trimmed() == "0";
+    return battery && battery->acOnline() == std::optional<bool>(false);
 }
 
 void SysFsDataProviderPowerProfile::settable(legion::messages::PowerProfile &profile, Origin origin) const

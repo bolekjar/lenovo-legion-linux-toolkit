@@ -25,7 +25,10 @@ QByteArray SysFsDataProviderGPURuntimePM::serializeAndGetData()
         pm.set_present(true);
         pm.set_auto_suspend(runtimePM->autoSuspend());
         pm.set_runtime_status(runtimePM->runtimeStatus().toStdString());
-        pm.set_device(runtimePM->address());
+        if(const auto address = runtimePM->address())
+        {
+            pm.set_device(address->toString());
+        }
         pm.set_kept_on(DgpuPolicy::keptPowered(*m_sysFsDriverManager));
     }
 

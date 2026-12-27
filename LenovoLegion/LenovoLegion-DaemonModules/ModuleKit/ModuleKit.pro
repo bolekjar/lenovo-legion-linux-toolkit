@@ -41,6 +41,7 @@ HEADERS += \
     CpuGpuLimits.h \
     DgpuPolicy.h \
     FileIO.h \
+    PciAddress.h \
     LimitSteps.h \
     EppPolicies.h \
     LastRequest.h \

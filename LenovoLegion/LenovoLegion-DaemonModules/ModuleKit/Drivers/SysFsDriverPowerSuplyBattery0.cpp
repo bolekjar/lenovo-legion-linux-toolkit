@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "SysFsDriverPowerSuplyBattery0.h"
+#include "../FileIO.h"
 
 #include "../KitLog.h"
 
@@ -151,5 +152,17 @@ void SysFsDriverPowerSuplyBattery0::handleKernelEvent(const KernelEvent::Event &
     }
 }
 
+
+std::optional<bool> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::acOnline() const
+{
+    if(m_acOnline.empty())
+    {
+        return std::nullopt;
+    }
+
+    const std::optional<QString> online = FileIO::readOptional(m_acOnline);
+
+    return online ? std::optional<bool>(online->trimmed() == "1") : std::nullopt;
+}
 
 }

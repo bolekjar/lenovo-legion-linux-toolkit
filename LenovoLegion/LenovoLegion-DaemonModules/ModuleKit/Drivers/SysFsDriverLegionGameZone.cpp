@@ -7,6 +7,7 @@
  */
 
 #include "SysFsDriverLegionGameZone.h"
+#include "../FileIO.h"
 
 #include "../KitLog.h"
 
@@ -198,31 +199,70 @@ void SysFsDriverLegionGameZone::handleKernelEvent(const KernelEvent::Event &even
     }
 }
 
+bool SysFsDriverLegionGameZone::GameZone::IGPUMode::supported() const
+{
+    return !m_supported.empty() && FileIO::readOptional(m_supported).value_or(QString()).trimmed().toUShort() > 0;
+}
+
+std::optional<int> SysFsDriverLegionGameZone::GameZone::IGPUMode::current() const
+{
+    if(m_current_value.empty())
+    {
+        return std::nullopt;
+    }
+
+    bool       ok   = false;
+    const int  mode = FileIO::readOptional(m_current_value).value_or(QString()).trimmed().toInt(&ok);
+
+    return ok ? std::optional<int>(mode) : std::nullopt;
+}
+
+void SysFsDriverLegionGameZone::GameZone::IGPUMode::set(int mode) const
+{
+    FileIO::write(m_current_value,static_cast<qint32>(mode));
+}
+
+std::optional<PciAddress> SysFsDriverLegionGameZone::GameZone::Dgpu::address() const
+{
+    return m_device.empty() ? std::nullopt : PciAddress::parse(m_device.filename().string());
+}
+
+bool SysFsDriverLegionGameZone::GameZone::Dgpu::withoutSubsystem() const
+{
+    return known() && FileIO::readOptional(m_hwid).value_or(QString()).toUpper().contains("SUBSYS_FFFFFFFF");
+}
+
+void SysFsDriverLegionGameZone::GameZone::Dgpu::notify(bool present) const
+{
+    FileIO::write(m_notify,std::string_view(present ? "1" : "0"));
+}
+
 SysFsDriverLegionGameZone::GameZone::Dgpu::Removal SysFsDriverLegionGameZone::GameZone::Dgpu::remove(const QString& label,std::chrono::milliseconds timeout,QString &error) const
 {
-    if(m_device.empty())
+    const std::optional<PciAddress> gpu = address();
+
+    if(!gpu)
     {
         error = "The dGPU is not on the PCI bus";
         return Removal::FAILED;
     }
 
     /*
-     * The functions of the slot: "0000:02:00.0" -> "0000:02:00.*", the audio function first
+     * The functions of the slot (the GPU and its HDMI audio), the audio function first (the highest function)
      */
-    const std::string slot = m_device.filename().string().substr(0,m_device.filename().string().rfind('.') + 1);
-
-    std::vector<std::string> functions;
-    std::error_code          listError;
+    std::vector<std::pair<PciAddress,std::filesystem::path>> functions;
+    std::error_code                                          listError;
 
     for(const auto& entry : std::filesystem::directory_iterator(m_device.parent_path(),listError))
     {
-        if(entry.path().filename().string().starts_with(slot) && std::filesystem::exists(entry.path() / "remove"))
+        if(const auto function = PciAddress::parse(entry.path().filename().string());
+           function && function->sameSlot(*gpu) && std::filesystem::exists(entry.path() / "remove"))
         {
-            functions.push_back(entry.path().string());
+            functions.emplace_back(*function,entry.path());
         }
     }
 
-    std::sort(functions.rbegin(),functions.rend());
+    std::sort(functions.begin(),functions.end(),[](const auto& a,const auto& b) { return a.first > b.first; });
 
     if(functions.empty())
     {
@@ -234,7 +274,7 @@ SysFsDriverLegionGameZone::GameZone::Dgpu::Removal SysFsDriverLegionGameZone::Ga
 
     for(const auto& function : functions)
     {
-        removals.append(QString(" '%1/remove'").arg(QString::fromStdString(function)));
+        removals.append(QString(" '%1/remove'").arg(QString::fromStdString(function.second.string())));
     }
 
     /*
