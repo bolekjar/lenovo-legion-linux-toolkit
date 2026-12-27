@@ -235,6 +235,60 @@ private slots:
         QVERIFY(DgpuPolicy::released(DgpuPolicy::iGpuMode(gameZone),std::nullopt));
     }
 
+    void gameZoneAttributes()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "gamezone";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        // Without the attributes on the firmware
+        {
+            const SysFsDriverLegionGameZone::GameZone gameZone(descriptor);
+
+            QVERIFY(!gameZone.gsync().exists());
+            QVERIFY(!gameZone.gsync().supported());
+            QVERIFY(!gameZone.gsync().optionalValue().has_value());
+            QVERIFY_THROWS_EXCEPTION(std::exception,gameZone.gsync().value());
+            QVERIFY(!gameZone.other().powerChargeMode().has_value());
+            QVERIFY(!gameZone.other().acFitForOc().has_value());
+            QVERIFY(!gameZone.other().hasLightControlOwner());
+        }
+
+        for(const auto& [key,file,value] : std::initializer_list<std::tuple<const char*,const char*,const char*>> {
+                { "smart_fan_current_value", "smart_fan/current_value", "255" }, { "smart_fan_supported", "smart_fan/supported", "1" },
+                { "smart_fan_extreme_supported", "smart_fan/extreme_supported", "0" },
+                { "disable_tp_current_value", "disable_tp/current_value", "1" }, { "disable_tp_supported", "disable_tp/supported", "1" },
+                { "gsync_current_value", "gsync/current_value", "0" }, { "gsync_supported", "gsync/supported", "0" },
+                { "other_get_power_charge_mode", "other/get_power_charge_mode", "2" }, { "other_get_thermal_mode", "other/get_thermal_mode", "3" },
+                { "other_is_ac_fit_for_oc", "other/is_ac_fit_for_oc", "0" }, { "other_set_light_control_owner", "other/set_light_control_owner", "0" } })
+        {
+            writeFile(root / file,QByteArray(value) + "\n");
+            descriptor[key] = root / file;
+        }
+
+        const SysFsDriverLegionGameZone::GameZone gameZone(descriptor);
+
+        QCOMPARE(gameZone.smartFan().value(),255);
+        QVERIFY(gameZone.smartFan().supported());
+        QVERIFY(!gameZone.smartFan().extremeSupported());
+        QCOMPARE(gameZone.disableTouchPad().value(),1);
+        QVERIFY(gameZone.gsync().exists());
+        QVERIFY(!gameZone.gsync().supported());
+        QVERIFY(!gameZone.disableWinKey().exists());
+
+        gameZone.smartFan().set(2);
+        QCOMPARE(readFile(root / "smart_fan" / "current_value"),QByteArray("2"));
+        QCOMPARE(gameZone.smartFan().optionalValue(),std::optional<int>(2));
+
+        QCOMPARE(gameZone.other().powerChargeMode(),std::optional<int>(2));
+        QCOMPARE(gameZone.other().thermalMode(),3);
+        QCOMPARE(gameZone.other().acFitForOc(),std::optional<bool>(false));
+        QVERIFY(gameZone.other().hasLightControlOwner());
+
+        gameZone.other().setLightControlOwner(true);
+        QCOMPARE(readFile(root / "other" / "set_light_control_owner"),QByteArray("1"));
+    }
+
     void gameZoneDgpu()
     {
         const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "gamezone";

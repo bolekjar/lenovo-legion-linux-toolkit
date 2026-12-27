@@ -33,11 +33,10 @@ QByteArray SysFsDataProviderPowerProfile::serializeAndGetData()
     LOG_T(__PRETTY_FUNCTION__);
 
     try {
-        SysFsDriverLegionGameZone::GameZone::SmartFan smartFan(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-        SysFsDriverLegionGameZone::GameZone::Other    other(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+        const auto gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
 
-        powerProfile.set_current_value(static_cast<legion::messages::PowerProfile::Profiles>(getData(smartFan.m_current_value).toUShort()));
-        powerProfile.set_thermal_mode(static_cast<legion::messages::PowerProfile::Profiles>(getData(other.get_thermal_mode).toUShort()));
+        powerProfile.set_current_value(static_cast<legion::messages::PowerProfile::Profiles>(gameZone.smartFan().value()));
+        powerProfile.set_thermal_mode(static_cast<legion::messages::PowerProfile::Profiles>(gameZone.other().thermalMode()));
 
         /*
          * GetThermalMode of the older firmware (e.g. Legion 5 15IAH7H) reports the custom mode as performance (the
@@ -105,8 +104,8 @@ QByteArray SysFsDataProviderPowerProfile::serializeAndGetData()
 
 QByteArray SysFsDataProviderPowerProfile::deserializeAndSetData(const QByteArray &data)
 {
-    SysFsDriverLegionGameZone::GameZone::SmartFan smartFan(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-    legion::messages::PowerProfile                powerProfile;
+    const auto                     gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
+    legion::messages::PowerProfile powerProfile;
 
     LOG_T(__PRETTY_FUNCTION__);
 
@@ -118,7 +117,7 @@ QByteArray SysFsDataProviderPowerProfile::deserializeAndSetData(const QByteArray
     settable(powerProfile,Origin::REQUEST);
 
     if(powerProfile.has_current_value()) {
-        setData(smartFan.m_current_value,static_cast<quint8>(powerProfile.current_value()));
+        gameZone.smartFan().set(static_cast<quint8>(powerProfile.current_value()));
         m_requested = static_cast<quint8>(powerProfile.current_value());
     }
 
@@ -137,32 +136,27 @@ QByteArray SysFsDataProviderPowerProfile::deserializeAndSetData(const QByteArray
 
 std::optional<quint8> SysFsDataProviderPowerProfile::currentMode() const
 {
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
-    {
-        return {};
-    }
+    const auto gameZone = m_sysFsDriverManager->find<SysFsDriverLegionGameZone>();
+    const auto mode     = gameZone ? gameZone->smartFan().optionalValue() : std::nullopt;
 
-    const SysFsDriverLegionGameZone::GameZone::SmartFan smartFan(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-    const std::optional<QString> mode = getOptionalData(smartFan.m_current_value);
-
-    return mode.has_value() ? std::optional<quint8>(static_cast<quint8>(mode->trimmed().toUInt())) : std::nullopt;
+    return mode.has_value() ? std::optional<quint8>(static_cast<quint8>(*mode)) : std::nullopt;
 }
 
 bool SysFsDataProviderPowerProfile::restoreRequested()
 {
-    if(!m_requested.has_value() || !m_sysFsDriverManager->isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+    const auto gameZone = m_sysFsDriverManager->find<SysFsDriverLegionGameZone>();
+
+    if(!m_requested.has_value() || !gameZone)
     {
         return false;
     }
 
-    SysFsDriverLegionGameZone::GameZone::SmartFan smartFan(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-
-    if(getData(smartFan.m_current_value).toUInt() == *m_requested)
+    if(gameZone->smartFan().value() == *m_requested)
     {
         return false;
     }
 
-    setData(smartFan.m_current_value,*m_requested);
+    gameZone->smartFan().set(*m_requested);
     return true;
 }
 
@@ -173,7 +167,7 @@ QByteArray SysFsDataProviderPowerProfile::settableData(const QByteArray &data, O
 
 std::vector<legion::messages::PowerProfile::Profiles> SysFsDataProviderPowerProfile::supportedProfiles() const
 {
-    SysFsDriverLegionGameZone::GameZone::SmartFan smartFan(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+    const auto gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
 
     std::vector<legion::messages::PowerProfile::Profiles> profiles {
         legion::messages::PowerProfile::POWER_PROFILE_QUIET,
@@ -182,7 +176,7 @@ std::vector<legion::messages::PowerProfile::Profiles> SysFsDataProviderPowerProf
         legion::messages::PowerProfile::POWER_PROFILE_CUSTOM
     };
 
-    if(getData(smartFan.m_extreme_supported).toUShort() == 1)
+    if(gameZone.smartFan().extremeSupported())
     {
         profiles.push_back(legion::messages::PowerProfile::POWER_PROFILE_EXTREME);
     }

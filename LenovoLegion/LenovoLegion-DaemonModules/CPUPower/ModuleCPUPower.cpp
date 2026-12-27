@@ -171,14 +171,14 @@ protected:
 
             if(thermalMode < 0)
             {
-                if(!drivers().isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+                const auto gameZone = drivers().find<SysFsDriverLegionGameZone>();
+
+                if(!gameZone)
                 {
                     return;
                 }
 
-                const SysFsDriverLegionGameZone::GameZone::SmartFan smartFan(drivers().getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-
-                thermalMode = SysFsDataProvider::getData(smartFan.m_current_value).toInt();
+                thermalMode = gameZone->smartFan().value();
             }
 
             if(customOnly && thermalMode != RaplPowerLimits::THERMAL_MODE_CUSTOM)

@@ -386,14 +386,12 @@ bool DataProviderRGB4Zone::write(uint32_t active,const Keyboard::Preset& preset,
     /*
      * The lights set by the application, not by the keyboard (Lenovo Legion Toolkit does the same before a write)
      */
-    if(m_sysFsDriverManager->isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+    if(const auto gameZone = m_sysFsDriverManager->find<SysFsDriverLegionGameZone>())
     {
-        const SysFsDriverLegionGameZone::GameZone::Other other(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-
-        if(!other.set_light_control_owner.empty())
+        if(gameZone->other().hasLightControlOwner())
         {
             try {
-                setData(other.set_light_control_owner,true);
+                gameZone->other().setLightControlOwner(true);
             } catch(const std::exception& ex)
             {
                 LOG_W(QString("4-zone RGB keyboard: light control owner not set: ").append(ex.what()));

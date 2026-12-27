@@ -7,6 +7,8 @@
  */
 
 #include "SysFsDataProviderOther.h"
+
+#include <functional>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionEvents.h>
 #include <Drivers/SysFsDriverLegionVpc.h>
@@ -126,17 +128,17 @@ QByteArray SysFsDataProviderOther::serializeAndGetData()
 
 
     try {
-        SysFsDriverLegionGameZone::GameZone gameZone(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+        const auto gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
 
         // DisableTouchPad (disable_tp)
         // Note: disable_tp current_value = 1 means touchpad is DISABLED
-        otherSettingsMsg.mutable_touch_pad()->set_current(getData(gameZone.m_disableTP.m_current_value).toUShort() == 1);
-        otherSettingsMsg.mutable_touch_pad()->set_supported(getData(gameZone.m_disableTP.m_supported).toUShort() == 1);
+        otherSettingsMsg.mutable_touch_pad()->set_current(gameZone.disableTouchPad().value() == 1);
+        otherSettingsMsg.mutable_touch_pad()->set_supported(gameZone.disableTouchPad().supported());
 
         // DisableWinKey (disable_win_key)
         // Note: disable_win_key current_value = 1 means win key is DISABLED
-        otherSettingsMsg.mutable_win_key()->set_current(getData(gameZone.m_disableWinKey.m_current_value).toUShort() == 1);
-        otherSettingsMsg.mutable_win_key()->set_supported(getData(gameZone.m_disableWinKey.m_supported).toUShort() == 1);
+        otherSettingsMsg.mutable_win_key()->set_current(gameZone.disableWinKey().value() == 1);
+        otherSettingsMsg.mutable_win_key()->set_supported(gameZone.disableWinKey().supported());
 
         // Legion WMI other mode: instant boot, flip to start, overdrive
         if(const auto features = other())
@@ -248,7 +250,7 @@ QByteArray SysFsDataProviderOther::serializeAndGetData()
 
 QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
 {
-    SysFsDriverLegionGameZone::GameZone gameZone(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+    const auto gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
     legion::messages::OtherSettings     otherSettingsMsg;
 
     LOG_T(__PRETTY_FUNCTION__);
@@ -270,13 +272,13 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
 
     // Set DisableTouchPad if provided
     if(otherSettingsMsg.has_touch_pad() && otherSettingsMsg.touch_pad().has_current()) {
-        batch.set(gameZone.m_disableTP.m_current_value, otherSettingsMsg.touch_pad().current(), "touch_pad");
+        batch.run("touch_pad",[&] { gameZone.disableTouchPad().set(otherSettingsMsg.touch_pad().current() ? 1 : 0); });
         LOG_D(QString("Setting disable touchpad to: ").append(QString::number(otherSettingsMsg.touch_pad().current())));
     }
 
     // Set DisableWinKey if provided
     if(otherSettingsMsg.has_win_key() && otherSettingsMsg.win_key().has_current()) {
-        batch.set(gameZone.m_disableWinKey.m_current_value, otherSettingsMsg.win_key().current(), "win_key");
+        batch.run("win_key",[&] { gameZone.disableWinKey().set(otherSettingsMsg.win_key().current() ? 1 : 0); });
         LOG_D(QString("Setting disable win key to: ").append(QString::number(otherSettingsMsg.win_key().current())));
     }
 
@@ -408,7 +410,8 @@ QByteArray SysFsDataProviderOther::settableData(const QByteArray &data, Origin o
 
 void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings, Origin origin) const
 {
-    auto check = [&](bool has,legion::messages::OtherSettings::EnableDisableValue* value,const std::filesystem::path& supported,const char* field) {
+    // supported: asked only for a value to set (it may throw without the attribute)
+    auto check = [&](bool has,legion::messages::OtherSettings::EnableDisableValue* value,const std::function<bool()>& supported,const char* field) {
         if(!has)
         {
             return true;
@@ -421,7 +424,7 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
             return false;
         }
 
-        if(getData(supported).toUShort() != 1)
+        if(!supported())
         {
             skipField(origin,QString(field).append('=').append(QString::number(value->current())),"not supported");
             return false;
@@ -432,14 +435,14 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
 
     if(settings.has_touch_pad() || settings.has_win_key())
     {
-        SysFsDriverLegionGameZone::GameZone gameZone(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+        const auto gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
 
-        if(!check(settings.has_touch_pad(),settings.mutable_touch_pad(),gameZone.m_disableTP.m_supported,"disable touchpad"))
+        if(!check(settings.has_touch_pad(),settings.mutable_touch_pad(),[&] { return gameZone.disableTouchPad().supported(); },"disable touchpad"))
         {
             settings.clear_touch_pad();
         }
 
-        if(!check(settings.has_win_key(),settings.mutable_win_key(),gameZone.m_disableWinKey.m_supported,"disable win key"))
+        if(!check(settings.has_win_key(),settings.mutable_win_key(),[&] { return gameZone.disableWinKey().supported(); },"disable win key"))
         {
             settings.clear_win_key();
         }
@@ -519,7 +522,9 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
                 return false;
             }
 
-            return check(true,value,((*lights).*member).m_supported,field);
+            const std::filesystem::path supported = ((*lights).*member).m_supported;
+
+            return check(true,value,[&supported] { return getData(supported).toUShort() == 1; },field);
         };
 
         if(settings.has_logo_light() &&
@@ -597,7 +602,9 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
             return false;
         }
 
-        return check(true,value,((*features).*member).m_supported,field);
+        const std::filesystem::path supported = ((*features).*member).m_supported;
+
+        return check(true,value,[&supported] { return getData(supported).toUShort() == 1; },field);
     };
 
     if(!checkVpc(settings.has_conservation_mode(),settings.mutable_conservation_mode(),&SysFsDriverLegionVpc::Vpc::m_conservationMode,"conservation mode"))

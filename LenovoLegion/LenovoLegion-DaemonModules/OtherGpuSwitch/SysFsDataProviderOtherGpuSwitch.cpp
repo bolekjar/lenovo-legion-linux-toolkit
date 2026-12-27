@@ -33,11 +33,11 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
     gpuSwitchMsg.set_supported(false);
 
     try {
-        SysFsDriverLegionGameZone::GameZone gameZone(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+        const auto gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
 
         if(const Support parts = support(gameZone); parts.any())
         {
-            const auto gSync    = parts.m_gSync    ? static_cast<GSyncState>(getData(gameZone.m_gsync.m_current_value).toUShort())     : GSYNC_DISABLED;
+            const auto gSync    = parts.m_gSync    ? static_cast<GSyncState>(gameZone.gsync().value())     : GSYNC_DISABLED;
             const auto iGPUMode = parts.m_iGPUMode ? static_cast<IGPUModeState>(gameZone.igpuMode().current().value_or(IGPU_MODE_DEFAULT)) : IGPU_MODE_DEFAULT;
 
             gpuSwitchMsg = unPackGPUSettings({gSync,iGPUMode});
@@ -118,7 +118,7 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
 
 QByteArray SysFsDataProviderOtherGpuSwitch::deserializeAndSetData(const QByteArray &data)
 {
-    SysFsDriverLegionGameZone::GameZone gameZone(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+    const auto gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
     legion::messages::GpuSwitchValue    gpuSwitchMsg;
 
     LOG_T(__PRETTY_FUNCTION__);
@@ -149,9 +149,9 @@ QByteArray SysFsDataProviderOtherGpuSwitch::deserializeAndSetData(const QByteArr
     const bool    pending = m_requested.has_value();
     const Support parts   = support(gameZone);
 
-    if(parts.m_gSync && (pending || getData(gameZone.m_gsync.m_current_value).toUShort() != packedSettings.m_gSyncState))
+    if(parts.m_gSync && (pending || gameZone.gsync().value() != packedSettings.m_gSyncState))
     {
-        setData(gameZone.m_gsync.m_current_value,packedSettings.m_gSyncState);
+        gameZone.gsync().set(packedSettings.m_gSyncState);
     }
 
     if(parts.m_iGPUMode && (pending || gameZone.igpuMode().current() != std::optional<int>(packedSettings.m_iGPUModeState)))
@@ -201,7 +201,7 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
         return;
     }
 
-    SysFsDriverLegionGameZone::GameZone gameZone(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+    const auto gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
 
     const QString field = QString("GPU hybrid mode=").append(QString::number(gpuSwitch.current()));
 
@@ -241,9 +241,7 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
 
 SysFsDataProviderOtherGpuSwitch::Support SysFsDataProviderOtherGpuSwitch::support(const SysFsDriverLegionGameZone::GameZone& gameZone) const
 {
-    const auto supported = [](const std::filesystem::path& path) { return !path.empty() && getData(path).toUShort() > 0; };
-
-    return { supported(gameZone.m_gsync.m_supported), gameZone.igpuMode().supported() };
+    return { gameZone.gsync().supported(), gameZone.igpuMode().supported() };
 }
 
 QList<legion::messages::GpuSwitchValue_HybridModeState> SysFsDataProviderOtherGpuSwitch::modes(const Support& support)

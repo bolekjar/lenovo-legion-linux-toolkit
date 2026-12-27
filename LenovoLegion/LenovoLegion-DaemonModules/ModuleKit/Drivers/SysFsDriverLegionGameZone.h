@@ -22,60 +22,87 @@ class SysFsDriverLegionGameZone : public SysFsDriver
 {
 public:
 
-    struct GameZone {
+    /*
+     * The view of the driver (ModulesDesign.md 2.7), made by SysFsDriverManager::view<>() / find<>(): keep it while its
+     * parts are used (they are its members)
+     */
+    class GameZone {
+    public:
 
-        struct SmartFan {
-
-            SmartFan(const SysFsDriver::DescriptorType& descriptor) :
-                m_current_value(descriptor["smart_fan_current_value"]),
-                m_display_name(descriptor["smart_fan_display_name"]),
-                m_supported(descriptor["smart_fan_supported"]),
-                m_extreme_supported(descriptor["smart_fan_extreme_supported"])
+        /*
+         * A firmware attribute of the game zone (<name>/current_value, <name>/supported), empty paths without it on the
+         * firmware
+         */
+        class Attribute {
+        public:
+            Attribute(const SysFsDriver::DescriptorType& descriptor,const QString& name) :
+                m_current_value(descriptor.value(name + "_current_value")),
+                m_supported(descriptor.value(name + "_supported"))
             {}
 
+            // The firmware has the attribute
+            bool exists() const { return !m_current_value.empty(); }
+
+            // supported > 0, false without the attribute; throws when it can not be read
+            bool supported() const;
+
+            // The value, throws when it can not be read; optionalValue empty then
+            int                value() const;
+            std::optional<int> optionalValue() const;
+
+            void set(int value) const;
+
+        private:
             const std::filesystem::path m_current_value;
-            const std::filesystem::path m_display_name;
             const std::filesystem::path m_supported;
+        };
+
+        // The thermal mode (power mode): 1 quiet, 2 balanced, 3 performance, 224 extreme, 255 custom
+        class SmartFan : public Attribute {
+        public:
+            explicit SmartFan(const SysFsDriver::DescriptorType& descriptor) :
+                Attribute(descriptor,"smart_fan"),
+                m_extreme_supported(descriptor.value("smart_fan_extreme_supported"))
+            {}
+
+            // The extreme mode is supported (throws when it can not be read)
+            bool extremeSupported() const;
+
+        private:
             const std::filesystem::path m_extreme_supported;
         };
 
-        struct DisableTP {
-
-            DisableTP(const SysFsDriver::DescriptorType& descriptor) :
-                m_current_value(descriptor["disable_tp_current_value"]),
-                m_display_name(descriptor["disable_tp_display_name"]),
-                m_supported(descriptor["disable_tp_supported"])
+        /*
+         * The methods of the other interface of the game zone: the charge mode, the thermal mode of the firmware, the power
+         * of the adapter, the owner of the lights
+         */
+        class Other {
+        public:
+            explicit Other(const SysFsDriver::DescriptorType& descriptor) :
+                m_power_charge_mode(descriptor.value("other_get_power_charge_mode")),
+                m_thermal_mode(descriptor.value("other_get_thermal_mode")),
+                m_ac_fit_for_oc(descriptor.value("other_is_ac_fit_for_oc")),
+                m_light_control_owner(descriptor.value("other_set_light_control_owner"))
             {}
 
-            const std::filesystem::path m_current_value;
-            const std::filesystem::path m_display_name;
-            const std::filesystem::path m_supported;
-        };
+            // Battery.PowerChargeMode, empty without it or when it can not be read
+            std::optional<int> powerChargeMode() const;
 
-        struct DisableWinKey {
+            // GetThermalMode (the older firmware reports custom as performance), throws when it can not be read
+            int thermalMode() const;
 
-            DisableWinKey(const SysFsDriver::DescriptorType& descriptor) :
-                m_current_value(descriptor["disable_win_key_current_value"]),
-                m_display_name(descriptor["disable_win_key_display_name"]),
-                m_supported(descriptor["disable_win_key_supported"])
-            {}
+            // The adapter can supply the full power (IsACFitForOC: 0 for a USB-C or a smaller adapter), empty without it
+            std::optional<bool> acFitForOc() const;
 
-            const std::filesystem::path m_current_value;
-            const std::filesystem::path m_display_name;
-            const std::filesystem::path m_supported;
-        };
+            // The lights set by the application (true) or by the keyboard (ITE), without it on the firmware
+            bool hasLightControlOwner() const { return !m_light_control_owner.empty(); }
+            void setLightControlOwner(bool application) const;
 
-        struct Gsync {
-
-            Gsync(const SysFsDriver::DescriptorType& descriptor) :
-                m_current_value(descriptor["gsync_current_value"]),
-                m_display_name(descriptor["gsync_display_name"]),
-                m_supported(descriptor["gsync_supported"])
-            {}
-
-            const std::filesystem::path m_current_value;
-            const std::filesystem::path m_display_name;
-            const std::filesystem::path m_supported;
+        private:
+            const std::filesystem::path m_power_charge_mode;
+            const std::filesystem::path m_thermal_mode;
+            const std::filesystem::path m_ac_fit_for_oc;
+            const std::filesystem::path m_light_control_owner;   // 1: the application, 0: the keyboard (ITE)
         };
 
         /*
@@ -173,42 +200,33 @@ public:
             const std::filesystem::path m_notify;
         };
 
-        struct Other {
-
-            Other(const SysFsDriver::DescriptorType& descriptor) :
-                get_power_charge_mode(descriptor["other_get_power_charge_mode"]),
-                get_thermal_mode(descriptor["other_get_thermal_mode"]),
-                is_ac_fit_for_oc(descriptor["other_is_ac_fit_for_oc"]),
-                set_light_control_owner(descriptor["other_set_light_control_owner"])
-            {}
-
-            const std::filesystem::path  get_power_charge_mode;
-            const std::filesystem::path  get_thermal_mode;
-            const std::filesystem::path  is_ac_fit_for_oc;          // 1: the adapter can supply the full power
-            const std::filesystem::path  set_light_control_owner;   // 1: the lights are set by the application, 0: by the keyboard (ITE); empty path without it
-        };
-
         explicit GameZone(const SysFsDriver::DescriptorType& descriptor) :
             m_smartFan(descriptor),
             m_other(descriptor),
-            m_disableTP(descriptor),
-            m_disableWinKey(descriptor),
-            m_gsync(descriptor),
+            m_disableTouchPad(descriptor,"disable_tp"),
+            m_disableWinKey(descriptor,"disable_win_key"),
+            m_gsync(descriptor,"gsync"),
             m_igpuMode(descriptor),
             m_dgpu(descriptor)
         {}
 
-        const SmartFan      m_smartFan;
-        const Other         m_other;
-        const DisableTP     m_disableTP;
-        const DisableWinKey m_disableWinKey;
-        const Gsync         m_gsync;
-        const IGPUMode      m_igpuMode;
-        const Dgpu          m_dgpu;
+        const SmartFan&  smartFan() const        { return m_smartFan; }
+        const Other&     other() const           { return m_other; }
+        const Attribute& disableTouchPad() const { return m_disableTouchPad; }   // 1: the touchpad disabled
+        const Attribute& disableWinKey() const   { return m_disableWinKey; }     // 1: the Windows key disabled
+        const Attribute& gsync() const           { return m_gsync; }             // G-Sync (the MUX: dGPU only)
+        const IGPUMode&  igpuMode() const        { return m_igpuMode; }
+        const Dgpu&      dgpu() const            { return m_dgpu; }
 
-        // The view of the converted parts (ModulesDesign.md 2.7: IGPUMode, Dgpu)
-        const IGPUMode& igpuMode() const { return m_igpuMode; }
-        const Dgpu&     dgpu() const     { return m_dgpu; }
+    private:
+
+        const SmartFan  m_smartFan;
+        const Other     m_other;
+        const Attribute m_disableTouchPad;
+        const Attribute m_disableWinKey;
+        const Attribute m_gsync;
+        const IGPUMode  m_igpuMode;
+        const Dgpu      m_dgpu;
     };
 
     using View = GameZone;

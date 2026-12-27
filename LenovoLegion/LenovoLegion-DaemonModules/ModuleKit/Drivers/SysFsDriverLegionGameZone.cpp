@@ -199,6 +199,73 @@ void SysFsDriverLegionGameZone::handleKernelEvent(const KernelEvent::Event &even
     }
 }
 
+bool SysFsDriverLegionGameZone::GameZone::Attribute::supported() const
+{
+    return !m_supported.empty() && FileIO::read(m_supported).trimmed().toUShort() > 0;
+}
+
+int SysFsDriverLegionGameZone::GameZone::Attribute::value() const
+{
+    return FileIO::read(m_current_value).trimmed().toInt();
+}
+
+std::optional<int> SysFsDriverLegionGameZone::GameZone::Attribute::optionalValue() const
+{
+    if(m_current_value.empty())
+    {
+        return std::nullopt;
+    }
+
+    bool      ok    = false;
+    const int value = FileIO::readOptional(m_current_value).value_or(QString()).trimmed().toInt(&ok);
+
+    return ok ? std::optional<int>(value) : std::nullopt;
+}
+
+void SysFsDriverLegionGameZone::GameZone::Attribute::set(int value) const
+{
+    FileIO::write(m_current_value,static_cast<qint32>(value));
+}
+
+bool SysFsDriverLegionGameZone::GameZone::SmartFan::extremeSupported() const
+{
+    return FileIO::read(m_extreme_supported).trimmed().toUShort() == 1;
+}
+
+std::optional<int> SysFsDriverLegionGameZone::GameZone::Other::powerChargeMode() const
+{
+    if(m_power_charge_mode.empty())
+    {
+        return std::nullopt;
+    }
+
+    const std::optional<QString> mode = FileIO::readOptional(m_power_charge_mode);
+
+    return mode ? std::optional<int>(mode->toUShort()) : std::nullopt;
+}
+
+int SysFsDriverLegionGameZone::GameZone::Other::thermalMode() const
+{
+    return FileIO::read(m_thermal_mode).toUShort();
+}
+
+std::optional<bool> SysFsDriverLegionGameZone::GameZone::Other::acFitForOc() const
+{
+    if(m_ac_fit_for_oc.empty())
+    {
+        return std::nullopt;
+    }
+
+    const std::optional<QString> fit = FileIO::readOptional(m_ac_fit_for_oc);
+
+    return fit ? std::optional<bool>(fit->toUInt() != 0) : std::nullopt;
+}
+
+void SysFsDriverLegionGameZone::GameZone::Other::setLightControlOwner(bool application) const
+{
+    FileIO::write(m_light_control_owner,application);
+}
+
 bool SysFsDriverLegionGameZone::GameZone::IGPUMode::supported() const
 {
     return !m_supported.empty() && FileIO::readOptional(m_supported).value_or(QString()).trimmed().toUShort() > 0;

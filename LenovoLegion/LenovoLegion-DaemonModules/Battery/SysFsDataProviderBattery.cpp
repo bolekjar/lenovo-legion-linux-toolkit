@@ -75,17 +75,16 @@ QByteArray SysFsDataProviderBattery::serializeAndGetData()
         /*
          * Without the Lenovo driver the descriptor is not available (an exception): no charge mode
          */
-        std::optional<QString> chargeMode;
+        std::optional<int> chargeMode;
 
-        if(m_sysFsDriverManager->isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+        if(const auto gameZone = m_sysFsDriverManager->find<SysFsDriverLegionGameZone>())
         {
-            const SysFsDriverLegionGameZone::GameZone::Other other(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-            chargeMode = other.get_power_charge_mode.empty() ? std::nullopt : getOptionalData(other.get_power_charge_mode);
+            chargeMode = gameZone->other().powerChargeMode();
         }
 
         if(chargeMode.has_value())
         {
-            battery.set_current_charge_mode_value(static_cast<legion::messages::Battery::PowerChargeMode>(chargeMode->toUShort()));
+            battery.set_current_charge_mode_value(static_cast<legion::messages::Battery::PowerChargeMode>(*chargeMode));
             battery.set_charge_mode_supported(true);
         }
         else
@@ -98,10 +97,9 @@ QByteArray SysFsDataProviderBattery::serializeAndGetData()
      * Power adapter: connected (power_supply Mains) and able to supply the full power (game zone IsACFitForOC, 0 for a
      * USB-C or a smaller adapter, the same as Lenovo Legion Toolkit)
      */
-    if(battery.has_ac_online() && m_sysFsDriverManager->isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+    if(const auto gameZone = m_sysFsDriverManager->find<SysFsDriverLegionGameZone>(); gameZone && battery.has_ac_online())
     {
-        const SysFsDriverLegionGameZone::GameZone::Other other(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
-        const std::optional<QString> fit = other.is_ac_fit_for_oc.empty() ? std::nullopt : getOptionalData(other.is_ac_fit_for_oc);
+        const std::optional<bool> fit = gameZone->other().acFitForOc();
 
         if(!battery.ac_online())
         {
@@ -109,7 +107,7 @@ QByteArray SysFsDataProviderBattery::serializeAndGetData()
         }
         else if(fit.has_value())
         {
-            battery.set_power_adapter(fit->toUInt() != 0 ? legion::messages::Battery::POWER_ADAPTER_CONNECTED
+            battery.set_power_adapter(*fit ? legion::messages::Battery::POWER_ADAPTER_CONNECTED
                                                           : legion::messages::Battery::POWER_ADAPTER_CONNECTED_LOW_WATTAGE);
         }
         else
