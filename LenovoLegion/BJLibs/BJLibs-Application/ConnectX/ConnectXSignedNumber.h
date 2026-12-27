@@ -206,11 +206,17 @@ ConnectXSignedNumber<Num> ConnectXSignedNumber<Num>::operator+(const ConnectXSig
             return ConnectXSignedNumber(minusInf);
         }
 
-        NumberType result = m_value + r.m_value;
-        if(m_value > 0 && r.m_value > 0 && (result < 0 || result >= max)) {
+        /*
+         * The overflow found without computing it (a signed overflow is an undefined behaviour: the optimizer of GCC
+         * removed the check of the result after it)
+         */
+        NumberType result   = 0;
+        const bool overflow = __builtin_add_overflow(m_value,r.m_value,&result);
+
+        if(m_value > 0 && r.m_value > 0 && (overflow || result >= max)) {
             THROW_EXCEPTION(exception_T,ERROR_CODES::ARTMETIC_OPERATION_ERROR,"Logic error: overflow error !")
          }
-        if(m_value < 0 && r.m_value < 0 && (result > 0 || result <= min)) {
+        if(m_value < 0 && r.m_value < 0 && (overflow || result <= min)) {
             THROW_EXCEPTION(exception_T,ERROR_CODES::ARTMETIC_OPERATION_ERROR,"Logic error: overflow error !")
         }
         return ConnectXSignedNumber(result);
@@ -265,11 +271,14 @@ ConnectXSignedNumber<Num> ConnectXSignedNumber<Num>::operator-(const ConnectXSig
         }
 
 
-        NumberType result = m_value - r.m_value;
-        if(m_value < 0 && r.m_value > 0 && (result > 0 || result <= min)) {
+        // The overflow found without computing it (see operator+)
+        NumberType result   = 0;
+        const bool overflow = __builtin_sub_overflow(m_value,r.m_value,&result);
+
+        if(m_value < 0 && r.m_value > 0 && (overflow || result <= min)) {
             THROW_EXCEPTION(exception_T,ERROR_CODES::ARTMETIC_OPERATION_ERROR,"Logic error: overflow error !")
         }
-        if(m_value > 0 && r.m_value < 0 && (result < 0 || result >= max)) {
+        if(m_value > 0 && r.m_value < 0 && (overflow || result >= max)) {
             THROW_EXCEPTION(exception_T,ERROR_CODES::ARTMETIC_OPERATION_ERROR,"Logic error: overflow error !")
         }
         return ConnectXSignedNumber(result);
@@ -357,14 +366,12 @@ ConnectXSignedNumber<Num> ConnectXSignedNumber<Num>::operator*(const ConnectXSig
         }
 
 
-        NumberType result = m_value * r.m_value;
+        // The overflow found without computing it (see operator+)
+        NumberType result = 0;
 
-        if(m_value != 0 && r.m_value != 0)
+        if(__builtin_mul_overflow(m_value,r.m_value,&result))
         {
-            if (m_value != result / r.m_value)
-            {
-                THROW_EXCEPTION(exception_T,ERROR_CODES::ARTMETIC_OPERATION_ERROR,"Logic error: overflow error !")
-            }
+            THROW_EXCEPTION(exception_T,ERROR_CODES::ARTMETIC_OPERATION_ERROR,"Logic error: overflow error !")
         }
 
 
