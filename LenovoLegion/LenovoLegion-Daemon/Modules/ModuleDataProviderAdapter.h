@@ -107,6 +107,12 @@ public:
     static void setHardwareHandler(std::function<void(ModuleDataProviderAdapter&)> handler);
 
     /*
+     * Called when a module holds or releases the profiles of the automation (IModuleHost::holdAutomation), set by the
+     * application
+     */
+    static void setAutomationHoldHandler(std::function<void(ModuleDataProviderAdapter&,bool)> handler);
+
+    /*
      * SettingsPolicy::deviceMemory: the saved settings without applying them (start without "apply settings on start")
      */
     void loadState();
@@ -130,6 +136,7 @@ private:
 private:
 
     static inline std::function<void(ModuleDataProviderAdapter&)> s_hardwareHandler;
+    static inline std::function<void(ModuleDataProviderAdapter&,bool)> s_automationHoldHandler;
 
     const Module::Info*              m_info;
     std::function<Module::DestroyFn> m_destroy;

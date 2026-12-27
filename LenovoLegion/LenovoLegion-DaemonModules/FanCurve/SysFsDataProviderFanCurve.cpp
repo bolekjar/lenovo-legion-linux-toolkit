@@ -8,6 +8,7 @@
 
 #include "SysFsDataProviderFanCurve.h"
 #include <Drivers/SysFsDriverLegionFanMode.h>
+#include <CustomMode.h>
 
 #include <FanControl.pb.h>
 
@@ -245,6 +246,14 @@ QByteArray SysFsDataProviderFanCurve::deserializeAndSetData(const QByteArray &da
     }
 
     settable(fanCurveMsg,Origin::REQUEST);
+
+    /*
+     * Not in the Custom mode now (e.g. changed while a profile is applied): not written, the reason reported
+     */
+    if(fanCurveMsg.has_current_value() && CustomMode::skipOutOfCustom(*this,*m_sysFsDriverManager,"fan curve"))
+    {
+        return {};
+    }
 
     m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionFanMode::DRIVER_NAME,true);
     auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionFanMode::DRIVER_NAME,false); });

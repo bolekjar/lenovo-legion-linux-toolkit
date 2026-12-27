@@ -11,6 +11,7 @@
 #include <ProviderModule.h>
 
 #include <Drivers/SysFsDriverLegionEvents.h>
+#include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionCpuGpu.h>
 #include <Drivers/SysFsDriverLegionOther.h>
 
@@ -37,6 +38,7 @@ public:
         drivers().addDriver(std::make_unique<SysFsDriverLegionOther>());
         drivers().addDriver(std::make_unique<SysFsDriverLegionGpu>());
         drivers().addDriver(std::make_unique<SysFsDriverLegionEvents>());
+        drivers().addDriver(std::make_unique<SysFsDriverLegionGameZone>());     // the power mode (CustomMode)
 
         setProvider(std::make_unique<SysFsDataProviderGPUPower>(&drivers()));
     }

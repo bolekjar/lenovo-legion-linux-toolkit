@@ -363,6 +363,28 @@ void DataProviderAutomation::evaluate()
     }
 }
 
+void DataProviderAutomation::hold(const QString &module, bool hold)
+{
+    if(hold ? !m_holds.contains(module) : m_holds.contains(module))
+    {
+        LOG_D(QString("Automation: ").append(module).append(hold ? " holds the profiles" : " releases the profiles"));
+    }
+
+    if(hold)
+    {
+        m_holds.insert(module);
+        return;
+    }
+
+    m_holds.remove(module);
+
+    // The rule which waited
+    if(m_holds.isEmpty())
+    {
+        evaluate();
+    }
+}
+
 void DataProviderAutomation::apply()
 {
     const QString rule = currentRule();
@@ -370,6 +392,16 @@ void DataProviderAutomation::apply()
     if(!m_rules.enabled() || rule.isEmpty() || rule != m_pendingRule)
     {
         m_pendingRule.clear();
+        return;
+    }
+
+    /*
+     * A module sets the hardware now (e.g. the power mode after the start of power-profiles-daemon): the rule waits,
+     * evaluated again when it is released
+     */
+    if(!m_holds.isEmpty())
+    {
+        LOG_D(QString("Automation: the rule ").append(rule).append(" waits for ").append(QStringList(m_holds.cbegin(),m_holds.cend()).join(", ")));
         return;
     }
 

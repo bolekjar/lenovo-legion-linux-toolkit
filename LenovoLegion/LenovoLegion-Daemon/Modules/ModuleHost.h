@@ -73,6 +73,7 @@ public:
     void notify(const QByteArray& payload) override;
     void saveSettings() override;
     void hardwareAvailable() override;
+    void holdAutomation(bool hold) override;
 
     Module::TimerId addTimer(std::chrono::milliseconds interval,Module::TimerCallback callback) override;
     void            removeTimer(Module::TimerId id) override;
@@ -93,6 +94,11 @@ signals:
      * A driver of the module came after its start (IModuleHost::hardwareAvailable)
      */
     void hardwareAppeared();
+
+    /*
+     * The module holds the profiles of the automation (IModuleHost::holdAutomation)
+     */
+    void automationHeld(bool hold);
 
 private:
 

@@ -10,6 +10,7 @@
 #include <Drivers/SysFsDriverLegionCpuGpu.h>
 #include <Drivers/SysFsDriverLegionOther.h>
 #include <CpuGpuLimits.h>
+#include <CustomMode.h>
 #include <LimitSteps.h>
 
 #include <KitLog.h>
@@ -294,6 +295,14 @@ QByteArray SysFsDataProviderCPUPower::deserializeAndSetData(const QByteArray &da
     }
 
     settable(cpuPower,Origin::REQUEST);
+
+    /*
+     * Not in the Custom mode now (e.g. changed while a profile is applied): not written, the reason reported
+     */
+    if(cpuPower.ByteSizeLong() > 0 && CustomMode::skipOutOfCustom(*this,*m_sysFsDriverManager,"CPU power limits"))
+    {
+        return {};
+    }
 
     /*
      * Older firmware: the order of Lenovo Legion Toolkit (long term, short term, peak, cross loading, APU sPPT,

@@ -84,6 +84,12 @@ public:
 
                 m_ppdChecks = static_cast<int>(std::chrono::milliseconds(PPD_WAIT) / PPD_CHECK);
                 m_ppdTimer  = host().addTimer(PPD_CHECK,[this] { checkPpd(); });
+
+                /*
+                 * The profiles of the automation wait: power-profiles-daemon sets its mode at its start, the limits of
+                 * the Custom mode of a profile applied meanwhile would be refused (the kernel takes them in Custom only)
+                 */
+                host().holdAutomation(true);
             }
         }
     }
@@ -171,12 +177,13 @@ private:
             // PPD_SETTLE after its start: its profile is set
             if((m_ppdSettle -= PPD_CHECK) <= std::chrono::milliseconds::zero())
             {
-                cancelPpd();
-
+                // The mode restored before the profiles of the automation are released
                 if(m_powerProfile->restoreRequested())
                 {
                     LOG_I("The power mode set by power-profiles-daemon at its start replaced by the restored one");
                 }
+
+                cancelPpd();
             }
 
             return;
@@ -256,6 +263,8 @@ private:
         {
             host().removeTimer(*m_ppdTimer);
             m_ppdTimer.reset();
+
+            host().holdAutomation(false);
         }
     }
 

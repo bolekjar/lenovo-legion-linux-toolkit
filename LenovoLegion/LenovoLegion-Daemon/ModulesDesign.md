@@ -259,6 +259,7 @@ public:
     virtual void notify(const QByteArray& payload) = 0;
     virtual void saveSettings() = 0;                             // deviceMemory: save the settings of the module now
     virtual void hardwareAvailable() = 0;                        // a driver came after the start: the settings of the module applied again (ProviderModule calls it itself)
+    virtual void holdAutomation(bool hold) = 0;                  // the module sets the hardware now (PowerProfile: power-profiles-daemon at its start): the profiles of the automation wait (ABI 7)
 
     /* Shared system services */
     virtual ICpuList&          cpuList() = 0;
