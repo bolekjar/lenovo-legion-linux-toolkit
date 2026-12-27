@@ -186,7 +186,8 @@ Rules:
   the view is tested without the hardware.
 
 Done on the branch `feature/driver-views` (2026-12-26 .. 2026-12-27): every driver of ModuleKit has its view, no
-provider uses the descriptors or file helpers. Not part of it: the module IntelMSR (only the SDK, without ModuleKit),
+provider uses the descriptors or file helpers. The module IntelMSR (only the SDK, without ModuleKit) keeps the same rule inside: its
+`IntelMsrDevice` does all its I/O (the planes, `/proc/cpuinfo`). Not part of it:
 shared instances of the drivers for several modules (system services, ch. 2.2) and renaming "SysFs" (the drivers read
 also `/proc`, hidraw and MSR).
 

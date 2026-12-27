@@ -67,27 +67,78 @@ constexpr const char* STATUS_LOCKED       = "locked";
 constexpr const char* STATUS_NOT_VERIFIED = "not_verified";
 
 /*
- * Model name of the CPU (/proc/cpuinfo), empty when it is not known
+ * The device of the kernel module legion_intel_msr and the CPU: all I/O of the module (the same rule as the views of
+ * the drivers of ModuleKit, ModulesDesign.md 2.7; this module uses the SDK only). The values throw when they can not
+ * be read (SysFs::read).
  */
-QString cpuModelName()
+class IntelMsrDevice
 {
-    QFile file("/proc/cpuinfo");
+public:
 
-    if(!file.open(QIODevice::ReadOnly))
+    /*
+     * A voltage plane: attributes/<plane>_offset/<file> (the same structure as the firmware attributes), the values in
+     * uV
+     */
+    class Plane
     {
+    public:
+        explicit Plane(std::filesystem::path directory) : m_directory(std::move(directory)) {}
+
+        qint32 minValue() const  { return SysFs::read(m_directory / "min_value").toInt(); }        // the maximal undervolt (negative)
+        qint32 maxValue() const  { return SysFs::read(m_directory / "max_value").toInt(); }        // the maximal overvolt
+        qint32 offset() const    { return SysFs::read(m_directory / "current_value").toInt(); }
+        bool   supported() const { return SysFs::read(m_directory / "supported").toUShort() == 1; }
+
+        // OC lock of the CPU or a write the CPU ignored
+        bool locked() const { return SysFs::read(m_directory / "locked").toUShort() == 1; }
+
+        // Why the plane is (not) offered ("locked", "not_verified" ...), empty for an older kernel module without it
+        std::optional<QString> status() const { return SysFs::readOptional(m_directory / "status"); }
+
+        // false with the error: the kernel module reads the offset back, a write the CPU ignored is refused (EIO)
+        bool setOffset(qint32 offset,QString& error) const { return SysFs::write(m_directory / "current_value",offset,&error); }
+
+    private:
+        std::filesystem::path m_directory;
+    };
+
+    explicit IntelMsrDevice(std::filesystem::path root,std::filesystem::path cpuinfo = "/proc/cpuinfo") :
+        m_root(std::move(root)),
+        m_cpuinfo(std::move(cpuinfo))
+    {}
+
+    // The kernel module is loaded (its device)
+    bool exists() const { return SysFs::exists(m_root); }
+
+    const std::filesystem::path& path() const { return m_root; }
+
+    Plane plane(const char* name) const { return Plane(m_root / (std::string(name) + "_offset")); }
+
+    // The model name of the CPU (/proc/cpuinfo), empty when it is not known
+    QString cpuModelName() const
+    {
+        QFile file(QString::fromStdString(m_cpuinfo.string()));
+
+        if(!file.open(QIODevice::ReadOnly))
+        {
+            return {};
+        }
+
+        for(const QByteArray& line : file.readAll().split('\n'))
+        {
+            if(line.startsWith("model name"))
+            {
+                return QString::fromUtf8(line.mid(line.indexOf(':') + 1)).trimmed();
+            }
+        }
+
         return {};
     }
 
-    for(const QByteArray& line : file.readAll().split('\n'))
-    {
-        if(line.startsWith("model name"))
-        {
-            return QString::fromUtf8(line.mid(line.indexOf(':') + 1)).trimmed();
-        }
-    }
-
-    return {};
-}
+private:
+    std::filesystem::path m_root;
+    std::filesystem::path m_cpuinfo;
+};
 
 /*
  * Why a plane is not offered (status of the kernel module)
@@ -138,7 +189,7 @@ public:
 
     ModuleIntelMSR(IModuleHost& host,const std::filesystem::path& sysfsPath) :
         m_host(host),
-        m_sysfsPath(sysfsPath)
+        m_device(sysfsPath)
     {}
 
     void init() override
@@ -354,19 +405,11 @@ private:
         return message;
     }
 
-    /*
-     * Attribute of the plane: attributes/<plane>_offset/<file> (the same structure as the firmware attributes)
-     */
-    std::filesystem::path attribute(const Plane& plane,const char* file) const
-    {
-        return m_sysfsPath / (std::string(plane.m_name) + "_offset") / file;
-    }
-
     void detect()
     {
-        m_available = SysFs::exists(m_sysfsPath);
+        m_available = m_device.exists();
 
-        m_host.logger().debug(QString("IntelMSR: device ").append(QString::fromStdString(m_sysfsPath.string())).append(m_available ? " found" : " not found"));
+        m_host.logger().debug(QString("IntelMSR: device ").append(QString::fromStdString(m_device.path().string())).append(m_available ? " found" : " not found"));
     }
 
     /*
@@ -385,18 +428,19 @@ private:
         for(const auto& plane : PLANES)
         {
             CpuIntelMSR::VoltageSettings* settings = (message.*plane.m_mutable)();
+            const auto                    device   = m_device.plane(plane.m_name);
 
             // limits in uV: min_value is the maximal undervolt (negative), max_value the maximal overvolt
-            settings->set_max_overvolt(static_cast<quint32>(std::max(0,SysFs::read(attribute(plane,"max_value")).toInt())));
-            settings->set_max_undervolt(static_cast<quint32>(std::max(0,-SysFs::read(attribute(plane,"min_value")).toInt())));
-            settings->set_offset(SysFs::read(attribute(plane,"current_value")).toInt());
-            settings->set_supported(SysFs::read(attribute(plane,"supported")).toUShort() == 1);
+            settings->set_max_overvolt(static_cast<quint32>(std::max(0,device.maxValue())));
+            settings->set_max_undervolt(static_cast<quint32>(std::max(0,-device.minValue())));
+            settings->set_offset(device.offset());
+            settings->set_supported(device.supported());
 
-            // OC lock of the CPU or a write the CPU ignored (an older driver without the attribute: not known)
-            settings->set_locked(SysFs::read(attribute(plane,"locked")).toUShort() == 1);
+            // OC lock of the CPU or a write the CPU ignored
+            settings->set_locked(device.locked());
 
             // Why the plane is (not) offered (an older driver without the attribute: not known)
-            if(const auto status = SysFs::readOptional(attribute(plane,"status")); status.has_value())
+            if(const auto status = device.status(); status.has_value())
             {
                 settings->set_status(status->toStdString());
             }
@@ -409,7 +453,7 @@ private:
      * Why no plane is offered, empty when one is (or an older kernel module tells no states): locked by the BIOS before
      * not verified on the CPU model
      */
-    static QString unavailableReason(const CpuIntelMSR& state)
+    QString unavailableReason(const CpuIntelMSR& state) const
     {
         bool known    = false;
         bool locked   = false;
@@ -441,7 +485,7 @@ private:
 
         if(!verified)
         {
-            const QString model = cpuModelName();
+            const QString model = m_device.cpuModelName();
 
             return QString("Undervolting is not verified on this CPU yet").append(model.isEmpty() ? QString() : QString(" (%1)").arg(model))
                    .append(". The kernel module parameter allow_unverified=1 of legion_intel_msr offers it at your own risk.");
@@ -450,9 +494,6 @@ private:
         return "The CPU has no voltage offsets";
     }
 
-    /*
-     * Write offsets present in the message. Failed write is only logged, the client re-reads the values.
-     */
     /*
      * Only offsets which can be set: plane supported, offset within <-max_undervolt,max_overvolt> (uV).
      * The same rules for set requests (skipped offset is a warning) and for saving of the settings (current state).
@@ -580,7 +621,7 @@ private:
 
             QString error;
 
-            if(!SysFs::write(attribute(plane,"current_value"),(message.*plane.m_settings)().offset(),&error))
+            if(!m_device.plane(plane.m_name).setOffset((message.*plane.m_settings)().offset(),error))
             {
                 const qint32 offset = (message.*plane.m_settings)().offset();
 
@@ -603,9 +644,9 @@ private:
 
 private:
 
-    IModuleHost&                m_host;
-    const std::filesystem::path m_sysfsPath;
-    bool                        m_available = false;
+    IModuleHost&         m_host;
+    const IntelMsrDevice m_device;
+    bool                 m_available = false;
 };
 
 
