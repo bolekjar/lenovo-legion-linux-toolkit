@@ -13,23 +13,62 @@
  * Lenovo Legion Toolkit).
  */
 #include "SysFsDataProvider.h"
+#include "LimitFields.h"
 #include "Drivers/SysFsDriverLegionCpuGpu.h"
 
+#include <CpuPower.pb.h>
+#include <GPUPower.pb.h>
+
 #include <stdexcept>
+#include <vector>
 
 namespace LenovoLegionDaemon::Kit::CpuGpuLimits {
 
 /*
- * Limit read from the firmware, not set when the firmware does not support it
+ * A limit of the firmware in a message: the view of it, the field of the message, the label and the unit of a refused
+ * write
+ */
+template<class View>
+struct Entry {
+    const SysFsDriverLegionCpuGpu::CpuGpu::Limit& (View::*limit)() const;
+    const char* field;
+    const char* label;
+    const char* unit;
+};
+
+template<class View,class Message>
+struct Table {
+    std::vector<Entry<View>> entries;
+};
+
+using CPU = SysFsDriverLegionCpuGpu::CpuGpu::CPU;
+using GPU = SysFsDriverLegionCpuGpu::CpuGpu::GPU;
+
+/*
+ * The limits of CPUPower and GPUPower in the order of Lenovo Legion Toolkit (the order of the writes)
+ */
+inline const Table<CPU,legion::messages::CPUPower> CPU_POWER { {
+    { &CPU::cpuLtpLimit,   "cpu_ltp_limit",   "CPU long term power limit",     "W"  },
+    { &CPU::cpuStpLimit,   "cpu_stp_limit",   "CPU short term power limit",    "W"  },
+    { &CPU::cpuPpLimit,    "cpu_pp_limit",    "CPU peak power limit",          "W"  },
+    { &CPU::cpuClpLimit,   "cpu_clp_limit",   "CPU cross loading power limit", "W"  },
+    { &CPU::apusPptpLimit, "apus_pptp_limit", "APU sPPT power limit",          "W"  },
+    { &CPU::cpuTmpLimit,   "cpu_tmp_limit",   "CPU temperature limit",         "°C" },
+} };
+
+inline const Table<GPU,legion::messages::GPUPower> GPU_POWER { {
+    { &GPU::gpuPowerBoost,       "gpu_power_boost",       "GPU Dynamic Boost",     "W"  },
+    { &GPU::gpuConfigurableTgp,  "gpu_configurable_tgp",  "GPU configurable TGP",  "W"  },
+    { &GPU::gpuTemperatureLimit, "gpu_temperature_limit", "GPU temperature limit", "°C" },
+} };
+
+/*
+ * A limit read from the firmware into the message (the field made only then: not in the message when the firmware
+ * does not support the limit)
  */
 template<class Limit>
 void read(const SysFsDriverLegionCpuGpu::CpuGpu::Limit& firmware,Limit* limit)
 {
-    if(!firmware.exists())
-    {
-        return;
-    }
-
     auto& descriptor = (*limit->mutable_mode_descriptor_map())[static_cast<int>(ThermalMode::Custom)];
 
     limit->set_current_value(firmware.value());
@@ -45,23 +84,27 @@ void read(const SysFsDriverLegionCpuGpu::CpuGpu::Limit& firmware,Limit* limit)
     }
 }
 
+template<class View,class Message>
+void read(const View& view,const Table<View,Message>& table,Message& message)
+{
+    for(const auto& entry : table.entries)
+    {
+        if(const auto& firmware = (view.*entry.limit)(); firmware.exists())
+        {
+            read(firmware,LimitFields::mutableLimit(message,entry.field));
+        }
+    }
+}
+
 /*
  * Write of a limit of the request (only a limit the firmware supports, the request was checked by settable), read back:
  * the kernel driver verifies the write and logs a value the firmware did not apply, the user gets the reason by the
  * batch (an error of the request, the summary of the saved settings). E.g. Legion 5 15ACH6H: the firmware takes the
  * GPU limits of 0 W as not set and returns its default when they are read (ASL WMB4), a bug of the firmware.
  */
-template<class Limit>
-void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionCpuGpu::CpuGpu::Limit& firmware,bool has,const Limit& limit,
-           const QString& label,const QString& unit)
+inline void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionCpuGpu::CpuGpu::Limit& firmware,quint32 value,
+                  const QString& label,const QString& unit)
 {
-    if(!has || !firmware.exists())
-    {
-        return;
-    }
-
-    const quint32 value = limit.current_value();
-
     batch.run(label,[&firmware,&unit,value] {
         firmware.set(value);
 
@@ -91,6 +134,23 @@ void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionCpuGpu::C
 
         throw std::runtime_error(error.toStdString());
     });
+}
+
+/*
+ * The limits of the request the firmware supports, a failed write does not stop the next ones (reported at the end)
+ */
+template<class View,class Message>
+void write(SysFsDataProvider::WriteBatch& batch,const View& view,const Table<View,Message>& table,const Message& request)
+{
+    for(const auto& entry : table.entries)
+    {
+        const auto& firmware = (view.*entry.limit)();
+
+        if(const auto* limit = LimitFields::limit(request,entry.field); limit && firmware.exists())
+        {
+            write(batch,firmware,limit->current_value(),entry.label,entry.unit);
+        }
+    }
 }
 
 }

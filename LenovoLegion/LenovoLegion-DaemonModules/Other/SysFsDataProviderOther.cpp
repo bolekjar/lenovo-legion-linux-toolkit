@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <optional>
 #include <tuple>
+#include <tuple>
 
 
 #include <KitLog.h>
@@ -89,35 +90,21 @@ static const std::vector<std::tuple<legion::messages::OtherSettings::EnableDisab
 
 std::optional<SysFsDriverLegionOther::Other> SysFsDataProviderOther::other() const
 {
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionOther::DRIVER_NAME))
-    {
-        return std::nullopt;
-    }
-
-    return SysFsDriverLegionOther::Other(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
+    return m_sysFsDriverManager->find<SysFsDriverLegionOther>();
 }
 
 /*
  * Fields of the features of the other mode in the message
  */
-static const std::vector<std::pair<legion::messages::OtherSettings::EnableDisableValue* (legion::messages::OtherSettings::*)(),
-                                   const SysFsDriverLegionOther::Other::StandardAttributesCapData00 SysFsDriverLegionOther::Other::*>> OTHER_FIELDS = {
-    { &legion::messages::OtherSettings::mutable_instant_boot_ac,     &SysFsDriverLegionOther::Other::m_instant_boot_ac                 },
-    { &legion::messages::OtherSettings::mutable_instant_boot_usb_pd, &SysFsDriverLegionOther::Other::m_instant_boot_usb_power_delivery },
-    { &legion::messages::OtherSettings::mutable_flip_to_start,       &SysFsDriverLegionOther::Other::m_flip_to_start                   },
-    { &legion::messages::OtherSettings::mutable_over_drive,          &SysFsDriverLegionOther::Other::m_over_drive                      },
+using OtherSwitch = const LegionFirmwareSwitch& (SysFsDriverLegionOther::Other::*)() const;
+
+static const std::vector<std::tuple<legion::messages::OtherSettings::EnableDisableValue* (legion::messages::OtherSettings::*)(),
+                                    OtherSwitch,const char*>> OTHER_FIELDS = {
+    { &legion::messages::OtherSettings::mutable_instant_boot_ac,     &SysFsDriverLegionOther::Other::instantBootAc,               "instant_boot_ac"                 },
+    { &legion::messages::OtherSettings::mutable_instant_boot_usb_pd, &SysFsDriverLegionOther::Other::instantBootUsbPowerDelivery, "instant_boot_usb_power_delivery" },
+    { &legion::messages::OtherSettings::mutable_flip_to_start,       &SysFsDriverLegionOther::Other::flipToStart,                 "flip_to_start"                   },
+    { &legion::messages::OtherSettings::mutable_over_drive,          &SysFsDriverLegionOther::Other::overDrive,                   "over_drive"                      },
 };
-
-/*
- * A feature of the other mode is offered when the firmware marks it supported and writable (capability bits
- * valid = 1, set = 4 of the capability data 00, e.g. 7)
- */
-static bool otherFeatureWritable(const QString& supported)
-{
-    const uint capability = supported.toUInt();
-
-    return (capability & 0x1) && (capability & 0x4);
-}
 
 QByteArray SysFsDataProviderOther::serializeAndGetData()
 {
@@ -143,19 +130,22 @@ QByteArray SysFsDataProviderOther::serializeAndGetData()
         // Legion WMI other mode: instant boot, flip to start, overdrive
         if(const auto features = other())
         {
-            for(const auto& [field,member] : OTHER_FIELDS)
+            /*
+             * A feature is offered when the firmware marks it supported and writable (capability bits valid and set)
+             */
+            for(const auto& [field,member,name] : OTHER_FIELDS)
             {
-                const auto& feature = (*features).*member;
+                const auto& feature = ((*features).*member)();
 
-                if(!feature.m_supported.empty())
+                if(feature.exists())
                 {
                     auto* value = (otherSettingsMsg.*field)();
 
-                    value->set_supported(otherFeatureWritable(getData(feature.m_supported)));
+                    value->set_supported(feature.writable());
 
                     if(value->supported())
                     {
-                        value->set_current(getData(feature.m_current_value).toUShort() == 1);
+                        value->set_current(feature.enabled());
                     }
                 }
             }
@@ -288,17 +278,16 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
         m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,true);
         auto cleanupOther =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,false); });
 
-        for(const auto& [field,member] : OTHER_FIELDS)
+        for(const auto& [field,member,name] : OTHER_FIELDS)
         {
             const auto* value = (otherSettingsMsg.*field)();
 
             if(value->has_current())
             {
-                const auto& feature = (*features).*member;
+                const auto& feature = ((*features).*member)();
 
-                batch.set(feature.m_current_value, value->current(), QString::fromStdString(feature.m_current_value.parent_path().filename().string()));
-                LOG_D(QString("Setting other mode feature ").append(feature.m_current_value.parent_path().filename().c_str())
-                      .append(" to: ").append(QString::number(value->current())));
+                batch.run(name,[&feature,value] { feature.setEnabled(value->current()); });
+                LOG_D(QString("Setting other mode feature ").append(name).append(" to: ").append(QString::number(value->current())));
             }
         }
 
@@ -455,9 +444,7 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
     {
         const auto features = other();
 
-        auto checkOther = [&](legion::messages::OtherSettings::EnableDisableValue* value,
-                              const SysFsDriverLegionOther::Other::StandardAttributesCapData00 SysFsDriverLegionOther::Other::* member,
-                              const char* field) {
+        auto checkOther = [&](legion::messages::OtherSettings::EnableDisableValue* value,OtherSwitch member,const char* field) {
             value->clear_supported();
 
             if(!value->has_current())
@@ -465,8 +452,7 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
                 return false;
             }
 
-            if(!features.has_value() || ((*features).*member).m_supported.empty() ||
-               !otherFeatureWritable(getData(((*features).*member).m_supported)))
+            if(!features.has_value() || !((*features).*member)().writable())
             {
                 skipField(origin,QString(field).append('=').append(QString::number(value->current())),"not supported");
                 return false;
@@ -476,25 +462,25 @@ void SysFsDataProviderOther::settable(legion::messages::OtherSettings &settings,
         };
 
         if(settings.has_instant_boot_ac() &&
-           !checkOther(settings.mutable_instant_boot_ac(),&SysFsDriverLegionOther::Other::m_instant_boot_ac,"instant boot (charger)"))
+           !checkOther(settings.mutable_instant_boot_ac(),&SysFsDriverLegionOther::Other::instantBootAc,"instant boot (charger)"))
         {
             settings.clear_instant_boot_ac();
         }
 
         if(settings.has_instant_boot_usb_pd() &&
-           !checkOther(settings.mutable_instant_boot_usb_pd(),&SysFsDriverLegionOther::Other::m_instant_boot_usb_power_delivery,"instant boot (USB-C)"))
+           !checkOther(settings.mutable_instant_boot_usb_pd(),&SysFsDriverLegionOther::Other::instantBootUsbPowerDelivery,"instant boot (USB-C)"))
         {
             settings.clear_instant_boot_usb_pd();
         }
 
         if(settings.has_flip_to_start() &&
-           !checkOther(settings.mutable_flip_to_start(),&SysFsDriverLegionOther::Other::m_flip_to_start,"flip to start"))
+           !checkOther(settings.mutable_flip_to_start(),&SysFsDriverLegionOther::Other::flipToStart,"flip to start"))
         {
             settings.clear_flip_to_start();
         }
 
         if(settings.has_over_drive() &&
-           !checkOther(settings.mutable_over_drive(),&SysFsDriverLegionOther::Other::m_over_drive,"display overdrive"))
+           !checkOther(settings.mutable_over_drive(),&SysFsDriverLegionOther::Other::overDrive,"display overdrive"))
         {
             settings.clear_over_drive();
         }

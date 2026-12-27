@@ -10,6 +10,7 @@
 #include <Drivers/SysFsDriverLegionCpuGpu.h>
 #include <Drivers/SysFsDriverLegionOther.h>
 #include <CpuGpuLimits.h>
+#include <OtherLimits.h>
 #include <LimitSteps.h>
 
 #include <KitLog.h>
@@ -43,12 +44,7 @@ QByteArray SysFsDataProviderCPUPower::serializeAndGetData()
     {
         const auto cpu = m_sysFsDriverManager->view<SysFsDriverLegionCpu>();
 
-        CpuGpuLimits::read(cpu.cpuLtpLimit(),cpuPower.mutable_cpu_ltp_limit());
-        CpuGpuLimits::read(cpu.cpuStpLimit(),cpuPower.mutable_cpu_stp_limit());
-        CpuGpuLimits::read(cpu.cpuPpLimit(),cpuPower.mutable_cpu_pp_limit());
-        CpuGpuLimits::read(cpu.cpuClpLimit(),cpuPower.mutable_cpu_clp_limit());
-        CpuGpuLimits::read(cpu.apusPptpLimit(),cpuPower.mutable_apus_pptp_limit());
-        CpuGpuLimits::read(cpu.cpuTmpLimit(),cpuPower.mutable_cpu_tmp_limit());
+        CpuGpuLimits::read(cpu,CpuGpuLimits::CPU_POWER,cpuPower);
 
         LimitSteps::fill<legion::messages::CPUPower::Limit>(cpuPower);
 
@@ -56,206 +52,9 @@ QByteArray SysFsDataProviderCPUPower::serializeAndGetData()
     }
 
     try {
-        SysFsDriverLegionOther::Other::CPU cpuControl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
-        SysFsDriverLegionOther::Other::GPU gpuControl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
+        const auto other = m_sysFsDriverManager->view<SysFsDriverLegionOther>();
 
-        /*
-         * STP power limit
-         */
-        if(!cpuControl.m_cpu_stp_limit.m_current_value.empty())
-        {
-            cpuPower.mutable_cpu_stp_limit()->set_current_value(getData(cpuControl.m_cpu_stp_limit.m_current_value).toUInt());
-            setValue(cpuControl.m_cpu_stp_limit.m_default_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },cpuPower.mutable_cpu_stp_limit()->mutable_mode_descriptor_map());
-
-            setValue(cpuControl.m_cpu_stp_limit.m_max_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_max_value(value);
-            },cpuPower.mutable_cpu_stp_limit()->mutable_mode_descriptor_map());
-
-            setValue(cpuControl.m_cpu_stp_limit.m_min_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_min_value(value);
-            },cpuPower.mutable_cpu_stp_limit()->mutable_mode_descriptor_map());
-
-            setValue(cpuControl.m_cpu_stp_limit.m_scalar_increment,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_scalar_increment(value);
-            },cpuPower.mutable_cpu_stp_limit()->mutable_mode_descriptor_map());
-
-            setValue(cpuControl.m_cpu_stp_limit.m_supported,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },cpuPower.mutable_cpu_stp_limit()->mutable_mode_descriptor_map());
-        }
-
-
-        /*
-         * LTP power limit
-         */
-        if(!cpuControl.m_cpu_ltp_limit.m_current_value.empty())
-        {
-            cpuPower.mutable_cpu_ltp_limit()->set_current_value(getData(cpuControl.m_cpu_ltp_limit.m_current_value).toUInt());
-            setValue(cpuControl.m_cpu_ltp_limit.m_default_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },cpuPower.mutable_cpu_ltp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_ltp_limit.m_max_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_max_value(value);
-            },cpuPower.mutable_cpu_ltp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_ltp_limit.m_min_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_min_value(value);
-            },cpuPower.mutable_cpu_ltp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_ltp_limit.m_scalar_increment,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_scalar_increment(value);
-            },cpuPower.mutable_cpu_ltp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_ltp_limit.m_supported,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },cpuPower.mutable_cpu_ltp_limit()->mutable_mode_descriptor_map());
-        }
-
-
-
-        /*
-         * CLP power limit
-         */
-        if(!cpuControl.m_cpu_clp_limit.m_current_value.empty())
-        {
-            cpuPower.mutable_cpu_clp_limit()->set_current_value(getData(cpuControl.m_cpu_clp_limit.m_current_value).toUInt());
-            setValue(cpuControl.m_cpu_clp_limit.m_default_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },cpuPower.mutable_cpu_clp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_clp_limit.m_max_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_max_value(value);
-            },cpuPower.mutable_cpu_clp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_clp_limit.m_min_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_min_value(value);
-            },cpuPower.mutable_cpu_clp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_clp_limit.m_scalar_increment,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_scalar_increment(value);
-            },cpuPower.mutable_cpu_clp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_clp_limit.m_supported,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },cpuPower.mutable_cpu_clp_limit()->mutable_mode_descriptor_map());
-        }
-
-
-
-        /*
-         * TMP power limit
-         */
-        if(!cpuControl.m_cpu_tmp_limit.m_current_value.empty())
-        {
-            cpuPower.mutable_cpu_tmp_limit()->set_current_value(getData(cpuControl.m_cpu_tmp_limit.m_current_value).toUInt());
-            setValue(cpuControl.m_cpu_tmp_limit.m_default_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },cpuPower.mutable_cpu_tmp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_tmp_limit.m_max_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_max_value(value);
-            },cpuPower.mutable_cpu_tmp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_tmp_limit.m_min_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_min_value(value);
-            },cpuPower.mutable_cpu_tmp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_tmp_limit.m_scalar_increment,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_scalar_increment(value);
-            },cpuPower.mutable_cpu_tmp_limit()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_tmp_limit.m_supported,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },cpuPower.mutable_cpu_tmp_limit()->mutable_mode_descriptor_map());
-        }
-
-
-        /*
-         * Peak power limit and APU sPPT (AMD): only when the firmware has them (the kernel driver hides them otherwise,
-         * e.g. on Intel)
-         */
-        const auto readLimit = [&](const SysFsDriverLegionOther::Other::StandardAttributesCapData01& attributes,legion::messages::CPUPower::Limit* limit) {
-            if(attributes.m_current_value.empty())
-            {
-                return;
-            }
-
-            limit->set_current_value(getData(attributes.m_current_value).toUInt());
-            setValue(attributes.m_default_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },limit->mutable_mode_descriptor_map());
-            setValue(attributes.m_max_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_max_value(value);
-            },limit->mutable_mode_descriptor_map());
-            setValue(attributes.m_min_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_min_value(value);
-            },limit->mutable_mode_descriptor_map());
-            setValue(attributes.m_scalar_increment,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_scalar_increment(value);
-            },limit->mutable_mode_descriptor_map());
-            setValue(attributes.m_supported,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },limit->mutable_mode_descriptor_map());
-        };
-
-        readLimit(cpuControl.m_cpu_pp_limit,cpuPower.mutable_cpu_pp_limit());
-        readLimit(cpuControl.m_apus_pptp_limit,cpuPower.mutable_apus_pptp_limit());
-
-
-        /*
-         * PL1 tau
-         */
-        if(!cpuControl.m_cpu_pl1_tau.m_current_value.empty())
-        {
-            cpuPower.mutable_cpu_pl1_tau()->set_current_value(getData(cpuControl.m_cpu_pl1_tau.m_current_value).toUInt());
-            setValue(cpuControl.m_cpu_pl1_tau.m_default_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },cpuPower.mutable_cpu_pl1_tau()->mutable_mode_descriptor_map());
-            setValue(cpuControl.m_cpu_pl1_tau.m_supported,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },cpuPower.mutable_cpu_pl1_tau()->mutable_mode_descriptor_map());
-            setValuesSteps(cpuControl.m_cpu_pl1_tau.m_steps,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,const QList<QString>& values){
-                for (const auto& val : values) {
-                    descriptor.add_steps(val.toUInt());
-                }
-            },cpuPower.mutable_cpu_pl1_tau()->mutable_mode_descriptor_map());
-        }
-
-
-        /*
-         * GPU total on ac
-         */
-        if(!gpuControl.m_gpu_total_onac.m_current_value.empty())
-        {
-            cpuPower.mutable_gpu_total_onac()->set_current_value(getData(gpuControl.m_gpu_total_onac.m_current_value).toUInt());
-            setValue(gpuControl.m_gpu_total_onac.m_default_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },cpuPower.mutable_gpu_total_onac()->mutable_mode_descriptor_map());
-            setValue(gpuControl.m_gpu_total_onac.m_max_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_max_value(value);
-            },cpuPower.mutable_gpu_total_onac()->mutable_mode_descriptor_map());
-            setValue(gpuControl.m_gpu_total_onac.m_min_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_min_value(value);
-            },cpuPower.mutable_gpu_total_onac()->mutable_mode_descriptor_map());
-            setValue(gpuControl.m_gpu_total_onac.m_scalar_increment,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_scalar_increment(value);
-            },cpuPower.mutable_gpu_total_onac()->mutable_mode_descriptor_map());
-            setValue(gpuControl.m_gpu_total_onac.m_supported,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },cpuPower.mutable_gpu_total_onac()->mutable_mode_descriptor_map());
-        }
-
-
-        /*
-         * GPU to CPU dynamic boost
-         */
-        if(!gpuControl.m_gpu_to_cpu_dynamic_boost.m_current_value.empty())
-        {
-            cpuPower.mutable_gpu_to_cpu_dynamic_boost()->set_current_value(getData(gpuControl.m_gpu_to_cpu_dynamic_boost.m_current_value).toUInt());
-            setValue(gpuControl.m_gpu_to_cpu_dynamic_boost.m_default_value,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },cpuPower.mutable_gpu_to_cpu_dynamic_boost()->mutable_mode_descriptor_map());
-            setValue(gpuControl.m_gpu_to_cpu_dynamic_boost.m_supported,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },cpuPower.mutable_gpu_to_cpu_dynamic_boost()->mutable_mode_descriptor_map());
-            setValuesSteps(gpuControl.m_gpu_to_cpu_dynamic_boost.m_steps,[&](legion::messages::CPUPower::Limit::Descriptor &descriptor,const QList<QString>& values){
-                for (const auto& val : values) {
-                    descriptor.add_steps(val.toUInt());
-                }
-            },cpuPower.mutable_gpu_to_cpu_dynamic_boost()->mutable_mode_descriptor_map());
-        }
-
+        OtherLimits::read(other,OtherLimits::CPU_POWER,cpuPower);
     } catch(SysFsDriver::exception_T& ex)
     {
         /*
@@ -308,12 +107,7 @@ QByteArray SysFsDataProviderCPUPower::deserializeAndSetData(const QByteArray &da
 
         WriteBatch batch(*this);
 
-        CpuGpuLimits::write(batch,cpu.cpuLtpLimit(),cpuPower.has_cpu_ltp_limit(),cpuPower.cpu_ltp_limit(),"CPU long term power limit","W");
-        CpuGpuLimits::write(batch,cpu.cpuStpLimit(),cpuPower.has_cpu_stp_limit(),cpuPower.cpu_stp_limit(),"CPU short term power limit","W");
-        CpuGpuLimits::write(batch,cpu.cpuPpLimit(),cpuPower.has_cpu_pp_limit(),cpuPower.cpu_pp_limit(),"CPU peak power limit","W");
-        CpuGpuLimits::write(batch,cpu.cpuClpLimit(),cpuPower.has_cpu_clp_limit(),cpuPower.cpu_clp_limit(),"CPU cross loading power limit","W");
-        CpuGpuLimits::write(batch,cpu.apusPptpLimit(),cpuPower.has_apus_pptp_limit(),cpuPower.apus_pptp_limit(),"APU sPPT power limit","W");
-        CpuGpuLimits::write(batch,cpu.cpuTmpLimit(),cpuPower.has_cpu_tmp_limit(),cpuPower.cpu_tmp_limit(),"CPU temperature limit","°C");
+        CpuGpuLimits::write(batch,cpu,CpuGpuLimits::CPU_POWER,cpuPower);
 
         m_sysFsDriverManager->processAllUdevEvents(100);
 
@@ -321,8 +115,7 @@ QByteArray SysFsDataProviderCPUPower::deserializeAndSetData(const QByteArray &da
         return {};
     }
 
-    SysFsDriverLegionOther::Other::CPU                   cpuControl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
-    SysFsDriverLegionOther::Other::GPU                   gpuControl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
+    const auto other = m_sysFsDriverManager->view<SysFsDriverLegionOther>();
 
     m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,true);
     auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,false); });
@@ -332,33 +125,7 @@ QByteArray SysFsDataProviderCPUPower::deserializeAndSetData(const QByteArray &da
      */
     WriteBatch batch(*this);
 
-    if(cpuPower.has_cpu_tmp_limit()) {
-        batch.set(cpuControl.m_cpu_tmp_limit.m_current_value,cpuPower.cpu_tmp_limit().current_value(),"cpu_tmp_limit");
-    }
-    if(cpuPower.has_cpu_clp_limit()) {
-        batch.set(cpuControl.m_cpu_clp_limit.m_current_value,cpuPower.cpu_clp_limit().current_value(),"cpu_clp_limit");
-    }
-    if(cpuPower.has_cpu_ltp_limit()) {
-        batch.set(cpuControl.m_cpu_ltp_limit.m_current_value,cpuPower.cpu_ltp_limit().current_value(),"cpu_ltp_limit");
-    }
-    if(cpuPower.has_cpu_stp_limit()) {
-        batch.set(cpuControl.m_cpu_stp_limit.m_current_value,cpuPower.cpu_stp_limit().current_value(),"cpu_stp_limit");
-    }
-    if(cpuPower.has_cpu_pp_limit()) {
-        batch.set(cpuControl.m_cpu_pp_limit.m_current_value,cpuPower.cpu_pp_limit().current_value(),"cpu_pp_limit");
-    }
-    if(cpuPower.has_apus_pptp_limit()) {
-        batch.set(cpuControl.m_apus_pptp_limit.m_current_value,cpuPower.apus_pptp_limit().current_value(),"apus_pptp_limit");
-    }
-    if(cpuPower.has_cpu_pl1_tau()) {
-        batch.set(cpuControl.m_cpu_pl1_tau.m_current_value,cpuPower.cpu_pl1_tau().current_value(),"cpu_pl1_tau");
-    }
-    if(cpuPower.has_gpu_total_onac()) {
-        batch.set(gpuControl.m_gpu_total_onac.m_current_value,cpuPower.gpu_total_onac().current_value(),"gpu_total_onac");
-    }
-    if(cpuPower.has_gpu_to_cpu_dynamic_boost()) {
-        batch.set(gpuControl.m_gpu_to_cpu_dynamic_boost.m_current_value,cpuPower.gpu_to_cpu_dynamic_boost().current_value(),"gpu_to_cpu_dynamic_boost");
-    }
+    OtherLimits::write(batch,other,OtherLimits::CPU_POWER,cpuPower);
 
     m_sysFsDriverManager->processAllUdevEvents(100);
 
@@ -387,66 +154,7 @@ void SysFsDataProviderCPUPower::settable(legion::messages::CPUPower &cpuPower, O
      * Peak power limit and APU sPPT: only when the firmware has them (e.g. AMD), a limit the kernel driver does not
      * register is not in the current data and is skipped
      */
-    if(cpuPower.has_cpu_pp_limit()             && !settableLimit(*cpuPower.mutable_cpu_pp_limit(),current.cpu_pp_limit(),mode,origin,"cpu_pp_limit"))                         cpuPower.clear_cpu_pp_limit();
-    if(cpuPower.has_apus_pptp_limit()          && !settableLimit(*cpuPower.mutable_apus_pptp_limit(),current.apus_pptp_limit(),mode,origin,"apus_pptp_limit"))                cpuPower.clear_apus_pptp_limit();
-
-    if(cpuPower.has_cpu_tmp_limit()            && !settableLimit(*cpuPower.mutable_cpu_tmp_limit(),current.cpu_tmp_limit(),mode,origin,"cpu_tmp_limit"))                       cpuPower.clear_cpu_tmp_limit();
-    if(cpuPower.has_cpu_clp_limit()            && !settableLimit(*cpuPower.mutable_cpu_clp_limit(),current.cpu_clp_limit(),mode,origin,"cpu_clp_limit"))                       cpuPower.clear_cpu_clp_limit();
-    if(cpuPower.has_cpu_ltp_limit()            && !settableLimit(*cpuPower.mutable_cpu_ltp_limit(),current.cpu_ltp_limit(),mode,origin,"cpu_ltp_limit"))                       cpuPower.clear_cpu_ltp_limit();
-    if(cpuPower.has_cpu_stp_limit()            && !settableLimit(*cpuPower.mutable_cpu_stp_limit(),current.cpu_stp_limit(),mode,origin,"cpu_stp_limit"))                       cpuPower.clear_cpu_stp_limit();
-    if(cpuPower.has_cpu_pl1_tau()              && !settableLimit(*cpuPower.mutable_cpu_pl1_tau(),current.cpu_pl1_tau(),mode,origin,"cpu_pl1_tau"))                           cpuPower.clear_cpu_pl1_tau();
-    if(cpuPower.has_gpu_total_onac()           && !settableLimit(*cpuPower.mutable_gpu_total_onac(),current.gpu_total_onac(),mode,origin,"gpu_total_onac"))                     cpuPower.clear_gpu_total_onac();
-    if(cpuPower.has_gpu_to_cpu_dynamic_boost() && !settableLimit(*cpuPower.mutable_gpu_to_cpu_dynamic_boost(),current.gpu_to_cpu_dynamic_boost(),mode,origin,"gpu_to_cpu_dynamic_boost")) cpuPower.clear_gpu_to_cpu_dynamic_boost();
-}
-
-void SysFsDataProviderCPUPower::setValue(const std::filesystem::path &path, std::function<void (legion::messages::CPUPower::Limit::Descriptor &, uint)> setter, auto map) const
-{
-    if(!getData(path).trimmed().isEmpty())
-    {
-        auto modeValue = getData(path).split(',');
-
-        for (unsigned int i = 0; i < modeValue.size(); ++i) {
-            auto range = modeValue.at(i).split('=');
-
-            if(range.size() == 2)
-            {
-                setter((*map)[range.at(0).toUInt()],range.at(1).toUInt());
-            }
-            else
-            {
-                THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid power data !").c_str());
-            }
-        }
-    }
-    else
-    {
-        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid power data !").c_str());
-    }
-}
-
-void SysFsDataProviderCPUPower::setValuesSteps(const std::filesystem::path &path, std::function<void (legion::messages::CPUPower::Limit::Descriptor &, const QList<QString> &)> setter, auto map) const
-{
-    if(!getData(path).trimmed().isEmpty())
-    {
-        auto modeValue = getData(path).split(',');
-
-        for (unsigned int i = 0; i < modeValue.size(); ++i) {
-            auto range = modeValue.at(i).split('=');
-
-            if(range.size() == 2)
-            {
-                setter((*map)[range.at(0).toUInt()],range.at(1).split("|"));
-            }
-            else
-            {
-                THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid power data !").c_str());
-            }
-        }
-    }
-    else
-    {
-        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid power data !").c_str());
-    }
+    settableLimits(cpuPower,current,mode,origin);
 }
 
 

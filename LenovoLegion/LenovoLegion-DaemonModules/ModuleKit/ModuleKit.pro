@@ -39,6 +39,8 @@ HEADERS += \
     SysFsDataProvider.h \
     ProviderModule.h \
     CpuGpuLimits.h \
+    LimitFields.h \
+    OtherLimits.h \
     DgpuPolicy.h \
     FileIO.h \
     PciAddress.h \

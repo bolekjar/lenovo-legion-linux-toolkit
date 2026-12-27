@@ -38,7 +38,7 @@ SysFsDataProviderFanOption::FullSpeed SysFsDataProviderFanOption::fullSpeed() co
     /*
      * Other mode (throws DRIVER_NOT_AVAILABLE when it is not loaded)
      */
-    return { LegionFirmwareSwitch(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME),"fan_full_speed"),SysFsDriverLegionOther::DRIVER_NAME };
+    return { m_sysFsDriverManager->view<SysFsDriverLegionOther>().fanFullSpeed(),SysFsDriverLegionOther::DRIVER_NAME };
 }
 
 QByteArray SysFsDataProviderFanOption::serializeAndGetData()

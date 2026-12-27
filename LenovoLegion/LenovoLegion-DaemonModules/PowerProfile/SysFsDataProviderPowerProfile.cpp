@@ -52,18 +52,19 @@ QByteArray SysFsDataProviderPowerProfile::serializeAndGetData()
          * Custom mode by Fn+Q: a feature of the other mode, which the older firmware does not have (e.g. Legion 5
          * 15IAH7H: no legion-wmi-other); not shown by the kernel driver when the firmware does not have it
          */
-        if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionOther::DRIVER_NAME) ||
-           SysFsDriverLegionOther::Other(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME)).m_god_mode_fnq_switchable.m_supported.empty())
+        const auto other = m_sysFsDriverManager->find<SysFsDriverLegionOther>();
+
+        if(!other || !other->godModeFnqSwitchable().exists())
         {
             powerProfile.mutable_custom_fnq_enabled()->set_supported(false);
         }
         else
         {
-            SysFsDriverLegionOther::Other otherInOther(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
+            const auto& fnq = other->godModeFnqSwitchable();
 
-            powerProfile.mutable_custom_fnq_enabled()->set_supported(getData(otherInOther.m_god_mode_fnq_switchable.m_supported).toShort() > 0);
-            powerProfile.mutable_custom_fnq_enabled()->set_current_value(getData(otherInOther.m_god_mode_fnq_switchable.m_current_value).toShort() == 1);
-            powerProfile.mutable_custom_fnq_enabled()->set_default_value(getData(otherInOther.m_god_mode_fnq_switchable.m_default_value).toShort() == 1);
+            powerProfile.mutable_custom_fnq_enabled()->set_supported(fnq.supported());
+            powerProfile.mutable_custom_fnq_enabled()->set_current_value(fnq.enabled());
+            powerProfile.mutable_custom_fnq_enabled()->set_default_value(fnq.enabledByDefault());
         }
 
         for(const auto profile : supportedProfiles())
@@ -126,9 +127,7 @@ QByteArray SysFsDataProviderPowerProfile::deserializeAndSetData(const QByteArray
      */
     if(powerProfile.has_custom_fnq_enabled())
     {
-        SysFsDriverLegionOther::Other otherInOther(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
-
-        setData(otherInOther.m_god_mode_fnq_switchable.m_current_value, powerProfile.custom_fnq_enabled().current_value());
+        m_sysFsDriverManager->view<SysFsDriverLegionOther>().godModeFnqSwitchable().setEnabled(powerProfile.custom_fnq_enabled().current_value());
     }
 
     return {};
@@ -251,9 +250,7 @@ void SysFsDataProviderPowerProfile::settable(legion::messages::PowerProfile &pro
         {
             profile.clear_custom_fnq_enabled();
         }
-        else if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionOther::DRIVER_NAME) ||
-                SysFsDriverLegionOther::Other(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME)).m_god_mode_fnq_switchable.m_supported.empty() ||
-                getData(SysFsDriverLegionOther::Other(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME)).m_god_mode_fnq_switchable.m_supported).toShort() <= 0)
+        else if(const auto other = m_sysFsDriverManager->find<SysFsDriverLegionOther>(); !other || !other->godModeFnqSwitchable().supported())
         {
             skipField(origin,QString("custom Fn+Q=").append(QString::number(profile.custom_fnq_enabled().current_value())),"not supported");
             profile.clear_custom_fnq_enabled();

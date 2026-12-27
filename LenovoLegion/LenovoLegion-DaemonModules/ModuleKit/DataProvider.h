@@ -20,6 +20,7 @@
 
 #include "SysFsDriver.h"
 #include "KitMessage.h"
+#include "LimitFields.h"
 
 #include <IModuleHost.h>
 
@@ -167,6 +168,29 @@ protected:
         }
 
         return true;
+    }
+
+    /*
+     * settableLimit() of all limits of the message (the fields of the type Message::Limit, in the order of the field
+     * numbers), a limit without a settable value is removed
+     */
+    template<class Message>
+    void settableLimits(Message& message,const Message& current,int mode,Origin origin) const
+    {
+        LimitFields::forEach<Message>([&](const std::string& name) {
+            if(!LimitFields::limit(message,name))
+            {
+                return;
+            }
+
+            const auto* hardware = LimitFields::limit(current,name);
+
+            if(!settableLimit(*LimitFields::mutableLimit(message,name),hardware ? *hardware : Message::Limit::default_instance(),mode,origin,
+                              QString::fromStdString(name)))
+            {
+                message.GetReflection()->ClearField(&message,LimitFields::requiredField<Message>(name));
+            }
+        });
     }
 
     /*

@@ -10,6 +10,7 @@
 #include <Drivers/SysFsDriverLegionCpuGpu.h>
 #include <Drivers/SysFsDriverLegionOther.h>
 #include <CpuGpuLimits.h>
+#include <OtherLimits.h>
 #include <LimitSteps.h>
 
 #include <GPUPower.pb.h>
@@ -42,9 +43,7 @@ QByteArray SysFsDataProviderGPUPower::serializeAndGetData()
     {
         const auto gpu = m_sysFsDriverManager->view<SysFsDriverLegionGpu>();
 
-        CpuGpuLimits::read(gpu.gpuPowerBoost(),power.mutable_gpu_power_boost());
-        CpuGpuLimits::read(gpu.gpuConfigurableTgp(),power.mutable_gpu_configurable_tgp());
-        CpuGpuLimits::read(gpu.gpuTemperatureLimit(),power.mutable_gpu_temperature_limit());
+        CpuGpuLimits::read(gpu,CpuGpuLimits::GPU_POWER,power);
 
         power.set_ctgp_offset(true);
 
@@ -55,126 +54,9 @@ QByteArray SysFsDataProviderGPUPower::serializeAndGetData()
 
 
     try {
-        SysFsDriverLegionOther::Other::GPU gpuControl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
+        const auto other = m_sysFsDriverManager->view<SysFsDriverLegionOther>();
 
-        auto setValue = [](const std::filesystem::path& path,std::function<void (legion::messages::GPUPower::Limit::Descriptor &descriptor,uint value)> setter,auto map)
-        {
-
-            if(!getData(path).trimmed().isEmpty())
-            {
-                auto modeValue = getData(path).split(',');
-
-                for (unsigned int i = 0; i < modeValue.size(); ++i) {
-                    auto range = modeValue.at(i).split('=');
-
-                    if(range.size() == 2)
-                    {
-                        setter((*map)[range.at(0).toUInt()],range.at(1).toUInt());
-                    }
-                    else
-                    {
-                        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid CPU power data !").c_str());
-                    }
-                }
-            }
-            else
-            {
-                THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid CPU power data !").c_str());
-            }
-        };
-
-        auto setValuesSteps = [](const std::filesystem::path& path,std::function<void (legion::messages::GPUPower::Limit::Descriptor &descriptor,const QList<QString>& values)> setter,auto map)
-        {
-
-            if(!getData(path).trimmed().isEmpty())
-            {
-                auto modeValue = getData(path).split(',');
-
-                for (unsigned int i = 0; i < modeValue.size(); ++i) {
-                    auto range = modeValue.at(i).split('=');
-
-                    if(range.size() == 2)
-                    {
-                        setter((*map)[range.at(0).toUInt()],range.at(1).split("|"));
-                    }
-                    else
-                    {
-                        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid CPU power data !").c_str());
-                    }
-                }
-            }
-            else
-            {
-                THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid CPU power data !").c_str());
-            }
-        };
-
-
-
-        if(!gpuControl.m_gpu_power_boost.m_current_value.empty())
-        {
-            power.mutable_gpu_power_boost()->set_current_value(static_cast<quint8>(getData(gpuControl.m_gpu_power_boost.m_current_value).toUShort()));
-            setValue(gpuControl.m_gpu_power_boost.m_default_value,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },power.mutable_gpu_power_boost()->mutable_mode_descriptor_map());
-            setValue(gpuControl.m_gpu_power_boost.m_supported,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },power.mutable_gpu_power_boost()->mutable_mode_descriptor_map());
-            setValuesSteps(gpuControl.m_gpu_power_boost.m_steps,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,const QList<QString>& values){
-                for (const auto& val : values) {
-                    descriptor.add_steps(val.toUInt());
-                }
-            },power.mutable_gpu_power_boost()->mutable_mode_descriptor_map());
-        }
-
-
-
-        if(!gpuControl.m_gpu_configurable_tgp.m_current_value.empty())
-        {
-            power.mutable_gpu_configurable_tgp()->set_current_value(static_cast<quint8>(getData(gpuControl.m_gpu_configurable_tgp.m_current_value).toUShort()));
-            setValue(gpuControl.m_gpu_configurable_tgp.m_default_value,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },power.mutable_gpu_configurable_tgp()->mutable_mode_descriptor_map());
-            setValue(gpuControl.m_gpu_configurable_tgp.m_supported,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },power.mutable_gpu_configurable_tgp()->mutable_mode_descriptor_map());
-            setValuesSteps(gpuControl.m_gpu_configurable_tgp.m_steps,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,const QList<QString>& values){
-                for (const auto& val : values) {
-                    descriptor.add_steps(val.toUInt());
-                }
-            },power.mutable_gpu_configurable_tgp()->mutable_mode_descriptor_map());
-        }
-
-
-
-
-        if(!gpuControl.m_gpu_temperature_limit.m_current_value.empty())
-        {
-            power.mutable_gpu_temperature_limit()->set_current_value(static_cast<quint8>(getData(gpuControl.m_gpu_temperature_limit.m_current_value).toUShort()));
-            setValue(gpuControl.m_gpu_temperature_limit.m_default_value,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_default_value(value);
-            },power.mutable_gpu_temperature_limit()->mutable_mode_descriptor_map());
-
-            setValue(gpuControl.m_gpu_temperature_limit.m_max_value,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_max_value(value);
-            },power.mutable_gpu_temperature_limit()->mutable_mode_descriptor_map());
-
-            setValue(gpuControl.m_gpu_temperature_limit.m_min_value,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_min_value(value);
-            },power.mutable_gpu_temperature_limit()->mutable_mode_descriptor_map());
-
-            setValue(gpuControl.m_gpu_temperature_limit.m_scalar_increment,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_scalar_increment(value);
-            },power.mutable_gpu_temperature_limit()->mutable_mode_descriptor_map());
-
-            setValue(gpuControl.m_gpu_temperature_limit.m_supported,[&](legion::messages::GPUPower::Limit::Descriptor &descriptor,uint value){
-                descriptor.set_supported(value);
-            },power.mutable_gpu_temperature_limit()->mutable_mode_descriptor_map());
-        }
-
-
-
-
+        OtherLimits::read(other,OtherLimits::GPU_POWER,power);
     } catch(SysFsDriver::exception_T& ex)
     {
         /*
@@ -227,9 +109,7 @@ QByteArray SysFsDataProviderGPUPower::deserializeAndSetData(const QByteArray &da
 
         WriteBatch batch(*this);
 
-        CpuGpuLimits::write(batch,gpu.gpuPowerBoost(),power.has_gpu_power_boost(),power.gpu_power_boost(),"GPU Dynamic Boost","W");
-        CpuGpuLimits::write(batch,gpu.gpuConfigurableTgp(),power.has_gpu_configurable_tgp(),power.gpu_configurable_tgp(),"GPU configurable TGP","W");
-        CpuGpuLimits::write(batch,gpu.gpuTemperatureLimit(),power.has_gpu_temperature_limit(),power.gpu_temperature_limit(),"GPU temperature limit","°C");
+        CpuGpuLimits::write(batch,gpu,CpuGpuLimits::GPU_POWER,power);
 
         m_sysFsDriverManager->processAllUdevEvents(100);
 
@@ -237,7 +117,7 @@ QByteArray SysFsDataProviderGPUPower::deserializeAndSetData(const QByteArray &da
         return {};
     }
 
-    SysFsDriverLegionOther::Other::GPU gpuControl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
+    const auto other = m_sysFsDriverManager->view<SysFsDriverLegionOther>();
 
     m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,true);
     auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,false); });
@@ -247,15 +127,7 @@ QByteArray SysFsDataProviderGPUPower::deserializeAndSetData(const QByteArray &da
      */
     WriteBatch batch(*this);
 
-    if(power.has_gpu_power_boost()) {
-        batch.set(gpuControl.m_gpu_power_boost.m_current_value,power.gpu_power_boost().current_value(),"gpu_power_boost");
-    }
-    if(power.has_gpu_configurable_tgp()) {
-        batch.set(gpuControl.m_gpu_configurable_tgp.m_current_value,power.gpu_configurable_tgp().current_value(),"gpu_configurable_tgp");
-    }
-    if(power.has_gpu_temperature_limit()) {
-        batch.set(gpuControl.m_gpu_temperature_limit.m_current_value,power.gpu_temperature_limit().current_value(),"gpu_temperature_limit");
-    }
+    OtherLimits::write(batch,other,OtherLimits::GPU_POWER,power);
 
     m_sysFsDriverManager->processAllUdevEvents(100);
 
@@ -283,9 +155,7 @@ void SysFsDataProviderGPUPower::settable(legion::messages::GPUPower &gpuPower, O
      */
     const auto current = parseMessage<legion::messages::GPUPower>(serializeAndGetData());
 
-    if(gpuPower.has_gpu_power_boost()       && !settableLimit(*gpuPower.mutable_gpu_power_boost(),current.gpu_power_boost(),mode,origin,"gpu_power_boost"))             gpuPower.clear_gpu_power_boost();
-    if(gpuPower.has_gpu_configurable_tgp()  && !settableLimit(*gpuPower.mutable_gpu_configurable_tgp(),current.gpu_configurable_tgp(),mode,origin,"gpu_configurable_tgp"))   gpuPower.clear_gpu_configurable_tgp();
-    if(gpuPower.has_gpu_temperature_limit() && !settableLimit(*gpuPower.mutable_gpu_temperature_limit(),current.gpu_temperature_limit(),mode,origin,"gpu_temperature_limit")) gpuPower.clear_gpu_temperature_limit();
+    settableLimits(gpuPower,current,mode,origin);
 }
 
 

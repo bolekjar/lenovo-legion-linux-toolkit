@@ -10,8 +10,14 @@
  */
 #include <DgpuPolicy.h>
 #include <FileIO.h>
+#include <OtherLimits.h>
+#include <CpuGpuLimits.h>
+#include <LimitFields.h>
+#include <CpuPower.pb.h>
+#include <GPUPower.pb.h>
 #include <PciAddress.h>
 #include <SysFsDriver.h>
+#include <SysFsDataProvider.h>
 #include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverIGpuFrequency.h>
 #include <Drivers/SysFsDriverPcieAspm.h>
@@ -19,6 +25,7 @@
 #include <Drivers/LegionFirmwareSwitch.h>
 #include <Drivers/SysFsDriverLegionCpuGpu.h>
 #include <Drivers/SysFsDriverLegionFanMode.h>
+#include <Drivers/SysFsDriverLegionOther.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -66,6 +73,15 @@ public:
 };
 
 }
+
+/*
+ * A provider for a WriteBatch (the writes which succeed do not use it)
+ */
+class WriteBatchProvider : public SysFsDataProvider
+{
+public:
+    WriteBatchProvider() : SysFsDataProvider(nullptr,0) {}
+};
 
 class ModuleKitTest : public QObject
 {
@@ -334,6 +350,123 @@ private slots:
         QVERIFY(gameZone.dgpu().present());
         QVERIFY(!gameZone.dgpu().withoutSubsystem());
         QCOMPARE(gameZone.dgpu().address(),PciAddress::parse("0000:02:00.0"));
+    }
+
+    void legionOther()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "other";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        // 16IAX10H: a limit with a range, a limit with the steps of the firmware, a switch
+        for(const auto& [key,value] : std::initializer_list<std::pair<const char*,const char*>> {
+                { "cpu_ltp_limitcurrent_value", "90" }, { "cpu_ltp_limitdefault_value", "1=55,2=90,3=145,255=90,224=160" },
+                { "cpu_ltp_limitmin_value", "1=50,2=50,3=50,255=50,224=50" }, { "cpu_ltp_limitmax_value", "1=165,2=165,3=165,255=165,224=165" },
+                { "cpu_ltp_limitscalar_increment", "1=1,2=1,3=1,255=1,224=1" }, { "cpu_ltp_limitsupported", "1=1,2=1,3=1,255=7,224=1" },
+                { "cpu_ltp_limitsteps", "1=,2=,3=,255=,224=" },
+                { "cpu_pl1_taucurrent_value", "56" }, { "cpu_pl1_taudefault_value", "1=56,2=56,3=56,255=56,224=56" },
+                { "cpu_pl1_taumin_value", "1=0,2=0,3=0,255=0,224=0" }, { "cpu_pl1_taumax_value", "1=0,2=0,3=0,255=0,224=0" },
+                { "cpu_pl1_tauscalar_increment", "1=0,2=0,3=0,255=0,224=0" }, { "cpu_pl1_tausupported", "1=1025,2=1025,3=1025,255=1031,224=1025" },
+                { "cpu_pl1_tausteps", "1=,2=,3=,255=20|24|28|32,224=" },
+                { "god_mode_fnq_switchablecurrent_value", "1" }, { "god_mode_fnq_switchabledefault_value", "0" },
+                { "god_mode_fnq_switchablesupported", "7" } })
+        {
+            writeFile(root / key,QByteArray(value) + "\n");
+            descriptor[key] = root / key;
+        }
+
+        const SysFsDriverLegionOther::Other other(descriptor);
+
+        QVERIFY(other.cpuLtpLimit().exists());
+        QVERIFY(!other.cpuPpLimit().exists());
+        QCOMPARE(other.cpuLtpLimit().value(),90u);
+        QCOMPARE(other.cpuLtpLimit().defaults().at(ThermalMode::Extreme),160u);
+        QCOMPARE(other.cpuLtpLimit().capabilities().at(ThermalMode::Custom),7u);
+        QVERIFY(other.cpuLtpLimit().steps().at(ThermalMode::Custom).isEmpty());     // "<mode>=": no steps
+        QCOMPARE(other.cpuPl1Tau().steps().at(ThermalMode::Custom),(QList<quint32>{20,24,28,32}));
+        QVERIFY(other.cpuPl1Tau().steps().at(ThermalMode::Quiet).isEmpty());
+
+        QVERIFY(other.godModeFnqSwitchable().writable());
+        QVERIFY(other.godModeFnqSwitchable().enabled());
+        QVERIFY(!other.flipToStart().exists());
+
+        // The limits in the message: the range or the steps, not both
+        legion::messages::CPUPower cpuPower;
+
+        OtherLimits::read(other,OtherLimits::CPU_POWER,cpuPower);
+
+        QVERIFY(!cpuPower.has_cpu_pp_limit());
+
+        const auto& ltp = cpuPower.cpu_ltp_limit().mode_descriptor_map().at(255);
+
+        QCOMPARE(cpuPower.cpu_ltp_limit().current_value(),90u);
+        QCOMPARE(ltp.default_value(),90u);
+        QCOMPARE(ltp.min_value(),50u);
+        QCOMPARE(ltp.max_value(),165u);
+        QCOMPARE(ltp.scalar_increment(),1u);
+        QCOMPARE(ltp.supported(),7u);
+        QCOMPARE(ltp.steps_size(),0);
+
+        const auto& tau = cpuPower.cpu_pl1_tau().mode_descriptor_map().at(255);
+
+        QVERIFY(!tau.has_min_value());
+        QVERIFY(!tau.has_max_value());
+        QVERIFY(!tau.has_scalar_increment());
+        QCOMPARE(tau.supported(),1031u);
+        QCOMPARE(tau.steps_size(),4);
+        QCOMPARE(cpuPower.cpu_pl1_tau().mode_descriptor_map().at(1).steps_size(),0);
+
+        // The written limits by the table (a limit not in the request is not written)
+        writeFile(root / "cpu_pl1_taucurrent_value","56\n");
+
+        legion::messages::CPUPower request;
+
+        request.mutable_cpu_ltp_limit()->set_current_value(120);
+
+        {
+            WriteBatchProvider provider;
+            SysFsDataProvider::WriteBatch batch(provider);
+
+            OtherLimits::write(batch,other,OtherLimits::CPU_POWER,request);
+        }
+
+        QCOMPARE(readFile(root / "cpu_ltp_limitcurrent_value"),QByteArray("120"));
+        QCOMPARE(readFile(root / "cpu_pl1_taucurrent_value"),QByteArray("56\n"));
+
+        other.cpuLtpLimit().set(100);
+        QCOMPARE(readFile(root / "cpu_ltp_limitcurrent_value"),QByteArray("100"));
+
+        // Another format
+        writeFile(root / "cpu_ltp_limitdefault_value","90\n");
+        QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
+        writeFile(root / "cpu_ltp_limitdefault_value","\n");
+        QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
+    }
+
+    void limitTables()
+    {
+        // Every field of the tables is a limit of the message
+        auto check = [](const auto& table,auto message) {
+            for(const auto& entry : table.entries)
+            {
+                QVERIFY2(LimitFields::field<decltype(message)>(entry.field),entry.field);
+            }
+        };
+
+        check(OtherLimits::CPU_POWER,legion::messages::CPUPower());
+        check(OtherLimits::GPU_POWER,legion::messages::GPUPower());
+        check(CpuGpuLimits::CPU_POWER,legion::messages::CPUPower());
+        check(CpuGpuLimits::GPU_POWER,legion::messages::GPUPower());
+
+        QVERIFY(!LimitFields::field<legion::messages::CPUPower>("cpu_no_limit"));
+        QVERIFY_THROWS_EXCEPTION(std::logic_error,LimitFields::requiredField<legion::messages::GPUPower>("ctgp_offset"));
+
+        // All limits of the message
+        QStringList names;
+
+        LimitFields::forEach<legion::messages::GPUPower>([&names](const std::string& name) { names.append(QString::fromStdString(name)); });
+
+        QCOMPARE(names,(QStringList{"gpu_configurable_tgp","gpu_power_boost","gpu_temperature_limit"}));
     }
 
     void legionCpuGpu()

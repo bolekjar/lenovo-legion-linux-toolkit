@@ -8,6 +8,8 @@
 
 #include "SysFsDriverLegionOther.h"
 
+#include "../DataProvider.h"
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 #include <QTextStream>
@@ -132,6 +134,76 @@ void SysFsDriverLegionOther::handleKernelEvent(const KernelEvent::Event &event)
         }
     }
 
+}
+
+
+namespace {
+
+/*
+ * "<mode>=<value>,...", each value by the parser
+ */
+template<class Value,class Parse>
+std::map<ThermalMode,Value> modes(const std::filesystem::path& path,Parse parse)
+{
+    const QString text = FileIO::read(path);
+
+    if(text.trimmed().isEmpty())
+    {
+        THROW_EXCEPTION(DataProvider::exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid power data !").c_str());
+    }
+
+    std::map<ThermalMode,Value> values;
+
+    for(const auto& pair : text.split(','))
+    {
+        const auto modeValue = pair.split('=');
+
+        if(modeValue.size() != 2)
+        {
+            THROW_EXCEPTION(DataProvider::exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid power data !").c_str());
+        }
+
+        values[static_cast<ThermalMode>(modeValue.at(0).toUInt())] = parse(modeValue.at(1));
+    }
+
+    return values;
+}
+
+std::map<ThermalMode,quint32> numbers(const std::filesystem::path& path)
+{
+    return modes<quint32>(path,[](const QString& value) { return value.toUInt(); });
+}
+
+}
+
+quint32 SysFsDriverLegionOther::Other::Limit::value() const
+{
+    return FileIO::read(m_current_value).toUInt();
+}
+
+void SysFsDriverLegionOther::Other::Limit::set(quint32 value) const
+{
+    FileIO::write(m_current_value,value);
+}
+
+SysFsDriverLegionOther::Other::Limit::Modes<quint32> SysFsDriverLegionOther::Other::Limit::defaults() const     { return numbers(m_default_value); }
+SysFsDriverLegionOther::Other::Limit::Modes<quint32> SysFsDriverLegionOther::Other::Limit::minValues() const    { return numbers(m_min_value); }
+SysFsDriverLegionOther::Other::Limit::Modes<quint32> SysFsDriverLegionOther::Other::Limit::maxValues() const    { return numbers(m_max_value); }
+SysFsDriverLegionOther::Other::Limit::Modes<quint32> SysFsDriverLegionOther::Other::Limit::increments() const   { return numbers(m_scalar_increment); }
+SysFsDriverLegionOther::Other::Limit::Modes<quint32> SysFsDriverLegionOther::Other::Limit::capabilities() const { return numbers(m_supported); }
+
+SysFsDriverLegionOther::Other::Limit::Modes<QList<quint32>> SysFsDriverLegionOther::Other::Limit::steps() const
+{
+    return modes<QList<quint32>>(m_steps,[](const QString& value) {
+        QList<quint32> steps;
+
+        for(const auto& step : value.split('|',Qt::SkipEmptyParts))
+        {
+            steps.append(step.toUInt());
+        }
+
+        return steps;
+    });
 }
 
 }
