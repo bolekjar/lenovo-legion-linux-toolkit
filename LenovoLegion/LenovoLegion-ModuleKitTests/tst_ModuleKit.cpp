@@ -81,9 +81,29 @@ public:
 
     void init() override
     {
+        clean();
+
+        // The hardware is not there: not available with the reason
+        if(!std::filesystem::exists(std::filesystem::path(m_path) / "device"))
+        {
+            setNotAvailable("no device");
+            return;
+        }
+
         m_descriptor["required"] = std::filesystem::path(m_path) / "required";
         m_descriptor["optional"] = std::filesystem::path(m_path) / "optional";
     }
+
+    QSet<QString> requiredKeys() const override { return { "required" }; }
+};
+
+// A driver with required keys which finds nothing and does not tell why (a bug of the driver)
+class SilentDriver : public SysFsDriver
+{
+public:
+    SilentDriver() : SysFsDriver("__silent__","/nonexistent") {}
+
+    void init() override { clean(); }
 
     QSet<QString> requiredKeys() const override { return { "required" }; }
 };
@@ -210,7 +230,9 @@ private slots:
     {
         FakeDriver driver(m_dir.path().toStdString());
 
+        writeFile(std::filesystem::path(m_dir.path().toStdString()) / "device","1");
         driver.init();
+        QVERIFY(driver.notAvailableReason().isEmpty());
 
         // Only the required part has to exist
         writeFile(std::filesystem::path(m_dir.path().toStdString()) / "required","1");
@@ -218,6 +240,35 @@ private slots:
 
         std::filesystem::remove(std::filesystem::path(m_dir.path().toStdString()) / "required");
         QVERIFY_THROWS_EXCEPTION(SysFsDriver::exception_T,driver.validate());
+    }
+
+    void notAvailable()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "notavailable";
+
+        std::filesystem::create_directories(root);
+
+        // Not there with the reason: nothing to validate, not loaded, not an error
+        FakeDriver driver(root);
+
+        driver.init();
+        QCOMPARE(driver.notAvailableReason(),QString("no device"));
+        driver.validate();
+        QVERIFY(!driver.isLoaded());
+
+        // Found again: the reason removed, the required keys validated
+        writeFile(root / "device","1");
+        writeFile(root / "required","1");
+        driver.init();
+        QVERIFY(driver.notAvailableReason().isEmpty());
+        driver.validate();
+        QVERIFY(driver.isLoaded());
+
+        // Nothing found without a reason: an error (the required keys are missing)
+        SilentDriver silent;
+
+        silent.init();
+        QVERIFY_THROWS_EXCEPTION(SysFsDriver::exception_T,silent.validate());
     }
 
     void pciAddress()

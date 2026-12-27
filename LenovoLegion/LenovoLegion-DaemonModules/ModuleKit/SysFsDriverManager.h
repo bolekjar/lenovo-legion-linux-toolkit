@@ -98,7 +98,18 @@ public:
         return std::optional<typename Driver::View>(makeView<Driver>());
     }
 
+    /*
+     * Why the driver is not available (SysFsDriver::notAvailableReason), empty when it is or does not tell it
+     */
+    template<class Driver>
+    QString notAvailableReason() const
+    {
+        return isLoaded(Driver::DRIVER_NAME) ? QString() : notAvailableReason(Driver::DRIVER_NAME);
+    }
+
 private:
+
+    QString notAvailableReason(const QString& driverName) const;
 
     template<class Driver>
     typename Driver::View makeView() const

@@ -83,6 +83,13 @@ public:
      * optional parts tells only the required ones, its view asks for the others (ModulesDesign.md 2.7)
      */
     virtual QSet<QString> requiredKeys() const;
+
+    /*
+     * Why the driver is not available, empty when it was found (or a driver which does not tell it): set by init() when
+     * the hardware or the kernel driver is not there, an expected state, not an error (e.g. the dGPU switched off in the
+     * BIOS); validate() checks nothing then, the manager logs it as debug. clean() removes it.
+     */
+    const QString& notAvailableReason() const { return m_notAvailableReason; }
     virtual void handleKernelEvent(const KernelEvent::Event& event);
     virtual void blockKernelEvent(bool block);
 
@@ -106,6 +113,9 @@ protected:
      */
     void addKernelEventFilter(const KernelEvent::Filter& filter);
 
+    // init(): the hardware or the kernel driver is not there (the descriptor stays empty), why
+    void setNotAvailable(const QString& reason);
+
 protected:
 
     DescriptorType          m_descriptor;
@@ -126,6 +136,7 @@ private:
 
     EventSink                   m_sink;
     QVector<KernelEvent::Filter> m_filters;
+    QString                     m_notAvailableReason;
 };
 
 }

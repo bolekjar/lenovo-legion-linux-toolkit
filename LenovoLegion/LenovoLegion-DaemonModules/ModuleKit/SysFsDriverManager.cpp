@@ -185,6 +185,11 @@ void SysFsDriverManager::initDriver(SysFsDriver &driver)
     try {
         driver.init();
         driver.validate();
+
+        if(!driver.notAvailableReason().isEmpty())
+        {
+            LOG_D(QString("Driver ").append(driver.m_name).append(" not available: ").append(driver.notAvailableReason()));
+        }
     } catch (const Exception& ex) {
         LOG_E(QString("Driver ").append(driver.m_name).append(" initialization failed (").append(ex.what()).append("), driver is not available"));
         driver.clean();
@@ -265,6 +270,11 @@ void SysFsDriverManager::blockKernelEvent(const QString &driverName, bool block)
 void SysFsDriverManager::refreshDriver(const QString &driverName)
 {
     initDriver(driver(driverName));
+}
+
+QString SysFsDriverManager::notAvailableReason(const QString &driverName) const
+{
+    return driver(driverName).notAvailableReason();
 }
 
 const SysFsDriver::DescriptorType &SysFsDriverManager::getDriverDesriptor(const QString &driverName) const

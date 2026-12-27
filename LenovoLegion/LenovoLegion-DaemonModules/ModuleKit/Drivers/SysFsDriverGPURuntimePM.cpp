@@ -79,8 +79,10 @@ void SysFsDriverGPURuntimePM::init()
         m_descriptor["proc"] = "/proc";
 
         LOG_D(QString("Discrete NVIDIA GPU found: ") + device.c_str());
-        break;
+        return;
     }
+
+    setNotAvailable("No discrete NVIDIA GPU on the PCI bus (switched off in the BIOS, the GPU mode iGPU only or removed)");
 }
 
 void SysFsDriverGPURuntimePM::handleKernelEvent(const KernelEvent::Event &event)

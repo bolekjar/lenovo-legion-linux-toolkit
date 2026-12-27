@@ -177,6 +177,10 @@ Rules:
 - **Required and optional parts:** the driver tells its required keys (`requiredKeys()`), `validate()` checks only them;
   an optional part (e.g. the files of the NVIDIA driver) is asked by the view (`hasNvidiaDriver()`), not by the presence
   of a key in the descriptor.
+- **Not there is not an error:** a driver whose hardware or kernel driver is not there (e.g. the dGPU switched off in
+  the BIOS) says why in `init()` (`setNotAvailable(reason)`): `validate()` checks nothing, the manager logs it as debug,
+  the provider may give the reason to the GUI (`drivers().notAvailableReason<Driver>()`, `Module::NotAvailable`). A
+  driver with required keys which finds nothing without a reason is an error (a bug of the driver).
 - **A rule over several drivers** (e.g. `DgpuPolicy`: the iGPU mode and the power adapter) takes their views, it reads
   nothing itself.
 - **Repeated fields are a table.** The same read / write / check of several fields of a message (the firmware limits,

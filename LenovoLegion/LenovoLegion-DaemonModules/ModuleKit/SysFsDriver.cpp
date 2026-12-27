@@ -29,6 +29,14 @@ void SysFsDriver::clean()
 {
     m_descriptor.clear();
     m_descriptorsInVector.clear();
+    m_notAvailableReason.clear();
+}
+
+void SysFsDriver::setNotAvailable(const QString& reason)
+{
+    m_descriptor.clear();
+    m_descriptorsInVector.clear();
+    m_notAvailableReason = reason;
 }
 
 bool SysFsDriver::isLoaded() const
@@ -45,6 +53,14 @@ QSet<QString> SysFsDriver::requiredKeys() const
 
 void SysFsDriver::validate() const
 {
+    /*
+     * Not there (an expected state, not an error): nothing to check
+     */
+    if(!m_notAvailableReason.isEmpty())
+    {
+        return;
+    }
+
     for (const QString& key : requiredKeys()) {
         if(!m_descriptor.contains(key))
         {

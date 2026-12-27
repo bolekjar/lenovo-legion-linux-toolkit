@@ -94,12 +94,22 @@ GroupBox {
     property bool       hideWhenAbsent: false
     visible: !(hideWhenAbsent && source !== null && source.hardwareAbsent)
 
+    // The reason of another source shown instead (e.g. the GPU clock without the discrete GPU: why it is not there),
+    // empty: the reason of the own source
+    property string     reasonOverride: ""
+
     readonly property string unavailableReason: {
         if (source === null)
             return ""
 
         if (typeof appState !== "undefined" && appState !== null && !appState.connected)
             return "Not connected to the daemon"
+
+        // Without the name of the module ("GPURuntimePM: No discrete ...")
+        if (reasonOverride.length > 0) {
+            const override = reasonOverride.replace(/^[A-Za-z]+:\s*/, "")
+            return override.charAt(0).toUpperCase() + override.slice(1)
+        }
 
         // Daemon module of the data not installed, not loaded or failed
         if (source.moduleError.length > 0)

@@ -14,6 +14,9 @@ SettingsPage {
         title: "GPU Clock"
         presetLabel: "Preset offsets configuration"
         applyBar: true
+        // Without the discrete GPU why it is not there (the driver of the daemon: e.g. switched off in the BIOS), not
+        // the reason of NVML
+        reasonOverride: runtimePM.hardwareAbsent ? runtimePM.lastError : ""
         source: DataSource {
             id: clock
 

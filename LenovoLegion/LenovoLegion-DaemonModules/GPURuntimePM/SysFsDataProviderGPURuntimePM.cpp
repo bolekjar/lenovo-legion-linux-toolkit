@@ -20,6 +20,15 @@ QByteArray SysFsDataProviderGPURuntimePM::serializeAndGetData()
 
     LOG_T(__PRETTY_FUNCTION__);
 
+    /*
+     * No discrete GPU: not available with the reason of the driver (the GUI shows it, e.g. the dGPU switched off in the
+     * BIOS), not an error
+     */
+    if(const QString reason = m_sysFsDriverManager->notAvailableReason<SysFsDriverGPURuntimePM>(); !reason.isEmpty())
+    {
+        throw Module::NotAvailable(QString("GPURuntimePM: ").append(reason).toStdString());
+    }
+
     if(const auto runtimePM = m_sysFsDriverManager->find<SysFsDriverGPURuntimePM>())
     {
         pm.set_present(true);
