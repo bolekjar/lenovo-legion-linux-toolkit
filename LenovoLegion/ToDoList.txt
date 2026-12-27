@@ -96,3 +96,9 @@
    6 cycles, offered now), plane 3 OC_NOT_SUPPORTED (0x5), plane 4 refuses a write (0x14), plane 5 invalid domain
    (0x2), plane 6 OC locked (0x1): nothing more to offer, the labels of the planes 3 / 4 stay (not offered on Arrow
    Lake; their meaning on Alder / Raptor Lake is to be measured when such a CPU is verified).
+21) Supported of the firmware switches (capability data 00 bits: valid = 1, get = 2, set = 4, e.g. 7) is read in two ways:
+   the other settings (instant boot, flip to start, overdrive) need valid and set (LegionFirmwareSwitch::writable), the fan
+   full speed (FanOption) and the Fn+Q switch of the custom mode (PowerProfile) any bit (supported): a firmware with 1 (valid,
+   not settable) would offer a switch whose write fails. The fan mode (older firmware, legion-wmi-fm-sysfs.c) shows a static
+   "1" although its fan full speed can be set: fix the kernel module to "7" first, then use writable() everywhere. A fix of
+   main (2.33.y), not of the refactor of the driver views.

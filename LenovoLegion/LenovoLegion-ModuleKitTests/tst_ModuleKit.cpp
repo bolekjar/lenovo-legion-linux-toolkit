@@ -16,6 +16,8 @@
 #include <Drivers/SysFsDriverIGpuFrequency.h>
 #include <Drivers/SysFsDriverPcieAspm.h>
 #include <Drivers/SysFsDriverPowerProfilesDaemon.h>
+#include <Drivers/LegionFirmwareSwitch.h>
+#include <Drivers/SysFsDriverLegionFanMode.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -327,6 +329,103 @@ private slots:
         QVERIFY(gameZone.dgpu().present());
         QVERIFY(!gameZone.dgpu().withoutSubsystem());
         QCOMPARE(gameZone.dgpu().address(),PciAddress::parse("0000:02:00.0"));
+    }
+
+    void legionFanMode()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "fanmode";
+
+        using Table = SysFsDriverLegionFanMode::FanMode::FanCurve::Table;
+
+        SysFsDriver::DescriptorType descriptor;
+
+        // Without the fan curve and the fan full speed (Legion 5 15ACH6H without the fan full speed of the fan mode)
+        {
+            const SysFsDriverLegionFanMode::FanMode fanMode(descriptor);
+
+            QVERIFY(!fanMode.fanCurve().exists());
+            QVERIFY(!fanMode.fanCurve().hasLimits());
+            QVERIFY(!fanMode.fanCurve().hasDefault(Table::CPU));
+            QVERIFY(!fanMode.fanFullSpeed().exists());
+            QVERIFY(!fanMode.fanFullSpeed().supported());
+        }
+
+        for(const auto& [key,value] : std::initializer_list<std::pair<const char*,const char*>> {
+                { "current_value", "1,2,3,4,5,6,7,8,9,10" }, { "min_value", "0,0,0,1,1,1,2,2,2,3\n" }, { "max_value", "10,10,10,10,10,10,10,10,10,10\n" },
+                { "cpu_fan_default", "1=1|2|3,2=4|5|6" }, { "cpu_sensor_default", "1=40|50|60,2=45|55|65" },
+                { "gpu_fan_default", "\n" }, { "gpu_sensor_default", "1:40" },
+                { "fan_full_speed_current_value", "0" }, { "fan_full_speed_default_value", "0" }, { "fan_full_speed_supported", "1" } })
+        {
+            writeFile(root / key,QByteArray(value));
+            descriptor[key] = root / key;
+        }
+
+        const SysFsDriverLegionFanMode::FanMode fanMode(descriptor);
+        const auto& fanCurve = fanMode.fanCurve();
+
+        QVERIFY(fanCurve.exists());
+        QCOMPARE(fanCurve.points(),(QList<int>{1,2,3,4,5,6,7,8,9,10}));
+        QVERIFY(fanCurve.hasLimits());
+        QCOMPARE(fanCurve.minValues(),(QList<quint32>{0,0,0,1,1,1,2,2,2,3}));
+        QCOMPARE(fanCurve.maxValues().size(),10);
+
+        QVERIFY(fanCurve.hasDefault(Table::CPU));
+        QVERIFY(!fanCurve.hasDefault(Table::SYS));
+        QCOMPARE(fanCurve.defaultFans(Table::CPU).size(),2u);
+        QCOMPARE(fanCurve.defaultFans(Table::CPU).at(2),(QList<quint32>{4,5,6}));
+        QCOMPARE(fanCurve.defaultSensors(Table::CPU).at(1),(QList<quint32>{40,50,60}));
+        QVERIFY(fanCurve.defaultFans(Table::GPU).empty());
+        QVERIFY_THROWS_EXCEPTION(std::exception,fanCurve.defaultSensors(Table::GPU));
+
+        fanCurve.setPoints({2,3,4,5,6,7,8,9,10,10});
+        QCOMPARE(readFile(root / "current_value"),QByteArray("2,3,4,5,6,7,8,9,10,10"));
+
+        // Older firmware: the fan table can not be read
+        writeFile(root / "current_value","");
+        QVERIFY(fanCurve.points().isEmpty());
+
+        QVERIFY(fanMode.fanFullSpeed().exists());
+        QVERIFY(fanMode.fanFullSpeed().supported());
+        QVERIFY(!fanMode.fanFullSpeed().writable());     // the static 1 of the fan mode
+        QVERIFY(!fanMode.fanFullSpeed().enabled());
+        fanMode.fanFullSpeed().setEnabled(true);
+        QCOMPARE(readFile(root / "fan_full_speed_current_value"),QByteArray("1"));
+    }
+
+    void legionFirmwareSwitch()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "switch";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        for(const auto& [key,value] : std::initializer_list<std::pair<const char*,const char*>> {
+                { "flip_to_startcurrent_value", "1" }, { "flip_to_startdefault_value", "0" }, { "flip_to_startsupported", "7" } })
+        {
+            writeFile(root / key,QByteArray(value) + "\n");
+            descriptor[key] = root / key;
+        }
+
+        const LegionFirmwareSwitch flipToStart(descriptor,"flip_to_start");
+
+        QVERIFY(flipToStart.exists());
+        QVERIFY(flipToStart.supported());
+        QVERIFY(flipToStart.writable());
+        QVERIFY(flipToStart.enabled());
+        QVERIFY(!flipToStart.enabledByDefault());
+
+        flipToStart.setEnabled(false);
+        QCOMPARE(readFile(root / "flip_to_startcurrent_value"),QByteArray("0"));
+
+        // Valid and readable, not settable
+        writeFile(root / "flip_to_startsupported","3\n");
+        QVERIFY(flipToStart.supported());
+        QVERIFY(!flipToStart.writable());
+
+        const LegionFirmwareSwitch missing(descriptor,"over_drive");
+
+        QVERIFY(!missing.exists());
+        QVERIFY(!missing.supported());
+        QVERIFY(!missing.writable());
     }
 
     void legionHWMon()

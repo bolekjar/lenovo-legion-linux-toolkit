@@ -8,6 +8,7 @@
 #pragma once
 
 #include <SysFsDataProvider.h>
+#include <Drivers/LegionFirmwareSwitch.h>
 
 #include <MessageRegistry.pb.h>
 #include <FanControl.pb.h>
@@ -34,10 +35,8 @@ private:
      * Files of the fan full speed: the other mode, on the older firmware the fan mode (Fan_Get/Set_FullSpeed)
      */
     struct FullSpeed {
-        std::filesystem::path m_current_value;
-        std::filesystem::path m_default_value;
-        std::filesystem::path m_supported;
-        QString               m_driverName;
+        LegionFirmwareSwitch m_switch;
+        QString              m_driverName;
     };
 
     FullSpeed fullSpeed() const;

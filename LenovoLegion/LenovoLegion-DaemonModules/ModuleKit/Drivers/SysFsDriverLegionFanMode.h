@@ -10,6 +10,9 @@
 
 #include "../SysFsDriver.h"
 #include "SysFsDriverLegion.h"
+#include "LegionFirmwareSwitch.h"
+
+#include <map>
 
 
 namespace LenovoLegionDaemon::Kit {
@@ -24,73 +27,77 @@ public:
     };
 
 public:
-    struct FanMode {
 
-        struct FanCurve {
+    class FanMode {
+    public:
 
-            FanCurve(const SysFsDriver::DescriptorType& descriptor) :
-                m_cpu_fan_default(descriptor["cpu_fan_default"]),
-                m_cpusen_fan_default(descriptor["cpusen_fan_default"]),
-                m_cpusen_sensor_default(descriptor["cpusen_sensor_default"]),
-                m_cpu_sensor_default(descriptor["cpu_sensor_default"]),
-                m_current_value(descriptor["current_value"]),
-                m_display_name(descriptor["display_name"]),
-                m_sys_fan_default(descriptor["sys_fan_default"]),
-                m_sys_sensor_default(descriptor["sys_sensor_default"]),
-                m_gpu_fan_default(descriptor["gpu_fan_default"])    ,
-                m_gpu_sensor_default(descriptor["gpu_sensor_default"]),
-                m_min_value(descriptor.value("min_value")),
-                m_max_value(descriptor.value("max_value"))
-            {}
-
-            const std::filesystem::path m_cpu_fan_default;
-            const std::filesystem::path m_cpusen_fan_default;
-            const std::filesystem::path m_cpusen_sensor_default;
-            const std::filesystem::path m_cpu_sensor_default;
-            const std::filesystem::path m_current_value;
-            const std::filesystem::path m_display_name;
-            const std::filesystem::path m_sys_fan_default;
-            const std::filesystem::path m_sys_sensor_default;
-            const std::filesystem::path m_gpu_fan_default;
-            const std::filesystem::path m_gpu_sensor_default;
+        class FanCurve {
+        public:
 
             /*
-             * Limits of the levels of the points of the firmware, optional (older kernel module)
+             * The default tables of the modes (cpu, gpu: not on the older firmware, its fan table has no mode;
+             * cpusen, sys: optional)
              */
-            const std::filesystem::path m_min_value;
-            const std::filesystem::path m_max_value;
+            enum class Table { CPU, GPU, CPUSEN, SYS };
+
+            // The values of the steps of a default table: step -> values (fan levels or sensor temperatures)
+            using Steps = std::map<quint32,QList<quint32>>;
+
+            explicit FanCurve(const DescriptorType& descriptor);
+
+            // The kernel driver has the fan curve (not when the firmware has none: Legion 5 15ACH6H)
+            bool exists() const;
+
+            // The 10 points of the custom mode, empty when the firmware can not read them (older firmware); throws
+            QList<int> points() const;
+            void       setPoints(const std::vector<quint8>& points) const;
+
+            // The limits of the levels of the points of the firmware, optional (older kernel module)
+            bool           hasLimits() const;
+            QList<quint32> minValues() const;
+            QList<quint32> maxValues() const;
+
+            bool  hasDefault(Table table) const;
+            Steps defaultFans(Table table) const;     // throws INVALID_DATA for the data of another format
+            Steps defaultSensors(Table table) const;
+
+        private:
+            struct Default {
+                std::filesystem::path m_fan;
+                std::filesystem::path m_sensor;
+            };
+
+            const Default& table(Table table) const;
+
+            std::filesystem::path m_current_value;
+            std::filesystem::path m_min_value;
+            std::filesystem::path m_max_value;
+            Default               m_cpu;
+            Default               m_gpu;
+            Default               m_cpusen;
+            Default               m_sys;
         };
 
+        explicit FanMode(const DescriptorType& descriptor) :
+            m_fanCurve(descriptor),
+            m_fanFullSpeed(descriptor,"fan_full_speed_")
+        {}
+
+        const FanCurve& fanCurve() const { return m_fanCurve; }
 
         /*
          * Fan full speed of the older firmware (Fan_Get/Set_FullSpeed, the newer firmware has it in the other mode),
-         * the same files as of the other mode, optional
+         * optional
          */
-        struct FanFullSpeed {
+        const LegionFirmwareSwitch& fanFullSpeed() const { return m_fanFullSpeed; }
 
-            FanFullSpeed(const SysFsDriver::DescriptorType& descriptor) :
-                m_current_value(descriptor.value("fan_full_speed_current_value")),
-                m_default_value(descriptor.value("fan_full_speed_default_value")),
-                m_supported(descriptor.value("fan_full_speed_supported"))
-            {}
-
-            bool exists() const { return !m_current_value.empty() && !m_default_value.empty() && !m_supported.empty(); }
-
-            const std::filesystem::path m_current_value;
-            const std::filesystem::path m_default_value;
-            const std::filesystem::path m_supported;
-        };
-
-
-        explicit FanMode(const SysFsDriver::DescriptorType& descriptor) :
-            m_fanCurve(descriptor),
-            m_fanFullSpeed(descriptor)
-        {}
-
-
-        const FanCurve         m_fanCurve;
-        const FanFullSpeed     m_fanFullSpeed;
+    private:
+        FanCurve                m_fanCurve;
+        LegionFirmwareSwitch m_fanFullSpeed;
     };
+
+    using View = FanMode;
+
 public:
 
     SysFsDriverLegionFanMode();

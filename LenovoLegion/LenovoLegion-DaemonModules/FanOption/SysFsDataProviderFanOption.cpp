@@ -27,20 +27,18 @@ SysFsDataProviderFanOption::FullSpeed SysFsDataProviderFanOption::fullSpeed() co
 {
     if(!m_sysFsDriverManager->isLoaded(SysFsDriverLegionOther::DRIVER_NAME) && m_sysFsDriverManager->isLoaded(SysFsDriverLegionFanMode::DRIVER_NAME))
     {
-        const SysFsDriverLegionFanMode::FanMode fanMode(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionFanMode::DRIVER_NAME));
+        const auto fanMode = m_sysFsDriverManager->view<SysFsDriverLegionFanMode>();
 
-        if(fanMode.m_fanFullSpeed.exists())
+        if(fanMode.fanFullSpeed().exists())
         {
-            return { fanMode.m_fanFullSpeed.m_current_value,fanMode.m_fanFullSpeed.m_default_value,fanMode.m_fanFullSpeed.m_supported,SysFsDriverLegionFanMode::DRIVER_NAME };
+            return { fanMode.fanFullSpeed(),SysFsDriverLegionFanMode::DRIVER_NAME };
         }
     }
 
     /*
      * Other mode (throws DRIVER_NOT_AVAILABLE when it is not loaded)
      */
-    const SysFsDriverLegionOther::Other other(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
-
-    return { other.m_fan_full_speed.m_current_value,other.m_fan_full_speed.m_default_value,other.m_fan_full_speed.m_supported,SysFsDriverLegionOther::DRIVER_NAME };
+    return { LegionFirmwareSwitch(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME),"fan_full_speed"),SysFsDriverLegionOther::DRIVER_NAME };
 }
 
 QByteArray SysFsDataProviderFanOption::serializeAndGetData()
@@ -57,15 +55,15 @@ QByteArray SysFsDataProviderFanOption::serializeAndGetData()
         /*
          * Not shown by the kernel driver when the firmware does not have it (capability data of the other mode)
          */
-        if(full.m_supported.empty())
+        if(!full.m_switch.exists())
         {
             fanOptionMsg.mutable_full_speed()->set_supported(false);
         }
         else
         {
-            fanOptionMsg.mutable_full_speed()->set_supported(getData(full.m_supported).toUShort() > 0);
-            fanOptionMsg.mutable_full_speed()->set_default_value(getData(full.m_default_value).toUShort() == 1);
-            fanOptionMsg.mutable_full_speed()->set_current_value(getData(full.m_current_value).toUShort() == 1);
+            fanOptionMsg.mutable_full_speed()->set_supported(full.m_switch.supported());
+            fanOptionMsg.mutable_full_speed()->set_default_value(full.m_switch.enabledByDefault());
+            fanOptionMsg.mutable_full_speed()->set_current_value(full.m_switch.enabled());
         }
     } catch(SysFsDriver::exception_T& ex)
     {
@@ -113,7 +111,7 @@ QByteArray SysFsDataProviderFanOption::deserializeAndSetData(const QByteArray &d
     WriteBatch batch(*this);
 
     if(fanOptionMsg.has_full_speed()) {
-        batch.set(full.m_current_value,fanOptionMsg.full_speed().current_value(),"full_speed");
+        batch.run("full_speed",[&full,&fanOptionMsg] { full.m_switch.setEnabled(fanOptionMsg.full_speed().current_value()); });
     }
 
     m_sysFsDriverManager->processAllUdevEvents(100);
@@ -143,7 +141,7 @@ void SysFsDataProviderFanOption::settable(legion::messages::FanOption &fanOption
         return;
     }
 
-    if(const auto supported = fullSpeed().m_supported; supported.empty() || getData(supported).toUShort() == 0)
+    if(!fullSpeed().m_switch.supported())
     {
         skipField(origin,QString("fan full_speed=").append(QString::number(fanOption.full_speed().current_value())),"not supported");
         fanOption.clear_full_speed();

@@ -8,6 +8,8 @@
 
 #include "SysFsDriverLegionFanMode.h"
 
+#include "../DataProvider.h"
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 #include <QTextStream>
@@ -153,6 +155,137 @@ void SysFsDriverLegionFanMode::handleKernelEvent(const KernelEvent::Event &event
             }
         }
     }
+}
+
+
+SysFsDriverLegionFanMode::FanMode::FanCurve::FanCurve(const DescriptorType& descriptor) :
+    m_current_value(descriptor.value("current_value")),
+    m_min_value(descriptor.value("min_value")),
+    m_max_value(descriptor.value("max_value")),
+    m_cpu    { descriptor.value("cpu_fan_default"),    descriptor.value("cpu_sensor_default") },
+    m_gpu    { descriptor.value("gpu_fan_default"),    descriptor.value("gpu_sensor_default") },
+    m_cpusen { descriptor.value("cpusen_fan_default"), descriptor.value("cpusen_sensor_default") },
+    m_sys    { descriptor.value("sys_fan_default"),    descriptor.value("sys_sensor_default") }
+{}
+
+bool SysFsDriverLegionFanMode::FanMode::FanCurve::exists() const
+{
+    return !m_current_value.empty();
+}
+
+QList<int> SysFsDriverLegionFanMode::FanMode::FanCurve::points() const
+{
+    const QString value = FileIO::read(m_current_value);
+
+    QList<int> points;
+
+    if(!value.isEmpty())
+    {
+        for(const auto& point : value.split(','))
+        {
+            points.append(point.toInt());
+        }
+    }
+
+    return points;
+}
+
+void SysFsDriverLegionFanMode::FanMode::FanCurve::setPoints(const std::vector<quint8>& points) const
+{
+    FileIO::write(m_current_value,points);
+}
+
+bool SysFsDriverLegionFanMode::FanMode::FanCurve::hasLimits() const
+{
+    return !m_min_value.empty() && !m_max_value.empty();
+}
+
+namespace {
+
+QList<quint32> values(const std::filesystem::path& path)
+{
+    QList<quint32> values;
+
+    for(const auto& value : FileIO::read(path).trimmed().split(','))
+    {
+        values.append(value.toUInt());
+    }
+
+    return values;
+}
+
+/*
+ * "step=value|value|...,step=..." (empty: no steps)
+ */
+SysFsDriverLegionFanMode::FanMode::FanCurve::Steps steps(const std::filesystem::path& path)
+{
+    SysFsDriverLegionFanMode::FanMode::FanCurve::Steps steps;
+
+    const QString data = FileIO::read(path);
+
+    if(data.trimmed().isEmpty())
+    {
+        return steps;
+    }
+
+    for(const auto& step : data.split(','))
+    {
+        const auto range = step.split('=');
+
+        if(range.size() != 2)
+        {
+            THROW_EXCEPTION(DataProvider::exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid FanCurve data !").c_str());
+        }
+
+        auto& stepValues = steps[range.at(0).toUInt()];
+
+        for(const auto& value : range.at(1).split('|'))
+        {
+            stepValues.append(value.toUInt());
+        }
+    }
+
+    return steps;
+}
+
+}
+
+QList<quint32> SysFsDriverLegionFanMode::FanMode::FanCurve::minValues() const
+{
+    return values(m_min_value);
+}
+
+QList<quint32> SysFsDriverLegionFanMode::FanMode::FanCurve::maxValues() const
+{
+    return values(m_max_value);
+}
+
+const SysFsDriverLegionFanMode::FanMode::FanCurve::Default& SysFsDriverLegionFanMode::FanMode::FanCurve::table(Table table) const
+{
+    switch(table)
+    {
+    case Table::CPU:    return m_cpu;
+    case Table::GPU:    return m_gpu;
+    case Table::CPUSEN: return m_cpusen;
+    case Table::SYS:    return m_sys;
+    }
+
+    return m_cpu;
+}
+
+bool SysFsDriverLegionFanMode::FanMode::FanCurve::hasDefault(Table table) const
+{
+    return !this->table(table).m_fan.empty() && !this->table(table).m_sensor.empty();
+}
+
+SysFsDriverLegionFanMode::FanMode::FanCurve::Steps SysFsDriverLegionFanMode::FanMode::FanCurve::defaultFans(Table table) const
+{
+    return steps(this->table(table).m_fan);
+}
+
+SysFsDriverLegionFanMode::FanMode::FanCurve::Steps SysFsDriverLegionFanMode::FanMode::FanCurve::defaultSensors(Table table) const
+{
+    return steps(this->table(table).m_sensor);
 }
 
 }

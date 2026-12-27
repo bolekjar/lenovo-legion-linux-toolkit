@@ -54,9 +54,9 @@ private:
     Limits limits() const;
 
     /*
-     * Last fan curve written (levels as text), the older firmware can not read it back
+     * Last fan curve written (levels), the older firmware can not read it back
      */
-    QStringList m_lastWritten;
+    std::vector<quint8> m_lastWritten;
 
 public:
 

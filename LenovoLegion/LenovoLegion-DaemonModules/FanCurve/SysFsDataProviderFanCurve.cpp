@@ -33,78 +33,52 @@ QByteArray SysFsDataProviderFanCurve::serializeAndGetData()
 
 
     try {
-        SysFsDriverLegionFanMode::FanMode::FanCurve fanCurve(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionFanMode::DRIVER_NAME));
+        const auto fanMode = m_sysFsDriverManager->view<SysFsDriverLegionFanMode>();
+        const auto& fanCurve = fanMode.fanCurve();
 
         /*
          * The kernel driver without the fan curve: the firmware has none (Legion 5 15ACH6H, fan full speed only), not
          * available with the reason, not an error
          */
-        if(fanCurve.m_current_value.empty())
+        if(!fanCurve.exists())
         {
             throw Module::NotAvailable(std::string("FanCurve: ").append(NO_FAN_CURVE));
         }
-
-        auto setValuesSteps = [](const std::filesystem::path& path,std::function<void (legion::messages::FanCurve::Default &defaultValues,const QList<QString>& values)> setter,auto map)
-        {
-
-            if(!getData(path).trimmed().isEmpty())
-            {
-                auto modeValue = getData(path).split(',');
-
-                for (unsigned int i = 0; i < modeValue.size(); ++i) {
-                    auto range = modeValue.at(i).split('=');
-
-                    if(range.size() == 2)
-                    {
-                        setter((*map)[range.at(0).toUInt()],range.at(1).split("|"));
-                    }
-                    else
-                    {
-                        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid FanCurve data !").c_str());
-                    }
-                }
-            }
-        };
-
-
 
         /*
          * Older firmware: the fan table can not be read (Fan_Get_Table has another format there), the last curve
          * written by the daemon, otherwise the default of Lenovo Legion Toolkit (levels 1..10)
          */
-        const QString currentValue = getData(fanCurve.m_current_value);
-        auto          fanCurveData = currentValue.split(',');
+        QList<int> points = fanCurve.points();
 
-        if(currentValue.isEmpty())
+        if(points.isEmpty())
         {
             LOG_T("Fan curve can not be read from the firmware, the last written one is used");
 
-            fanCurveData = m_lastWritten.isEmpty() ? QStringList{"1","2","3","4","5","6","7","8","9","10"} : m_lastWritten;
+            points = m_lastWritten.empty() ? QList<int>{1,2,3,4,5,6,7,8,9,10} : QList<int>(m_lastWritten.cbegin(),m_lastWritten.cend());
         }
 
-        if(static_cast<size_t>(fanCurveData.size()) != 10)
+        if(points.size() != 10)
         {
             THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid fan curve data !").c_str());
         }
 
-
-
-        fanCurveMsg.mutable_current_value()->set_point1(fanCurveData.at(0).toInt());
-        fanCurveMsg.mutable_current_value()->set_point2(fanCurveData.at(1).toInt());
-        fanCurveMsg.mutable_current_value()->set_point3(fanCurveData.at(2).toInt());
-        fanCurveMsg.mutable_current_value()->set_point4(fanCurveData.at(3).toInt());
-        fanCurveMsg.mutable_current_value()->set_point5(fanCurveData.at(4).toInt());
-        fanCurveMsg.mutable_current_value()->set_point6(fanCurveData.at(5).toInt());
-        fanCurveMsg.mutable_current_value()->set_point7(fanCurveData.at(6).toInt());
-        fanCurveMsg.mutable_current_value()->set_point8(fanCurveData.at(7).toInt());
-        fanCurveMsg.mutable_current_value()->set_point9(fanCurveData.at(8).toInt());
-        fanCurveMsg.mutable_current_value()->set_point10(fanCurveData.at(9).toInt());
+        fanCurveMsg.mutable_current_value()->set_point1(points.at(0));
+        fanCurveMsg.mutable_current_value()->set_point2(points.at(1));
+        fanCurveMsg.mutable_current_value()->set_point3(points.at(2));
+        fanCurveMsg.mutable_current_value()->set_point4(points.at(3));
+        fanCurveMsg.mutable_current_value()->set_point5(points.at(4));
+        fanCurveMsg.mutable_current_value()->set_point6(points.at(5));
+        fanCurveMsg.mutable_current_value()->set_point7(points.at(6));
+        fanCurveMsg.mutable_current_value()->set_point8(points.at(7));
+        fanCurveMsg.mutable_current_value()->set_point9(points.at(8));
+        fanCurveMsg.mutable_current_value()->set_point10(points.at(9));
 
 
         /*
          * Limits of the points of the firmware (the GUI keeps the points in them)
          */
-        if(!fanCurve.m_min_value.empty() && !fanCurve.m_max_value.empty())
+        if(fanCurve.hasLimits())
         {
             const Limits curveLimits = limits();
 
@@ -121,69 +95,39 @@ QByteArray SysFsDataProviderFanCurve::serializeAndGetData()
 
 
         /*
-         * Default values of the modes (not on the older firmware: its fan table has no mode)
+         * Default values of the modes (cpu, gpu not on the older firmware: its fan table has no mode; cpusen, sys
+         * optional)
          */
-        if(!fanCurve.m_cpu_fan_default.empty() && !fanCurve.m_cpu_sensor_default.empty())
+        using Table = SysFsDriverLegionFanMode::FanMode::FanCurve::Table;
+
+        auto setDefault = [&fanCurve](Table table,auto* map)
         {
-            setValuesSteps(fanCurve.m_cpu_fan_default,[&](legion::messages::FanCurve::Default &defaultValues,const QList<QString>& values){
-                for (const auto& val : values) {
-                    defaultValues.add_fan(val.toUInt());
-                }
-            },fanCurveMsg.mutable_cpu_default());
-            setValuesSteps(fanCurve.m_cpu_sensor_default,[&](legion::messages::FanCurve::Default &defaultValues,const QList<QString>& values){
-                for (const auto& val : values) {
-                    defaultValues.add_sensors(val.toUInt());
-                }
-            },fanCurveMsg.mutable_cpu_default());
-        }
+            if(!fanCurve.hasDefault(table))
+            {
+                return;
+            }
 
-        if(!fanCurve.m_gpu_fan_default.empty() && !fanCurve.m_gpu_sensor_default.empty())
-        {
-            setValuesSteps(fanCurve.m_gpu_fan_default,[&](legion::messages::FanCurve::Default &defaultValues,const QList<QString>& values){
-                for (const auto& val : values) {
-                    defaultValues.add_fan(val.toUInt());
+            for(const auto& [step,fans] : fanCurve.defaultFans(table))
+            {
+                for(const auto fan : fans)
+                {
+                    (*map)[step].add_fan(fan);
                 }
-            },fanCurveMsg.mutable_gpu_default());
-            setValuesSteps(fanCurve.m_gpu_sensor_default,[&](legion::messages::FanCurve::Default &defaultValues,const QList<QString>& values){
-                for (const auto& val : values) {
-                    defaultValues.add_sensors(val.toUInt());
-                }
-            },fanCurveMsg.mutable_gpu_default());
-        }
+            }
 
-
-
-        /*
-         * Optionaly
-         */
-        if(!fanCurve.m_cpusen_fan_default.empty() && !fanCurve.m_cpusen_sensor_default.empty())
-        {
-            setValuesSteps(fanCurve.m_cpusen_fan_default,[&](legion::messages::FanCurve::Default &defaultValues,const QList<QString>& values){
-                for (const auto& val : values) {
-                    defaultValues.add_fan(val.toUInt());
+            for(const auto& [step,sensors] : fanCurve.defaultSensors(table))
+            {
+                for(const auto sensor : sensors)
+                {
+                    (*map)[step].add_sensors(sensor);
                 }
-            },fanCurveMsg.mutable_cpusen_default());
-            setValuesSteps(fanCurve.m_cpusen_sensor_default,[&](legion::messages::FanCurve::Default &defaultValues,const QList<QString>& values){
-                for (const auto& val : values) {
-                    defaultValues.add_sensors(val.toUInt());
-                }
-            },fanCurveMsg.mutable_cpusen_default());
-        }
+            }
+        };
 
-        if(!fanCurve.m_sys_fan_default.empty() && !fanCurve.m_sys_sensor_default.empty())
-        {
-            setValuesSteps(fanCurve.m_sys_fan_default,[&](legion::messages::FanCurve::Default &defaultValues,const QList<QString>& values){
-                for (const auto& val : values) {
-                    defaultValues.add_fan(val.toUInt());
-                }
-            },fanCurveMsg.mutable_sys_default());
-            setValuesSteps(fanCurve.m_sys_sensor_default,[&](legion::messages::FanCurve::Default &defaultValues,const QList<QString>& values){
-                for (const auto& val : values) {
-                    defaultValues.add_sensors(val.toUInt());
-                }
-            },fanCurveMsg.mutable_sys_default());
-
-        }
+        setDefault(Table::CPU,fanCurveMsg.mutable_cpu_default());
+        setDefault(Table::GPU,fanCurveMsg.mutable_gpu_default());
+        setDefault(Table::CPUSEN,fanCurveMsg.mutable_cpusen_default());
+        setDefault(Table::SYS,fanCurveMsg.mutable_sys_default());
 
     } catch(SysFsDriver::exception_T& ex)
     {
@@ -210,31 +154,38 @@ QByteArray SysFsDataProviderFanCurve::serializeAndGetData()
 
 void SysFsDataProviderFanCurve::writeLastAgain()
 {
-    if(m_lastWritten.isEmpty())
+    if(m_lastWritten.empty())
     {
         return;
     }
 
-    const SysFsDriverLegionFanMode::FanMode::FanCurve fanCurve(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionFanMode::DRIVER_NAME));
+    const auto fanMode = m_sysFsDriverManager->view<SysFsDriverLegionFanMode>();
 
-    if(fanCurve.m_current_value.empty() || !getData(fanCurve.m_current_value).isEmpty())
+    if(!fanMode.fanCurve().exists() || !fanMode.fanCurve().points().isEmpty())
     {
         return;
     }
 
-    LOG_D(QString("Fan curve of the custom mode written again: ").append(m_lastWritten.join(',')));
+    QStringList points;
+
+    for(const auto point : m_lastWritten)
+    {
+        points.append(QString::number(point));
+    }
+
+    LOG_D(QString("Fan curve of the custom mode written again: ").append(points.join(',')));
 
     m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionFanMode::DRIVER_NAME,true);
     auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionFanMode::DRIVER_NAME,false); });
 
-    writeData(fanCurve.m_current_value,m_lastWritten.join(',').toUtf8());
+    fanMode.fanCurve().setPoints(m_lastWritten);
 
     m_sysFsDriverManager->processAllUdevEvents(100);
 }
 
 QByteArray SysFsDataProviderFanCurve::deserializeAndSetData(const QByteArray &data)
 {
-    SysFsDriverLegionFanMode::FanMode::FanCurve fanCurve(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionFanMode::DRIVER_NAME));
+    const auto                         fanMode = m_sysFsDriverManager->view<SysFsDriverLegionFanMode>();
     legion::messages::FanCurve         fanCurveMsg;
 
     LOG_T(__PRETTY_FUNCTION__);
@@ -263,16 +214,12 @@ QByteArray SysFsDataProviderFanCurve::deserializeAndSetData(const QByteArray &da
                 static_cast<quint8>(fanCurveMsg.current_value().point10())
                 };
 
-        setData(fanCurve.m_current_value,points);
+        fanMode.fanCurve().setPoints(points);
 
         /*
          * For the older firmware (the fan table can not be read back)
          */
-        m_lastWritten.clear();
-        for(const auto point : points)
-        {
-            m_lastWritten.append(QString::number(point));
-        }
+        m_lastWritten = points;
     }
 
     m_sysFsDriverManager->processAllUdevEvents(100);
@@ -293,27 +240,35 @@ SysFsDataProviderFanCurve::Limits SysFsDataProviderFanCurve::limits() const
     Limits result { QList<quint32>(POINTS,0), QList<quint32>(POINTS,MAX_LEVEL) };
 
     try {
-        const SysFsDriverLegionFanMode::FanMode::FanCurve fanCurve(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionFanMode::DRIVER_NAME));
+        const auto fanMode = m_sysFsDriverManager->view<SysFsDriverLegionFanMode>();
 
-        if(fanCurve.m_min_value.empty() || fanCurve.m_max_value.empty())
+        if(!fanMode.fanCurve().hasLimits())
         {
             return result;
         }
 
-        const QStringList min = getData(fanCurve.m_min_value).trimmed().split(',');
-        const QStringList max = getData(fanCurve.m_max_value).trimmed().split(',');
+        const QList<quint32> min = fanMode.fanCurve().minValues();
+        const QList<quint32> max = fanMode.fanCurve().maxValues();
 
         if(min.size() != POINTS || max.size() != POINTS)
         {
-            LOG_W(QString("Invalid limits of the fan curve: ").append(min.join(',')).append(" / ").append(max.join(',')));
+            auto text = [](const QList<quint32>& values) {
+                QStringList list;
+
+                for(const auto value : values)
+                {
+                    list.append(QString::number(value));
+                }
+
+                return list.join(',');
+            };
+
+            LOG_W(QString("Invalid limits of the fan curve: ").append(text(min)).append(" / ").append(text(max)));
             return result;
         }
 
-        for(int i = 0; i < POINTS; ++i)
-        {
-            result.min[i] = min.at(i).toUInt();
-            result.max[i] = max.at(i).toUInt();
-        }
+        result.min = min;
+        result.max = max;
     } catch(SysFsDriver::exception_T&)
     {
         /*
@@ -334,7 +289,7 @@ bool SysFsDataProviderFanCurve::hasFanCurve() const
         return true;
     }
 
-    return !SysFsDriverLegionFanMode::FanMode::FanCurve(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionFanMode::DRIVER_NAME)).m_current_value.empty();
+    return m_sysFsDriverManager->view<SysFsDriverLegionFanMode>().fanCurve().exists();
 }
 
 void SysFsDataProviderFanCurve::settable(legion::messages::FanCurve &fanCurve, Origin origin) const
