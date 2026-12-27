@@ -29,6 +29,7 @@
 #include <Drivers/SysFsDriverLegionMachineInformation.h>
 #include <Drivers/SysFsDriverLegionLighting.h>
 #include <Drivers/SysFsDriverLegionVpc.h>
+#include <Drivers/SysFsDriverGpuConfig.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -444,6 +445,48 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
         writeFile(root / "cpu_ltp_limitdefault_value","\n");
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
+    }
+
+    void gpuConfig()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "gpuconfig";
+
+        writeFile(root / "etc" / "supergfxd.conf","{\"mode\": \"Integrated\"}\n");
+        writeFile(root / "etc" / "environment","PATH=/usr/bin\n__NV_PRIME_RENDER_OFFLOAD=1\n");
+        writeFile(root / "modprobe" / "nvidia.conf","blacklist nouveau\nblacklist nvidia_drm\noptions nvidia NVreg_DynamicPowerManagement=0\n");
+        writeFile(root / "udev" / "50-remove.rules","ACTION==\"add\", ATTR{vendor}==\"0x10de\", ATTR{remove}=\"1\"\n");
+        writeFile(root / "proc" / "driver" / "nvidia" / "params","DynamicPowerManagement: 3\nEnableGpuFirmware: 18\n");
+
+        SysFsDriver::DescriptorType descriptor;
+
+        descriptor["proc"]      = root / "proc";
+        descriptor["etc"]       = root / "etc";
+        descriptor["modprobe0"] = root / "modprobe";
+        descriptor["udev0"]     = root / "udev";
+
+        const SysFsDriverGpuConfig::Config config(descriptor);
+
+        QCOMPARE(config.supergfxdMode(),std::string("Integrated"));
+        QVERIFY(config.nvidiaLoaded());
+        QVERIFY(config.nvidiaInstalled());
+        QCOMPARE(config.driverParameters().at("DynamicPowerManagement"),std::string("3"));
+        QCOMPARE(config.drmModeset(),std::string());
+
+        const auto blacklists = config.driverBlacklists();
+
+        QCOMPARE(blacklists.size(),1u);                     // not nouveau
+        QCOMPARE(blacklists.front().m_text,std::string("blacklist nvidia_drm"));
+        QCOMPARE(blacklists.front().m_number,2);
+
+        QCOMPARE(config.removeRules().size(),1u);
+        QCOMPARE(config.powerManagementOff().size(),1u);
+        QCOMPARE(config.gpuVariables().size(),1u);
+
+        // Without the directories: nothing found
+        const SysFsDriverGpuConfig::Config empty(SysFsDriver::DescriptorType{});
+
+        QCOMPARE(empty.supergfxdMode(),std::string());
+        QVERIFY(empty.driverBlacklists().empty());
     }
 
     void legionVpc()

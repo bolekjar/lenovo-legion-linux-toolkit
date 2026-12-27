@@ -62,9 +62,9 @@ QByteArray SysFsDataProviderGPUConfig::serializeAndGetData()
 
     LOG_T(__PRETTY_FUNCTION__);
 
-    if(m_sysFsDriverManager->isLoaded(SysFsDriverGpuConfig::DRIVER_NAME))
+    if(const auto found = m_sysFsDriverManager->find<SysFsDriverGpuConfig>())
     {
-        const SysFsDriverGpuConfig::Config system(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGpuConfig::DRIVER_NAME));
+        const auto& system = *found;
 
         /*
          * Without the NVIDIA driver installed nothing to check (a notebook with the iGPU only, nouveau)
@@ -101,8 +101,8 @@ QByteArray SysFsDataProviderGPUConfig::deserializeAndSetData(const QByteArray &d
      * The fixes of the state now (the configuration may have changed since the GUI showed it): only the requested ones
      * which are still possible, in their order; a failed fix does not stop the others, the errors together
      */
-    const SysFsDriverGpuConfig::Config system(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverGpuConfig::DRIVER_NAME));
-    const Fixes                        possible = fixes(system);
+    const auto  system   = m_sysFsDriverManager->view<SysFsDriverGpuConfig>();
+    const Fixes possible = fixes(system);
 
     QStringList requested;
 
