@@ -32,6 +32,7 @@
 #include <Drivers/SysFsDriverGpuConfig.h>
 #include <Drivers/SysFsDriverIntelPowercapRapl.h>
 #include <Drivers/SysFsDriverCPUThermal.h>
+#include <Drivers/SysFsDriverCPUIntelTcc.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -447,6 +448,34 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
         writeFile(root / "cpu_ltp_limitdefault_value","\n");
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
+    }
+
+    void cpuIntelTcc()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "tcc";
+
+        writeFile(root / "tcc_offset_degree_celsius","5\n");
+        writeFile(root / "temp1_crit","105000\n");
+
+        const SysFsDriverCPUIntelTcc::Tcc tcc(SysFsDriver::DescriptorType{ { "tcc_offset", root / "tcc_offset_degree_celsius" },
+                                                                          { "tjmax",      root / "temp1_crit" } });
+
+        QCOMPARE(tcc.offset(),5u);
+        QCOMPARE(tcc.optionalOffset(),std::optional<quint32>(5));
+        QVERIFY(tcc.hasTjMax());
+        QCOMPARE(tcc.tjMax(),105000u);
+
+        tcc.setOffset(10);
+        QCOMPARE(readFile(root / "tcc_offset_degree_celsius"),QByteArray("10"));
+
+        // Without coretemp
+        const SysFsDriverCPUIntelTcc::Tcc withoutTjMax(SysFsDriver::DescriptorType{ { "tcc_offset", root / "tcc_offset_degree_celsius" } });
+
+        QVERIFY(!withoutTjMax.hasTjMax());
+
+        std::filesystem::remove(root / "tcc_offset_degree_celsius");
+        QVERIFY(!tcc.optionalOffset().has_value());
+        QVERIFY_THROWS_EXCEPTION(std::exception,tcc.offset());
     }
 
     void cpuThermal()

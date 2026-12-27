@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "SysFsDriverCPUIntelTcc.h"
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 #include <SysFs.h>
@@ -49,6 +50,31 @@ void SysFsDriverCPUIntelTcc::init()
             break;
         }
     }
+}
+
+
+quint32 SysFsDriverCPUIntelTcc::Tcc::offset() const
+{
+    return FileIO::read(m_offset).trimmed().toUInt();
+}
+
+std::optional<quint32> SysFsDriverCPUIntelTcc::Tcc::optionalOffset() const
+{
+    bool       ok    = false;
+    const auto text  = m_offset.empty() ? std::nullopt : FileIO::readOptional(m_offset);
+    const auto value = text ? text->trimmed().toUInt(&ok) : 0;
+
+    return ok ? std::optional<quint32>(value) : std::nullopt;
+}
+
+void SysFsDriverCPUIntelTcc::Tcc::setOffset(quint32 celsius) const
+{
+    FileIO::write(m_offset,celsius);
+}
+
+quint32 SysFsDriverCPUIntelTcc::Tcc::tjMax() const
+{
+    return FileIO::read(m_tjMax).trimmed().toUInt();
 }
 
 }

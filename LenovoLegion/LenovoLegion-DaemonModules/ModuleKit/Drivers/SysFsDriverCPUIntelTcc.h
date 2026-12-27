@@ -9,6 +9,8 @@
 
 #include "../SysFsDriver.h"
 
+#include <optional>
+
 namespace LenovoLegionDaemon::Kit {
 
 /*
@@ -19,16 +21,33 @@ class SysFsDriverCPUIntelTcc : public SysFsDriver
 {
 public:
 
-    struct Tcc {
-
-        Tcc(const SysFsDriver::DescriptorType& descriptor) :
+    /*
+     * The view of the driver (ModulesDesign.md 2.7)
+     */
+    class Tcc {
+    public:
+        explicit Tcc(const SysFsDriver::DescriptorType& descriptor) :
             m_offset(descriptor.value("tcc_offset")),
             m_tjMax(descriptor.value("tjmax"))
         {}
 
+        // The offset (°C): offset() throws when it can not be read, optionalOffset() is empty then
+        quint32                offset() const;
+        std::optional<quint32> optionalOffset() const;
+
+        // The kernel refuses a write when the offset is locked by the BIOS
+        void setOffset(quint32 celsius) const;
+
+        // TjMax of coretemp (m°C): without it on the CPU, tjMax() throws when it can not be read
+        bool    hasTjMax() const { return !m_tjMax.empty(); }
+        quint32 tjMax() const;
+
+    private:
         const std::filesystem::path m_offset;   // tcc_offset_degree_celsius (rw)
         const std::filesystem::path m_tjMax;    // coretemp temp1_crit (m°C), empty path without it
     };
+
+    using View = Tcc;
 
 public:
 

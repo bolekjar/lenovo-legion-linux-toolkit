@@ -22,19 +22,6 @@
 
 namespace LenovoLegionDaemon::Kit {
 
-namespace {
-
-
-std::optional<quint64> number(const std::optional<QString>& text)
-{
-    bool          ok    = false;
-    const quint64 value = text.value_or(QString()).toULongLong(&ok);
-
-    return ok ? std::optional<quint64>(value) : std::nullopt;
-}
-
-}
-
 SysFsDataProviderPowerStatistics::SysFsDataProviderPowerStatistics(SysFsDriverManager* sysFsDriverManager) :
     SysFsDataProvider(sysFsDriverManager,dataType)
 {}
@@ -174,14 +161,8 @@ std::optional<double> SysFsDataProviderPowerStatistics::throttleTemperature() co
         return std::nullopt;
     }
 
-    quint64 offset = 0;
-
-    if(m_sysFsDriverManager->isLoaded(SysFsDriverCPUIntelTcc::DRIVER_NAME))
-    {
-        const SysFsDriverCPUIntelTcc::Tcc tcc(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelTcc::DRIVER_NAME));
-
-        offset = tcc.m_offset.empty() ? 0 : number(getOptionalData(tcc.m_offset)).value_or(0);
-    }
+    const auto    tcc    = m_sysFsDriverManager->find<SysFsDriverCPUIntelTcc>();
+    const quint64 offset = tcc ? tcc->optionalOffset().value_or(0) : 0;
 
     return static_cast<double>(*tjMax) / 1000.0 - static_cast<double>(offset);
 }

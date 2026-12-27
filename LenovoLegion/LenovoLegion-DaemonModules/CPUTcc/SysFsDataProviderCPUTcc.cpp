@@ -21,21 +21,21 @@ legion::messages::CPUTcc SysFsDataProviderCPUTcc::read() const
 {
     legion::messages::CPUTcc tcc;
 
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUIntelTcc::DRIVER_NAME))
+    const auto driver = m_sysFsDriverManager->find<SysFsDriverCPUIntelTcc>();
+
+    if(!driver)
     {
         return tcc;
     }
 
-    const SysFsDriverCPUIntelTcc::Tcc driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelTcc::DRIVER_NAME));
-
-    const uint32_t offset = getData(driver.m_offset).trimmed().toUInt();
+    const uint32_t offset = driver->offset();
 
     tcc.set_offset(offset);
     tcc.set_max_offset(MAX_OFFSET);
 
-    if(!driver.m_tjMax.empty())
+    if(driver->hasTjMax())
     {
-        const uint32_t tjMax = getData(driver.m_tjMax).trimmed().toUInt() / 1000;
+        const uint32_t tjMax = driver->tjMax() / 1000;
 
         tcc.set_tjmax(tjMax);
         tcc.set_limit(tjMax > offset ? tjMax - offset : 0);
@@ -69,12 +69,10 @@ QByteArray SysFsDataProviderCPUTcc::deserializeAndSetData(const QByteArray &data
         return {};
     }
 
-    const SysFsDriverCPUIntelTcc::Tcc driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelTcc::DRIVER_NAME));
-
     /*
      * The kernel refuses the write when the offset is locked by the BIOS (the error is sent to the client)
      */
-    setData(driver.m_offset,tcc.offset());
+    m_sysFsDriverManager->view<SysFsDriverCPUIntelTcc>().setOffset(tcc.offset());
 
     return {};
 }
