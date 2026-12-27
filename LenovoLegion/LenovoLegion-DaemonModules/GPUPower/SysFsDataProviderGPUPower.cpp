@@ -40,11 +40,11 @@ QByteArray SysFsDataProviderGPUPower::serializeAndGetData()
      */
     if(legacy())
     {
-        const SysFsDriverLegionCpuGpu::CpuGpu::GPU gpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGpu::DRIVER_NAME));
+        const auto gpu = m_sysFsDriverManager->view<SysFsDriverLegionGpu>();
 
-        CpuGpuLimits::read(gpu.m_gpu_power_boost,power.mutable_gpu_power_boost());
-        CpuGpuLimits::read(gpu.m_gpu_configurable_tgp,power.mutable_gpu_configurable_tgp());
-        CpuGpuLimits::read(gpu.m_gpu_temperature_limit,power.mutable_gpu_temperature_limit());
+        CpuGpuLimits::read(gpu.gpuPowerBoost(),power.mutable_gpu_power_boost());
+        CpuGpuLimits::read(gpu.gpuConfigurableTgp(),power.mutable_gpu_configurable_tgp());
+        CpuGpuLimits::read(gpu.gpuTemperatureLimit(),power.mutable_gpu_temperature_limit());
 
         power.set_ctgp_offset(true);
 
@@ -220,16 +220,16 @@ QByteArray SysFsDataProviderGPUPower::deserializeAndSetData(const QByteArray &da
      */
     if(legacy())
     {
-        const SysFsDriverLegionCpuGpu::CpuGpu::GPU gpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionGpu::DRIVER_NAME));
+        const auto gpu = m_sysFsDriverManager->view<SysFsDriverLegionGpu>();
 
         m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionGpu::DRIVER_NAME,true);
         auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionGpu::DRIVER_NAME,false); });
 
         WriteBatch batch(*this);
 
-        CpuGpuLimits::write(batch,gpu.m_gpu_power_boost,power.has_gpu_power_boost(),power.gpu_power_boost(),"GPU Dynamic Boost","W");
-        CpuGpuLimits::write(batch,gpu.m_gpu_configurable_tgp,power.has_gpu_configurable_tgp(),power.gpu_configurable_tgp(),"GPU configurable TGP","W");
-        CpuGpuLimits::write(batch,gpu.m_gpu_temperature_limit,power.has_gpu_temperature_limit(),power.gpu_temperature_limit(),"GPU temperature limit","°C");
+        CpuGpuLimits::write(batch,gpu.gpuPowerBoost(),power.has_gpu_power_boost(),power.gpu_power_boost(),"GPU Dynamic Boost","W");
+        CpuGpuLimits::write(batch,gpu.gpuConfigurableTgp(),power.has_gpu_configurable_tgp(),power.gpu_configurable_tgp(),"GPU configurable TGP","W");
+        CpuGpuLimits::write(batch,gpu.gpuTemperatureLimit(),power.has_gpu_temperature_limit(),power.gpu_temperature_limit(),"GPU temperature limit","°C");
 
         m_sysFsDriverManager->processAllUdevEvents(100);
 

@@ -8,6 +8,7 @@
 
 #include "SysFsDriverLegionCpuGpu.h"
 
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 namespace LenovoLegionDaemon::Kit {
@@ -94,6 +95,70 @@ void SysFsDriverLegionCpuGpu::handleKernelEvent(const KernelEvent::Event &event)
             .m_DriverSpecificEventValue = event.m_properties.value("EVENT_VALUE", "")
         });
     }
+}
+
+
+namespace {
+
+std::optional<quint32> optionalNumber(const std::filesystem::path& path)
+{
+    const auto value = path.empty() ? std::nullopt : FileIO::readOptional(path);
+
+    return value ? std::optional<quint32>(value->trimmed().toUInt()) : std::nullopt;
+}
+
+}
+
+quint32 SysFsDriverLegionCpuGpu::CpuGpu::Limit::value() const             { return FileIO::read(m_current_value).toUInt(); }
+std::optional<quint32> SysFsDriverLegionCpuGpu::CpuGpu::Limit::optionalValue() const { return optionalNumber(m_current_value); }
+quint32 SysFsDriverLegionCpuGpu::CpuGpu::Limit::minValue() const          { return FileIO::read(m_min_value).toUInt(); }
+quint32 SysFsDriverLegionCpuGpu::CpuGpu::Limit::maxValue() const          { return FileIO::read(m_max_value).toUInt(); }
+quint32 SysFsDriverLegionCpuGpu::CpuGpu::Limit::step() const              { return FileIO::read(m_scalar_increment).toUInt(); }
+std::optional<quint32> SysFsDriverLegionCpuGpu::CpuGpu::Limit::optionalStep() const  { return optionalNumber(m_scalar_increment); }
+quint32 SysFsDriverLegionCpuGpu::CpuGpu::Limit::capability() const        { return FileIO::read(m_supported).toUInt(); }
+
+void SysFsDriverLegionCpuGpu::CpuGpu::Limit::set(quint32 value) const
+{
+    FileIO::write(m_current_value,value);
+}
+
+std::map<ThermalMode,quint32> SysFsDriverLegionCpuGpu::CpuGpu::Limit::defaults() const
+{
+    std::map<ThermalMode,quint32> defaults;
+
+    if(m_default_value.empty())
+    {
+        return defaults;
+    }
+
+    const QString text = FileIO::read(m_default_value);
+
+    if(!text.contains('='))
+    {
+        defaults[ThermalMode::Custom] = text.toUInt();
+    }
+
+    for(const QString& pair : text.split(',',Qt::SkipEmptyParts))
+    {
+        const auto modeValue = pair.split('=');
+        bool       modeOk    = false;
+        bool       valueOk   = false;
+
+        if(modeValue.size() != 2)
+        {
+            continue;
+        }
+
+        const int     mode  = modeValue.at(0).trimmed().toInt(&modeOk);
+        const quint32 value = modeValue.at(1).trimmed().toUInt(&valueOk);
+
+        if(modeOk && valueOk)
+        {
+            defaults[static_cast<ThermalMode>(mode)] = value;
+        }
+    }
+
+    return defaults;
 }
 
 }

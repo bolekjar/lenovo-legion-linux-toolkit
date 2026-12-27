@@ -23,54 +23,25 @@ namespace LenovoLegionDaemon::Kit::CpuGpuLimits {
  * Limit read from the firmware, not set when the firmware does not support it
  */
 template<class Limit>
-void read(const SysFsDriverLegionCpuGpu::CpuGpu::Limit& paths,Limit* limit)
+void read(const SysFsDriverLegionCpuGpu::CpuGpu::Limit& firmware,Limit* limit)
 {
-    if(!paths.exists())
+    if(!firmware.exists())
     {
         return;
     }
 
     auto& descriptor = (*limit->mutable_mode_descriptor_map())[static_cast<int>(ThermalMode::Custom)];
 
-    limit->set_current_value(SysFsDataProvider::getData(paths.m_current_value).toUInt());
+    limit->set_current_value(firmware.value());
 
-    descriptor.set_min_value(SysFsDataProvider::getData(paths.m_min_value).toUInt());
-    descriptor.set_max_value(SysFsDataProvider::getData(paths.m_max_value).toUInt());
-    descriptor.set_scalar_increment(SysFsDataProvider::getData(paths.m_scalar_increment).toUInt());
-    descriptor.set_supported(SysFsDataProvider::getData(paths.m_supported).toUInt());
+    descriptor.set_min_value(firmware.minValue());
+    descriptor.set_max_value(firmware.maxValue());
+    descriptor.set_scalar_increment(firmware.step());
+    descriptor.set_supported(firmware.capability());
 
-    /*
-     * Default values "<mode>=<value>,..." (power modes of the firmware and the custom mode, the same as the other mode),
-     * a single value (older kernel module) is the default of the custom mode
-     */
-    if(!paths.m_default_value.empty())
+    for(const auto& [mode,value] : firmware.defaults())
     {
-        const QString defaults = SysFsDataProvider::getData(paths.m_default_value);
-
-        if(!defaults.contains('='))
-        {
-            descriptor.set_default_value(defaults.toUInt());
-        }
-
-        for(const QString& pair : defaults.split(',',Qt::SkipEmptyParts))
-        {
-            const auto modeValue = pair.split('=');
-            bool       modeOk    = false;
-            bool       valueOk   = false;
-
-            if(modeValue.size() != 2)
-            {
-                continue;
-            }
-
-            const int  mode  = modeValue.at(0).trimmed().toInt(&modeOk);
-            const uint value = modeValue.at(1).trimmed().toUInt(&valueOk);
-
-            if(modeOk && valueOk)
-            {
-                (*limit->mutable_mode_descriptor_map())[mode].set_default_value(value);
-            }
-        }
+        (*limit->mutable_mode_descriptor_map())[static_cast<int>(mode)].set_default_value(value);
     }
 }
 
@@ -81,22 +52,22 @@ void read(const SysFsDriverLegionCpuGpu::CpuGpu::Limit& paths,Limit* limit)
  * GPU limits of 0 W as not set and returns its default when they are read (ASL WMB4), a bug of the firmware.
  */
 template<class Limit>
-void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionCpuGpu::CpuGpu::Limit& paths,bool has,const Limit& limit,
+void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionCpuGpu::CpuGpu::Limit& firmware,bool has,const Limit& limit,
            const QString& label,const QString& unit)
 {
-    if(!has || !paths.exists())
+    if(!has || !firmware.exists())
     {
         return;
     }
 
     const quint32 value = limit.current_value();
 
-    batch.run(label,[&paths,&unit,value] {
-        SysFsDataProvider::setData(paths.m_current_value,value);
+    batch.run(label,[&firmware,&unit,value] {
+        firmware.set(value);
 
-        const auto read = SysFsDataProvider::getOptionalData(paths.m_current_value);
+        const auto read = firmware.optionalValue();
 
-        if(!read.has_value() || read->trimmed().toUInt() == value)
+        if(!read.has_value() || *read == value)
         {
             return;
         }
@@ -104,17 +75,17 @@ void write(SysFsDataProvider::WriteBatch& batch,const SysFsDriverLegionCpuGpu::C
         /*
          * The first line is the error, the next one explains it (WriteBatch)
          */
-        QString error = QString("the firmware keeps %3 %2 instead of %1 %2").arg(value).arg(unit).arg(read->trimmed());
+        QString error = QString("the firmware keeps %3 %2 instead of %1 %2").arg(value).arg(unit).arg(*read);
 
         if(value == 0)
         {
-            const auto step = SysFsDataProvider::getOptionalData(paths.m_scalar_increment);
+            const auto step = firmware.optionalStep();
 
             error.append("\nThe firmware of this notebook takes 0 as not set and uses its default instead (a bug of the firmware).");
 
-            if(step.has_value() && step->trimmed().toUInt() > 0)
+            if(step.has_value() && *step > 0)
             {
-                error.append(" The lowest value it keeps is ").append(step->trimmed()).append(' ').append(unit).append('.');
+                error.append(" The lowest value it keeps is ").append(QString::number(*step)).append(' ').append(unit).append('.');
             }
         }
 

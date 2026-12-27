@@ -17,6 +17,7 @@
 #include <Drivers/SysFsDriverPcieAspm.h>
 #include <Drivers/SysFsDriverPowerProfilesDaemon.h>
 #include <Drivers/LegionFirmwareSwitch.h>
+#include <Drivers/SysFsDriverLegionCpuGpu.h>
 #include <Drivers/SysFsDriverLegionFanMode.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
@@ -333,6 +334,54 @@ private slots:
         QVERIFY(gameZone.dgpu().present());
         QVERIFY(!gameZone.dgpu().withoutSubsystem());
         QCOMPARE(gameZone.dgpu().address(),PciAddress::parse("0000:02:00.0"));
+    }
+
+    void legionCpuGpu()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "cpugpu";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        // Long term with the defaults of the modes, short term with a single default (older kernel module), no peak
+        for(const auto& [key,value] : std::initializer_list<std::pair<const char*,const char*>> {
+                { "cpu_ltp_limit_current_value", "90" }, { "cpu_ltp_limit_default_value", "1=55,2=90,3=145,255=90" },
+                { "cpu_ltp_limit_min_value", "50" }, { "cpu_ltp_limit_max_value", "165" },
+                { "cpu_ltp_limit_scalar_increment", "1" }, { "cpu_ltp_limit_supported", "7" },
+                { "cpu_stp_limit_current_value", "120" }, { "cpu_stp_limit_default_value", "115" },
+                { "cpu_stp_limit_supported", "7" } })
+        {
+            writeFile(root / key,QByteArray(value) + "\n");
+            descriptor[key] = root / key;
+        }
+
+        const SysFsDriverLegionCpuGpu::CpuGpu::CPU cpu(descriptor);
+
+        QVERIFY(cpu.cpuLtpLimit().exists());
+        QVERIFY(!cpu.cpuPpLimit().exists());
+        QVERIFY(!cpu.cpuPpLimit().hasDefaults());
+        QCOMPARE(cpu.cpuLtpLimit().value(),90u);
+        QCOMPARE(cpu.cpuLtpLimit().minValue(),50u);
+        QCOMPARE(cpu.cpuLtpLimit().maxValue(),165u);
+        QCOMPARE(cpu.cpuLtpLimit().step(),1u);
+        QCOMPARE(cpu.cpuLtpLimit().capability(),7u);
+
+        const auto defaults = cpu.cpuLtpLimit().defaults();
+
+        QCOMPARE(defaults.size(),4u);
+        QCOMPARE(defaults.at(ThermalMode::Quiet),55u);
+        QCOMPARE(defaults.at(ThermalMode::Custom),90u);
+
+        const auto single = cpu.cpuStpLimit().defaults();
+
+        QCOMPARE(single.size(),1u);
+        QCOMPARE(single.at(ThermalMode::Custom),115u);
+
+        QVERIFY(!cpu.cpuStpLimit().optionalStep().has_value());
+        QVERIFY_THROWS_EXCEPTION(std::exception,cpu.cpuStpLimit().step());
+
+        cpu.cpuLtpLimit().set(100);
+        QCOMPARE(readFile(root / "cpu_ltp_limit_current_value"),QByteArray("100"));
+        QCOMPARE(cpu.cpuLtpLimit().optionalValue(),std::optional<quint32>(100));
     }
 
     void legionFanMode()

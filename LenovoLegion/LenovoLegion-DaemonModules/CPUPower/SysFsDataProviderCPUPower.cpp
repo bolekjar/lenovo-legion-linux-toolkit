@@ -41,14 +41,14 @@ QByteArray SysFsDataProviderCPUPower::serializeAndGetData()
      */
     if(legacy())
     {
-        const SysFsDriverLegionCpuGpu::CpuGpu::CPU cpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionCpu::DRIVER_NAME));
+        const auto cpu = m_sysFsDriverManager->view<SysFsDriverLegionCpu>();
 
-        CpuGpuLimits::read(cpu.m_cpu_ltp_limit,cpuPower.mutable_cpu_ltp_limit());
-        CpuGpuLimits::read(cpu.m_cpu_stp_limit,cpuPower.mutable_cpu_stp_limit());
-        CpuGpuLimits::read(cpu.m_cpu_pp_limit,cpuPower.mutable_cpu_pp_limit());
-        CpuGpuLimits::read(cpu.m_cpu_clp_limit,cpuPower.mutable_cpu_clp_limit());
-        CpuGpuLimits::read(cpu.m_apus_pptp_limit,cpuPower.mutable_apus_pptp_limit());
-        CpuGpuLimits::read(cpu.m_cpu_tmp_limit,cpuPower.mutable_cpu_tmp_limit());
+        CpuGpuLimits::read(cpu.cpuLtpLimit(),cpuPower.mutable_cpu_ltp_limit());
+        CpuGpuLimits::read(cpu.cpuStpLimit(),cpuPower.mutable_cpu_stp_limit());
+        CpuGpuLimits::read(cpu.cpuPpLimit(),cpuPower.mutable_cpu_pp_limit());
+        CpuGpuLimits::read(cpu.cpuClpLimit(),cpuPower.mutable_cpu_clp_limit());
+        CpuGpuLimits::read(cpu.apusPptpLimit(),cpuPower.mutable_apus_pptp_limit());
+        CpuGpuLimits::read(cpu.cpuTmpLimit(),cpuPower.mutable_cpu_tmp_limit());
 
         LimitSteps::fill<legion::messages::CPUPower::Limit>(cpuPower);
 
@@ -301,19 +301,19 @@ QByteArray SysFsDataProviderCPUPower::deserializeAndSetData(const QByteArray &da
      */
     if(legacy())
     {
-        const SysFsDriverLegionCpuGpu::CpuGpu::CPU cpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionCpu::DRIVER_NAME));
+        const auto cpu = m_sysFsDriverManager->view<SysFsDriverLegionCpu>();
 
         m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionCpu::DRIVER_NAME,true);
         auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionCpu::DRIVER_NAME,false); });
 
         WriteBatch batch(*this);
 
-        CpuGpuLimits::write(batch,cpu.m_cpu_ltp_limit,cpuPower.has_cpu_ltp_limit(),cpuPower.cpu_ltp_limit(),"CPU long term power limit","W");
-        CpuGpuLimits::write(batch,cpu.m_cpu_stp_limit,cpuPower.has_cpu_stp_limit(),cpuPower.cpu_stp_limit(),"CPU short term power limit","W");
-        CpuGpuLimits::write(batch,cpu.m_cpu_pp_limit,cpuPower.has_cpu_pp_limit(),cpuPower.cpu_pp_limit(),"CPU peak power limit","W");
-        CpuGpuLimits::write(batch,cpu.m_cpu_clp_limit,cpuPower.has_cpu_clp_limit(),cpuPower.cpu_clp_limit(),"CPU cross loading power limit","W");
-        CpuGpuLimits::write(batch,cpu.m_apus_pptp_limit,cpuPower.has_apus_pptp_limit(),cpuPower.apus_pptp_limit(),"APU sPPT power limit","W");
-        CpuGpuLimits::write(batch,cpu.m_cpu_tmp_limit,cpuPower.has_cpu_tmp_limit(),cpuPower.cpu_tmp_limit(),"CPU temperature limit","°C");
+        CpuGpuLimits::write(batch,cpu.cpuLtpLimit(),cpuPower.has_cpu_ltp_limit(),cpuPower.cpu_ltp_limit(),"CPU long term power limit","W");
+        CpuGpuLimits::write(batch,cpu.cpuStpLimit(),cpuPower.has_cpu_stp_limit(),cpuPower.cpu_stp_limit(),"CPU short term power limit","W");
+        CpuGpuLimits::write(batch,cpu.cpuPpLimit(),cpuPower.has_cpu_pp_limit(),cpuPower.cpu_pp_limit(),"CPU peak power limit","W");
+        CpuGpuLimits::write(batch,cpu.cpuClpLimit(),cpuPower.has_cpu_clp_limit(),cpuPower.cpu_clp_limit(),"CPU cross loading power limit","W");
+        CpuGpuLimits::write(batch,cpu.apusPptpLimit(),cpuPower.has_apus_pptp_limit(),cpuPower.apus_pptp_limit(),"APU sPPT power limit","W");
+        CpuGpuLimits::write(batch,cpu.cpuTmpLimit(),cpuPower.has_cpu_tmp_limit(),cpuPower.cpu_tmp_limit(),"CPU temperature limit","°C");
 
         m_sysFsDriverManager->processAllUdevEvents(100);
 
