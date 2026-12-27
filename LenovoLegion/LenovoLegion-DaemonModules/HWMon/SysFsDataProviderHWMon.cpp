@@ -136,30 +136,17 @@ legion::messages::HardwareMonitor SysFsDataProviderHWMon::read(bool coreTemperat
         }
     }
 
-    if(coreTemperatures && hardwareMonitoring.cpux_freq_size() > 0 && m_sysFsDriverManager->isLoaded(SysFsDriverCPUThermal::DRIVER_NAME))
+    if(const auto thermal = coreTemperatures && hardwareMonitoring.cpux_freq_size() > 0 ? m_sysFsDriverManager->find<SysFsDriverCPUThermal>() : std::nullopt)
     {
-        const SysFsDriverCPUThermal::Thermal thermal(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME));
-
         /*
-         * Every core read once, its threads share the value; a core not readable now (switched off) stays 0
+         * Every core read once by the view, its threads share the value; a core not readable now (switched off) stays 0
          */
-        QHash<QString,uint32_t> cores;
-
-        for(const auto& [cpu,path] : thermal.m_threadTemperatures)
+        for(const auto& [cpu,temperature] : thermal->threadTemperatures())
         {
-            if(cpu >= hardwareMonitoring.cpux_freq_size() || !hardwareMonitoring.cpux_freq(cpu).cpu_online())
+            if(cpu < hardwareMonitoring.cpux_freq_size() && hardwareMonitoring.cpux_freq(cpu).cpu_online())
             {
-                continue;
+                hardwareMonitoring.mutable_cpux_freq(cpu)->set_cpu_core_temp(static_cast<uint32_t>(temperature.value_or(0)));
             }
-
-            const QString key = QString::fromStdString(path.string());
-
-            if(!cores.contains(key))
-            {
-                cores.insert(key,getOptionalData(path).value_or(QString()).trimmed().toUInt());
-            }
-
-            hardwareMonitoring.mutable_cpux_freq(cpu)->set_cpu_core_temp(cores.value(key));
         }
     }
 

@@ -31,6 +31,7 @@
 #include <Drivers/SysFsDriverLegionVpc.h>
 #include <Drivers/SysFsDriverGpuConfig.h>
 #include <Drivers/SysFsDriverIntelPowercapRapl.h>
+#include <Drivers/SysFsDriverCPUThermal.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -446,6 +447,64 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
         writeFile(root / "cpu_ltp_limitdefault_value","\n");
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
+    }
+
+    void cpuThermal()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "thermal";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        // Package 0, its core 8 (threads 4, 5: one file of coretemp), core 12 without its file of the time
+        for(const auto& [key,file,value] : std::initializer_list<std::tuple<const char*,const char*,const char*>> {
+                { "temperature", "temp1_input", "61000" }, { "tjmax", "temp1_crit", "105000" },
+                { "package_count/0", "package_throttle_count", "7" }, { "package_time/0", "package_throttle_total_time_ms", "120" },
+                { "core_count/0:8", "core8_throttle_count", "3" }, { "core_time/0:8", "core8_throttle_total_time_ms", "40" },
+                { "core_temp/0:8", "temp10_input", "58000" }, { "core_threads/0:8", "thread_siblings_list", "4-5" },
+                { "core_count/0:12", "core12_throttle_count", "1" },
+                { "thread_temp/4", "temp10_input", "58000" }, { "thread_temp/5", "temp10_input", "58000" } })
+        {
+            writeFile(root / file,QByteArray(value) + "\n");
+            descriptor[key] = root / file;
+        }
+
+        const SysFsDriverCPUThermal::Thermal thermal(descriptor);
+
+        QCOMPARE(thermal.temperature(),std::optional<quint64>(61000));
+        QCOMPARE(thermal.tjMax(),std::optional<quint64>(105000));
+        QVERIFY(thermal.hasThrottleCounters());
+
+        QCOMPARE(thermal.packages().size(),1u);
+        QCOMPARE(thermal.packages().front().id(),QString("0"));
+        QCOMPARE(thermal.packages().front().count(),std::optional<quint64>(7));
+        QCOMPARE(thermal.packages().front().timeMs(),std::optional<quint64>(120));
+
+        QCOMPARE(thermal.cores().size(),2u);
+
+        const auto& core = thermal.cores().front();
+        const auto& other = thermal.cores().back();
+
+        QCOMPARE(core.id(),QString("0:12"));                // in the order of the keys
+        QCOMPARE(core.coreId(),QString("12"));
+        QVERIFY(!core.timeMs().has_value());
+        QVERIFY(!core.temperature().has_value());
+        QCOMPARE(other.temperature(),std::optional<quint64>(58000));
+        QCOMPARE(other.threads(),std::optional<QString>("4-5"));
+
+        const auto threads = thermal.threadTemperatures();
+
+        QCOMPARE(threads.size(),2u);
+        QCOMPARE(threads.at(5),std::optional<quint64>(58000));
+
+        // A CPU switched off: its files can not be read
+        std::filesystem::remove(root / "core8_throttle_count");
+        QVERIFY(!other.count().has_value());
+
+        // AMD: the package temperature only
+        const SysFsDriverCPUThermal::Thermal amd(SysFsDriver::DescriptorType{ { "temperature", root / "temp1_input" } });
+
+        QVERIFY(!amd.hasThrottleCounters());
+        QVERIFY(!amd.tjMax().has_value());
     }
 
     void intelPowercapRapl()

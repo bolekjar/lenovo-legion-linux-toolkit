@@ -83,11 +83,6 @@ std::optional<double> SysFsDataProviderPowerStatistics::power()
     return result;
 }
 
-quint64 SysFsDataProviderPowerStatistics::delta(const std::filesystem::path &path)
-{
-    return delta(QString::fromStdString(path.string()),number(getOptionalData(path)));
-}
-
 quint64 SysFsDataProviderPowerStatistics::delta(const QString &key, std::optional<quint64> value)
 {
     if(!value)
@@ -105,20 +100,18 @@ quint64 SysFsDataProviderPowerStatistics::delta(const QString &key, std::optiona
 
 std::optional<SysFsDataProviderPowerStatistics::Thermal> SysFsDataProviderPowerStatistics::thermal()
 {
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUThermal::DRIVER_NAME))
+    const auto driver = m_sysFsDriverManager->find<SysFsDriverCPUThermal>();
+
+    if(!driver)
     {
         return std::nullopt;
     }
 
-    const SysFsDriverCPUThermal::Thermal driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME));
-    Thermal                              thermal;
+    Thermal thermal;
 
-    if(!driver.m_temperature.empty())
+    if(const auto value = driver->temperature())
     {
-        if(const auto value = number(getOptionalData(driver.m_temperature)))
-        {
-            thermal.temperature = static_cast<double>(*value) / 1000.0;
-        }
+        thermal.temperature = static_cast<double>(*value) / 1000.0;
     }
 
     /*
@@ -129,25 +122,25 @@ std::optional<SysFsDataProviderPowerStatistics::Thermal> SysFsDataProviderPowerS
         thermal.atLimit = true;
     }
 
-    for(const auto& path : driver.m_packageCount) thermal.packageEvents += static_cast<quint32>(delta(path));
-    for(const auto& path : driver.m_packageTime)  thermal.packageMs = std::max(thermal.packageMs,static_cast<quint32>(delta(path)));
+    for(const auto& package : driver->packages())
+    {
+        thermal.packageEvents += static_cast<quint32>(delta("package_count/" + package.id(),package.count()));
+        thermal.packageMs      = std::max(thermal.packageMs,static_cast<quint32>(delta("package_time/" + package.id(),package.timeMs())));
+    }
 
     thermal.events = thermal.packageEvents;
 
-    for(const auto& core : driver.m_cores)
+    for(const auto& core : driver->cores())
     {
         CoreSample sample;
 
-        sample.core   = coreIndex(core.id);
-        sample.events = static_cast<quint32>(delta(core.count));
-        sample.ms     = core.time.empty() ? 0 : static_cast<quint32>(delta(core.time));
+        sample.core   = coreIndex(core.id());
+        sample.events = static_cast<quint32>(delta("core_count/" + core.id(),core.count()));
+        sample.ms     = static_cast<quint32>(delta("core_time/" + core.id(),core.timeMs()));
 
-        if(!core.temperature.empty())
+        if(const auto value = core.temperature())
         {
-            if(const auto value = number(getOptionalData(core.temperature)))
-            {
-                sample.temperature = static_cast<double>(*value) / 1000.0;
-            }
+            sample.temperature = static_cast<double>(*value) / 1000.0;
         }
 
         thermal.events += sample.events;
@@ -173,13 +166,8 @@ quint16 SysFsDataProviderPowerStatistics::coreIndex(const QString &id)
 
 std::optional<double> SysFsDataProviderPowerStatistics::throttleTemperature() const
 {
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUThermal::DRIVER_NAME))
-    {
-        return std::nullopt;
-    }
-
-    const SysFsDriverCPUThermal::Thermal thermal(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME));
-    const auto                           tjMax = thermal.m_tjMax.empty() ? std::nullopt : number(getOptionalData(thermal.m_tjMax));
+    const auto thermal = m_sysFsDriverManager->find<SysFsDriverCPUThermal>();
+    const auto tjMax   = thermal ? thermal->tjMax() : std::nullopt;
 
     if(!tjMax)
     {
@@ -372,10 +360,8 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
         window.set_cpu_power_max(powerMax);
     }
 
-    if(m_sysFsDriverManager->isLoaded(SysFsDriverCPUThermal::DRIVER_NAME))
+    if(const auto driver = m_sysFsDriverManager->find<SysFsDriverCPUThermal>())
     {
-        const SysFsDriverCPUThermal::Thermal driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUThermal::DRIVER_NAME));
-
         window.set_cpu_thermal_samples(thermalSamples);
 
         if(temperatureCount > 0)
@@ -384,7 +370,7 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
             window.set_cpu_temp_max(temperatureMax);
         }
 
-        if(!driver.m_packageCount.empty() || !driver.m_coreCount.empty() || throttleTemperature())
+        if(driver->hasThrottleCounters() || throttleTemperature())
         {
             window.set_cpu_throttle_events(events);
             window.set_package_throttled_ms(packageMs);
@@ -402,12 +388,12 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
             auto* core = window.add_cores();
 
             const QString id     = m_coreIds.value(it.key());
-            const auto    online = std::find_if(driver.m_cores.begin(),driver.m_cores.end(),[&id](const SysFsDriverCPUThermal::Core& core) {
-                return core.id == id;
+            const auto    online = std::find_if(driver->cores().begin(),driver->cores().end(),[&id](const SysFsDriverCPUThermal::Thermal::Core& core) {
+                return core.id() == id;
             });
 
             core->set_name(QString("Core %1").arg(id.section(':',1)).toStdString());
-            core->set_threads(online != driver.m_cores.end() ? getOptionalData(online->threads).value_or(QString()).toStdString()
+            core->set_threads(online != driver->cores().end() ? online->threads().value_or(QString()).toStdString()
                                                               : std::string("off"));
             core->set_events(it->events);
             core->set_throttled_ms(it->ms);
