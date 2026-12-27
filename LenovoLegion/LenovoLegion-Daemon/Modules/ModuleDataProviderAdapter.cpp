@@ -56,12 +56,24 @@ ModuleDataProviderAdapter::ModuleDataProviderAdapter(const Definition &definitio
         }
     });
 
+    connect(m_host,&ModuleHost::automationHeld,this,[this](bool hold) {
+        if(s_automationHoldHandler)
+        {
+            s_automationHoldHandler(*this,hold);
+        }
+    });
+
     LOG_D(QString("Module ").append(m_info->name).append(" version=").append(m_info->version).append(" created, dataType=").append(QString::number(m_dataType)));
 }
 
 void ModuleDataProviderAdapter::setHardwareHandler(std::function<void(ModuleDataProviderAdapter&)> handler)
 {
     s_hardwareHandler = std::move(handler);
+}
+
+void ModuleDataProviderAdapter::setAutomationHoldHandler(std::function<void(ModuleDataProviderAdapter&,bool)> handler)
+{
+    s_automationHoldHandler = std::move(handler);
 }
 
 const Module::Info &ModuleDataProviderAdapter::info() const

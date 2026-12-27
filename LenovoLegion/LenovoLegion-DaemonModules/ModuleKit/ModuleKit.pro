@@ -40,6 +40,7 @@ HEADERS += \
     ProviderModule.h \
     CpuGpuLimits.h \
     CpuList.h \
+    CustomMode.h \
     LimitFields.h \
     OtherLimits.h \
     DgpuPolicy.h \

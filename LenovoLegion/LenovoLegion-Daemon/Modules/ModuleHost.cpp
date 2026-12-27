@@ -189,6 +189,11 @@ void ModuleHost::hardwareAvailable()
     emit hardwareAppeared();
 }
 
+void ModuleHost::holdAutomation(bool hold)
+{
+    emit automationHeld(hold);
+}
+
 Module::TimerId ModuleHost::addTimer(std::chrono::milliseconds interval, Module::TimerCallback callback)
 {
     const Module::TimerId id    = m_nextTimerId++;

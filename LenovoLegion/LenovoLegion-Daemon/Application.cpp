@@ -188,6 +188,13 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
 
 
     /*
+     * A module may hold the profiles of the automation from its init (e.g. PowerProfile waits for power-profiles-daemon)
+     */
+    ModuleDataProviderAdapter::setAutomationHoldHandler([this](ModuleDataProviderAdapter& module,bool hold) {
+        m_dataProviderAutomation->hold(module.info().name,hold);
+    });
+
+    /*
      * Init Data Providers
      */
     m_dataProviderManager->initDataProviders();
@@ -242,6 +249,7 @@ void Application::appStopImpl() noexcept
 
     // No settings applied any more for a driver coming while the modules stop
     ModuleDataProviderAdapter::setHardwareHandler({});
+    ModuleDataProviderAdapter::setAutomationHoldHandler({});
     m_hardwareModules.clear();
 
     if(m_hardwareTimer != nullptr)

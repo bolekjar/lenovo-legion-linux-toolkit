@@ -11,6 +11,7 @@
 #include <ProviderModule.h>
 
 #include <Drivers/SysFsDriverLegionEvents.h>
+#include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionFanMode.h>
 
 #include <KitLog.h>
@@ -31,6 +32,7 @@ public:
     {
         drivers().addDriver(std::make_unique<SysFsDriverLegionFanMode>());
         drivers().addDriver(std::make_unique<SysFsDriverLegionEvents>());
+        drivers().addDriver(std::make_unique<SysFsDriverLegionGameZone>());     // the power mode (CustomMode)
 
         auto provider = std::make_unique<SysFsDataProviderFanCurve>(&drivers());
 

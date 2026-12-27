@@ -14,6 +14,7 @@
 
 #include "AutomationProcesses.h"
 
+#include <QSet>
 #include <QTimer>
 
 namespace LenovoLegionDaemon {
@@ -58,6 +59,12 @@ public:
      * A deleted profile is removed from the rules
      */
     void profileDeleted(const QString& name);
+
+    /*
+     * A module holds the profiles (IModuleHost::holdAutomation, e.g. PowerProfile until power-profiles-daemon has set
+     * its mode at its start): the rule waits, applied when no module holds them
+     */
+    void hold(const QString& module,bool hold);
 
 public slots:
 
@@ -106,6 +113,7 @@ private:
     void apply();
 
 private:
+    QSet<QString>                   m_holds;        // the modules which hold the profiles
     DataProviderManager*            m_dataProviderManager;
     legion::messages::Automation    m_rules;
 
