@@ -14,6 +14,11 @@ SOURCES += \
 
 LIBS += -l$${PROJECT_LIBS_NAME}
 
+# Linked again when the static library changes (an incremental build ran the old test otherwise)
+unix {
+PRE_TARGETDEPS += $${DESTINATION_LIB_PATH}/lib$${PROJECT_LIBS_NAME}.a
+}
+
 windows {
 LIBS += -lDbgHelp
 }

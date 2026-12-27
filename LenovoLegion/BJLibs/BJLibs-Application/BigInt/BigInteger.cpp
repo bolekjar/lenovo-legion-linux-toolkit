@@ -7,6 +7,8 @@
  */
 #include "BigInteger.h"
 
+#include <limits>
+
 namespace bj { namespace framework {
 
 void BigInteger::operator =(const BigInteger &x) {
@@ -71,9 +73,10 @@ BigInteger::BigInteger(uint16_t x      ) : mag(x) { sign = mag.isZero() ? zero :
 namespace {
 	template <class X, class UX>
 	BigInteger::Blk magOf(X x) {
-		/* UX(...) cast needed to stop short(-2^15), which negates to
-		 * itself, from sign-extending in the conversion to Blk. */
-		return BigInteger::Blk(x < 0 ? UX(-x) : x);
+		/* The magnitude of a negative number in the unsigned type (modular:
+		 * -x of the minimum, e.g. -2^63, would overflow the signed type, an
+		 * undefined behaviour the optimizer of GCC uses). */
+		return BigInteger::Blk(x < 0 ? UX(UX(0) - UX(x)) : UX(x));
 	}
 	template <class X>
 	BigInteger::Sign signOf(X x) {
@@ -119,11 +122,14 @@ X BigInteger::convertToSignedPrimitive() const {
 			if (x >= 0 && Blk(x) == b)
 				return x;
 		} else {
-			X x = -X(b);
-			/* UX(...) needed to avoid rejecting conversion of
-			 * -2^15 to a short. */
-			if (x < 0 && Blk(UX(-x)) == b)
-				return x;
+			/* -1 .. -2^(n-1): the magnitude up to the maximum of X plus 1,
+			 * negated in the unsigned type (modular, X of it well defined in
+			 * C++20). -X(b) of -2^(n-1) would overflow the signed type, an
+			 * undefined behaviour: GCC -O2 then rejected e.g. -2^31 as an int. */
+			const Blk limit = Blk(UX(std::numeric_limits<X>::max())) + 1;
+
+			if (b <= limit)
+				return X(UX(UX(0) - UX(b)));
 		}
 		// Otherwise fall through.
 	}
