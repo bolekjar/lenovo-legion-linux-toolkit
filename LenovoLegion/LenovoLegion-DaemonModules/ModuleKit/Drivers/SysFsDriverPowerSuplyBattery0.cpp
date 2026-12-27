@@ -153,16 +153,86 @@ void SysFsDriverPowerSuplyBattery0::handleKernelEvent(const KernelEvent::Event &
 }
 
 
-std::optional<bool> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::acOnline() const
+namespace {
+
+/*
+ * A number of the battery without its sign (the current and the power are negative on some batteries while
+ * discharging), empty without the file or when it is not a number
+ */
+std::optional<quint64> batteryNumber(const std::filesystem::path& path)
 {
-    if(m_acOnline.empty())
+    if(path.empty())
     {
         return std::nullopt;
     }
 
-    const std::optional<QString> online = FileIO::readOptional(m_acOnline);
+    const std::optional<QString> text = FileIO::readOptional(path);
+    bool                         ok   = false;
+    const qlonglong              value = text.has_value() ? text->toLongLong(&ok) : 0;
 
-    return online ? std::optional<bool>(online->trimmed() == "1") : std::nullopt;
+    return ok ? std::optional<quint64>(static_cast<quint64>(value < 0 ? -value : value)) : std::nullopt;
+}
+
+std::optional<QString> batteryText(const std::filesystem::path& path)
+{
+    return path.empty() ? std::nullopt : FileIO::readOptional(path);
+}
+
+std::optional<quint32> narrow(std::optional<quint64> value)
+{
+    return value ? std::optional<quint32>(static_cast<quint32>(*value)) : std::nullopt;
+}
+
+}
+
+QString SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::status() const
+{
+    return FileIO::read(m_status);
+}
+
+std::optional<quint32> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::capacity() const      { return narrow(batteryNumber(m_capacity)); }
+std::optional<QString> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::capacityLevel() const { return batteryText(m_capacityLevel); }
+std::optional<quint32> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::voltageNow() const    { return narrow(batteryNumber(m_voltageNow)); }
+std::optional<quint32> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::cycleCount() const    { return narrow(batteryNumber(m_cycleCount)); }
+std::optional<QString> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::technology() const    { return batteryText(m_technology); }
+std::optional<QString> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::manufacturer() const  { return batteryText(m_manufacturer); }
+std::optional<QString> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::modelName() const     { return batteryText(m_modelName); }
+
+std::optional<quint64> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::energy(const std::filesystem::path& energy,const std::filesystem::path& charge) const
+{
+    if(const auto value = batteryNumber(energy))
+    {
+        return value;
+    }
+
+    const auto chargeValue   = batteryNumber(charge);
+    const auto voltageDesign = batteryNumber(m_voltageMinDesign);
+
+    return chargeValue && voltageDesign ? std::optional<quint64>(*chargeValue * *voltageDesign / 1000000) : std::nullopt;
+}
+
+std::optional<quint64> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::energyNow() const        { return energy(m_energyNow,m_chargeNow); }
+std::optional<quint64> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::energyFull() const       { return energy(m_energyFull,m_chargeFull); }
+std::optional<quint64> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::energyFullDesign() const { return energy(m_energyFullDesign,m_chargeFullDesign); }
+
+std::optional<quint32> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::powerNow() const
+{
+    if(const auto value = batteryNumber(m_powerNow))
+    {
+        return narrow(value);
+    }
+
+    const auto current = batteryNumber(m_currentNow);
+    const auto voltage = batteryNumber(m_voltageNow);
+
+    return current && voltage ? narrow(*current * *voltage / 1000000) : std::nullopt;
+}
+
+std::optional<bool> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::acOnline() const
+{
+    const auto online = batteryNumber(m_acOnline);
+
+    return online ? std::optional<bool>(*online != 0) : std::nullopt;
 }
 
 }

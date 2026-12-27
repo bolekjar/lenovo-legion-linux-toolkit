@@ -295,6 +295,63 @@ private slots:
         QVERIFY(!DgpuPolicy::keptPowered(DgpuPolicy::IGPU_MODE_DEFAULT));
     }
 
+    void batteryValues()
+    {
+        const std::filesystem::path battery = std::filesystem::path(m_dir.path().toStdString()) / "BAT0";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        descriptor["powerSuplyBattery0"] = battery / "status";
+
+        // Without the status file the status can not be read; the other values are not reported
+        QVERIFY_THROWS_EXCEPTION(std::exception,SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).status());
+        QVERIFY(!SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).capacity().has_value());
+        QVERIFY(!SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).powerNow().has_value());
+
+        writeFile(battery / "status","Discharging\n");
+        writeFile(battery / "capacity","87\n");
+        writeFile(battery / "model_name","L22X4PG2\n");
+
+        // A battery reporting the charge (uAh) and the current (uA, negative while discharging)
+        writeFile(battery / "charge_now","5000000\n");
+        writeFile(battery / "charge_full_design","6000000\n");
+        writeFile(battery / "voltage_min_design","15000000\n");
+        writeFile(battery / "voltage_now","16000000\n");
+        writeFile(battery / "current_now","-2000000\n");
+
+        for(const char* file : { "capacity", "model_name", "charge_now", "charge_full_design", "voltage_min_design", "voltage_now", "current_now" })
+        {
+            descriptor[file] = battery / file;
+        }
+
+        {
+            const SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0 view(descriptor);
+
+            QCOMPARE(view.status(),QString("Discharging"));
+            QCOMPARE(view.capacity(),std::optional<quint32>(87));
+            QCOMPARE(view.modelName(),std::optional<QString>("L22X4PG2"));
+            QCOMPARE(view.energyNow(),std::optional<quint64>(75000000));          // 5 Ah * 15 V = 75 Wh
+            QCOMPARE(view.energyFullDesign(),std::optional<quint64>(90000000));
+            QVERIFY(!view.energyFull().has_value());                              // neither the energy nor the charge
+            QCOMPARE(view.powerNow(),std::optional<quint32>(32000000));           // |-2 A| * 16 V = 32 W
+        }
+
+        // The reported energy and power take precedence
+        writeFile(battery / "energy_now","70000000\n");
+        writeFile(battery / "power_now","-25000000\n");
+        descriptor["energy_now"] = battery / "energy_now";
+        descriptor["power_now"]  = battery / "power_now";
+
+        const SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0 view(descriptor);
+
+        QCOMPARE(view.energyNow(),std::optional<quint64>(70000000));
+        QCOMPARE(view.powerNow(),std::optional<quint32>(25000000));
+
+        // A value which is not a number is not reported
+        writeFile(battery / "capacity","unknown\n");
+        QVERIFY(!view.capacity().has_value());
+    }
+
     void fileIO()
     {
         const std::filesystem::path path = std::filesystem::path(m_dir.path().toStdString()) / "value";

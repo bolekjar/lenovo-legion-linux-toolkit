@@ -20,13 +20,15 @@ class SysFsDriverPowerSuplyBattery0 : public SysFsDriver
 public:
 
     /*
-     * Files of the battery (BAT0, BAT1, ...: status always, the others only when the battery reports them: empty path otherwise) and online
-     * of the AC adapter (power_supply of type Mains, empty path without one)
+     * The view of the driver (ModulesDesign.md 2.7): the battery (BAT0, BAT1, ...: its status always, the other values
+     * only when the battery reports them) and the AC adapter (power_supply of type Mains). A value which the battery
+     * does not report or which can not be read is empty.
      */
-    struct PowerSuplyBattery0 {
+    class PowerSuplyBattery0 {
+    public:
 
-        PowerSuplyBattery0(const SysFsDriver::DescriptorType& descriptor) :
-            m_powerSuplyBattery0(descriptor["powerSuplyBattery0"]),
+        explicit PowerSuplyBattery0(const SysFsDriver::DescriptorType& descriptor) :
+            m_status(descriptor.value("powerSuplyBattery0")),
             m_capacity(descriptor.value("capacity")),
             m_capacityLevel(descriptor.value("capacity_level")),
             m_energyNow(descriptor.value("energy_now")),
@@ -46,10 +48,37 @@ public:
             m_acOnline(descriptor.value("ac_online"))
         {}
 
+        // "Charging", "Discharging", "Full", "Not charging", ...; throws when it can not be read
+        QString status() const;
+
+        std::optional<quint32> capacity() const;     // %
+        std::optional<QString> capacityLevel() const;
+        std::optional<quint32> voltageNow() const;   // uV
+        std::optional<quint32> cycleCount() const;
+        std::optional<QString> technology() const;
+        std::optional<QString> manufacturer() const;
+        std::optional<QString> modelName() const;
+
+        /*
+         * Energy (uWh): reported, or the charge (uAh) by the design voltage for the batteries reporting the charge
+         */
+        std::optional<quint64> energyNow() const;
+        std::optional<quint64> energyFull() const;
+        std::optional<quint64> energyFullDesign() const;
+
+        /*
+         * Power (uW, without its sign): reported, or the current (uA) by the voltage now
+         */
+        std::optional<quint32> powerNow() const;
+
         // The power adapter is connected, empty without an adapter of type Mains or when it can not be read
         std::optional<bool> acOnline() const;
 
-        const std::filesystem::path m_powerSuplyBattery0;
+    private:
+
+        std::optional<quint64> energy(const std::filesystem::path& energy,const std::filesystem::path& charge) const;
+
+        const std::filesystem::path m_status;
         const std::filesystem::path m_capacity;
         const std::filesystem::path m_capacityLevel;
         const std::filesystem::path m_energyNow;
