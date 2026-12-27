@@ -40,6 +40,7 @@
 #include <Drivers/SysFsDriverCPUIntelPState.h>
 #include <Drivers/SysFsDriverCPUAmdPState.h>
 #include <EppPolicies.h>
+#include <Ite4ZoneKeyboard.h>
 #include <Drivers/SysFsDriverCPUXList.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
@@ -502,6 +503,46 @@ private slots:
 
         QCOMPARE(atom.cpus(),(std::vector<CpuList::Range>{ { 8,15 } }));
         QVERIFY(!SysFsDriverCPUAtom::View(SysFsDriver::DescriptorType{ { "cpus", root / "missing" } }).optionalCpus().has_value());
+    }
+
+    void ite4ZoneReport()
+    {
+        using Keyboard = Ite4ZoneKeyboard;
+
+        // Off: static, speed 1, brightness 0, the colors black
+        const auto off = Keyboard::report(Keyboard::off());
+
+        QCOMPARE(off[0],uint8_t(0xCC));
+        QCOMPARE(off[1],uint8_t(0x16));
+        QCOMPARE(off[2],uint8_t(1));
+        QCOMPARE(off[3],uint8_t(1));
+        QVERIFY(std::all_of(off.begin() + 4,off.end(),[](uint8_t byte) { return byte == 0; }));
+
+        Keyboard::Lights wave;
+
+        wave.effect      = Keyboard::Effect::Wave;
+        wave.speed       = 9;                                                // clamped to 4
+        wave.brightness  = Keyboard::Brightness::High;
+        wave.colors      = { 0xFF0000,0x00FF00,0x0000FF,0x8000FF };
+        wave.rightToLeft = true;
+
+        const auto data = Keyboard::report(wave);
+
+        QCOMPARE(data.size(),size_t(33));
+        QCOMPARE(data[2],uint8_t(4));
+        QCOMPARE(data[3],uint8_t(4));
+        QCOMPARE(data[4],uint8_t(2));
+        QCOMPARE(data[5],uint8_t(0xFF));                                     // zone 1 red
+        QCOMPARE(data[9],uint8_t(0xFF));                                     // zone 2 green
+        QCOMPARE(data[13],uint8_t(0xFF));                                    // zone 3 blue
+        QCOMPARE(data[14],uint8_t(0x80));                                    // zone 4 red of 0x8000FF
+        QCOMPARE(data[18],uint8_t(1));                                       // right to left
+        QCOMPARE(data[19],uint8_t(0));
+
+        // Not a wave: no direction
+        wave.effect = Keyboard::Effect::Static;
+        QCOMPARE(Keyboard::report(wave)[18],uint8_t(0));
+        QCOMPARE(Keyboard::report(wave)[19],uint8_t(0));
     }
 
     void cpuXList()

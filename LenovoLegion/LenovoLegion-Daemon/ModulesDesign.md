@@ -189,8 +189,11 @@ Rules:
   the view is tested without the hardware.
 
 Done on the branch `feature/driver-views` (2026-12-26 .. 2026-12-27): every driver of ModuleKit has its view, no
-provider uses the descriptors or file helpers. The module IntelMSR (only the SDK, without ModuleKit) keeps the same rule inside: its
-`IntelMsrDevice` does all its I/O (the planes, `/proc/cpuinfo`). Not part of it:
+provider uses the descriptors or file helpers. The modules with an I/O of their own keep the same rule inside:
+IntelMSR (only the SDK, without ModuleKit) in its `IntelMsrDevice` (the planes, `/proc/cpuinfo`), RGB4Zone in
+`Ite4ZoneKeyboard` (hidapi, the format of the report). An exception: RGBController keeps the architecture of OpenRGB
+(its controllers are the drivers: they find the devices and write their protocols, the provider maps the messages).
+Not part of it:
 shared instances of the drivers for several modules (system services, ch. 2.2) and renaming "SysFs" (the drivers read
 also `/proc`, hidraw and MSR).
 

@@ -12,7 +12,8 @@ include(../ModuleKit/ModuleKit.pri)
 PKGCONFIG       += hidapi-hidraw
 
 HEADERS += \
-    DataProviderRGB4Zone.h
+    DataProviderRGB4Zone.h \
+    Ite4ZoneKeyboard.h
 
 SOURCES += \
     DataProviderRGB4Zone.cpp \

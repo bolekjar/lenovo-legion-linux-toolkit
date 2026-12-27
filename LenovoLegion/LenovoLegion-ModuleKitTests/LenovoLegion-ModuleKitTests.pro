@@ -14,13 +14,14 @@ QT       = core testlib
 CONFIG  += c++20 console warn_on testcase link_pkgconfig
 CONFIG  -= app_bundle
 
-PKGCONFIG += protobuf
+PKGCONFIG += protobuf hidapi-hidraw
 
 # The same includes as a daemon module (ModuleKit, the SDK, the messages)
 MODULEKIT_PATH = $$PWD/../LenovoLegion-DaemonModules/ModuleKit
 
 INCLUDEPATH =  \
     $${MODULEKIT_PATH} \
+    $$PWD/../LenovoLegion-DaemonModules/RGB4Zone \
     $$PWD/../LenovoLegion-DaemonSDK \
     $$PWD/../LenovoLegion-PrepareBuild
 

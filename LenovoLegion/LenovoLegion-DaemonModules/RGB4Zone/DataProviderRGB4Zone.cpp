@@ -9,13 +9,8 @@
 
 #include <Drivers/SysFsDriverLegionGameZone.h>
 
-#include <HidReportDescriptor.h>
 #include <KitLog.h>
 
-#include <hidapi.h>
-
-#include <algorithm>
-#include <array>
 #include <stdexcept>
 
 namespace LenovoLegionDaemon::Kit {
@@ -23,28 +18,6 @@ namespace LenovoLegionDaemon::Kit {
 namespace {
 
 using Keyboard = legion::messages::Keyboard4Zone;
-
-constexpr unsigned short ITE_VID          = 0x048D;
-constexpr unsigned short USAGE_PAGE       = 0xFF89;
-constexpr unsigned short USAGE_4ZONE      = 0x00CC;
-
-/*
- * Feature report 0xCC (LENOVO_RGB_KEYBOARD_STATE of Lenovo Legion Toolkit):
- *  0-1 header 0xCC 0x16, 2 effect, 3 speed 1-4, 4 brightness (0 off, 1 low, 2 high), 5-16 RGB of the zones 1-4,
- *  17 unused, 18 wave left to right, 19 wave right to left, 20-32 unused
- */
-constexpr size_t  REPORT_SIZE         = 33;
-constexpr uint8_t REPORT_ID           = 0xCC;
-constexpr uint8_t REPORT_HEADER       = 0x16;
-constexpr size_t  ZONES               = 4;
-
-constexpr uint8_t EFFECT_STATIC       = 1;
-constexpr uint8_t EFFECT_BREATH       = 3;
-constexpr uint8_t EFFECT_WAVE         = 4;
-constexpr uint8_t EFFECT_SMOOTH       = 6;
-
-constexpr uint32_t SPEED_MIN          = 1;
-constexpr uint32_t SPEED_MAX          = 4;
 
 Keyboard::Preset preset(Keyboard::Effect effect,uint32_t zone1,uint32_t zone2,uint32_t zone3,uint32_t zone4)
 {
@@ -80,56 +53,34 @@ Keyboard defaultState()
     return state;
 }
 
-std::array<uint8_t,REPORT_SIZE> report(uint32_t active,const Keyboard::Preset& preset)
+/*
+ * The lights of the keyboard of the active preset (off for 0)
+ */
+Ite4ZoneKeyboard::Lights lights(uint32_t active,const Keyboard::Preset& preset)
 {
-    std::array<uint8_t,REPORT_SIZE> data {};
+    using Effect = Ite4ZoneKeyboard::Effect;
 
-    data[0] = REPORT_ID;
-    data[1] = REPORT_HEADER;
-
-    /*
-     * Off: brightness 0, the colors black
-     */
     if(active == 0)
     {
-        data[2] = EFFECT_STATIC;
-        data[3] = static_cast<uint8_t>(SPEED_MIN);
-        return data;
+        return Ite4ZoneKeyboard::off();
     }
+
+    Ite4ZoneKeyboard::Lights result;
 
     switch(preset.effect())
     {
-    case Keyboard::EFFECT_BREATH: data[2] = EFFECT_BREATH; break;
-    case Keyboard::EFFECT_WAVE:   data[2] = EFFECT_WAVE;   break;
-    case Keyboard::EFFECT_SMOOTH: data[2] = EFFECT_SMOOTH; break;
-    default:                      data[2] = EFFECT_STATIC; break;
+    case Keyboard::EFFECT_BREATH: result.effect = Effect::Breath; break;
+    case Keyboard::EFFECT_WAVE:   result.effect = Effect::Wave;   break;
+    case Keyboard::EFFECT_SMOOTH: result.effect = Effect::Smooth; break;
+    default:                      result.effect = Effect::Static; break;
     }
 
-    data[3] = static_cast<uint8_t>(std::clamp(preset.speed(),SPEED_MIN,SPEED_MAX));
-    data[4] = preset.brightness() == Keyboard::BRIGHTNESS_HIGH ? 2 : 1;
+    result.speed       = preset.speed();
+    result.brightness  = preset.brightness() == Keyboard::BRIGHTNESS_HIGH ? Ite4ZoneKeyboard::Brightness::High : Ite4ZoneKeyboard::Brightness::Low;
+    result.colors      = { preset.zone1_color(), preset.zone2_color(), preset.zone3_color(), preset.zone4_color() };
+    result.rightToLeft = preset.direction() == Keyboard::DIRECTION_RIGHT_TO_LEFT;
 
-    const std::array<uint32_t,ZONES> colors { preset.zone1_color(), preset.zone2_color(), preset.zone3_color(), preset.zone4_color() };
-
-    for(size_t zone = 0; zone < ZONES; ++zone)
-    {
-        data[5 + zone * 3]     = static_cast<uint8_t>((colors[zone] >> 16) & 0xFF);
-        data[5 + zone * 3 + 1] = static_cast<uint8_t>((colors[zone] >> 8) & 0xFF);
-        data[5 + zone * 3 + 2] = static_cast<uint8_t>(colors[zone] & 0xFF);
-    }
-
-    if(preset.effect() == Keyboard::EFFECT_WAVE)
-    {
-        /*
-         * Byte 18 set: the wave goes from the right to the left, byte 19 set: from the left to the right (verified on
-         * Legion 5 15IAH7H)
-         */
-        const bool rightToLeft = preset.direction() == Keyboard::DIRECTION_RIGHT_TO_LEFT;
-
-        data[18] = rightToLeft ? 1 : 0;
-        data[19] = rightToLeft ? 0 : 1;
-    }
-
-    return data;
+    return result;
 }
 
 /*
@@ -154,67 +105,16 @@ DataProviderRGB4Zone::DataProviderRGB4Zone(SysFsDriverManager* sysFsDriverManage
     m_state(defaultState())
 {}
 
-std::string DataProviderRGB4Zone::find()
-{
-    std::string path;
-
-    hid_device_info* devices = hid_enumerate(ITE_VID,0);
-
-    for(const hid_device_info* device = devices; device != nullptr; device = device->next)
-    {
-        if(device->usage_page != USAGE_PAGE || device->usage != USAGE_4ZONE || device->path == nullptr)
-        {
-            continue;
-        }
-
-        /*
-         * Only a collection whose descriptor has the feature report 0xCC of 33 bytes (the same check as the community
-         * projects, not the product ID alone); without the descriptor (hidapi < 0.14) the collection is enough
-         */
-        hid_device* handle = hid_open_path(device->path);
-
-        if(handle == nullptr)
-        {
-            LOG_W(QString::asprintf("4-zone RGB keyboard %04x:%04x: %s can not be opened",device->vendor_id,device->product_id,device->path));
-            continue;
-        }
-
-        const auto length = hidFeatureReportLength(handle,REPORT_ID);
-
-        hid_close(handle);
-
-        /*
-         * Expected on notebooks with a per-key keyboard (ITE 048d:c1xx, c9xx) or other ITE controllers (048d:8295): the
-         * same collection with another report, handled by the module RGBController, not a problem (debug only)
-         */
-        if(length.has_value() && *length != REPORT_SIZE)
-        {
-            LOG_D(QString::asprintf("HID %04x:%04x collection 0x%04x:0x%04x is not a 4-zone keyboard (feature report 0x%02x: %zu bytes, 4-zone %zu bytes), skipped",
-                                    device->vendor_id,device->product_id,device->usage_page,device->usage,REPORT_ID,*length,REPORT_SIZE));
-            continue;
-        }
-
-        path = device->path;
-        LOG_D(QString::asprintf("4-zone RGB keyboard %04x:%04x found: %s%s",device->vendor_id,device->product_id,device->path,
-                                length.has_value() ? "" : " (report descriptor not available, hidapi < 0.14)"));
-        break;
-    }
-
-    hid_free_enumeration(devices);
-
-    return path;
-}
-
 void DataProviderRGB4Zone::init()
 {
     clean();
 
-    m_path = find();
+    m_keyboard = Ite4ZoneKeyboard::find();
 }
 
 void DataProviderRGB4Zone::clean()
 {
-    m_path.clear();
+    m_keyboard.reset();
 }
 
 QByteArray DataProviderRGB4Zone::serializeAndGetData()
@@ -224,7 +124,7 @@ QByteArray DataProviderRGB4Zone::serializeAndGetData()
     /*
      * Without a 4-zone keyboard an empty message: the data type is not available (available_from "present")
      */
-    return serializeMessage(m_path.empty() ? Keyboard() : m_state);
+    return serializeMessage(!m_keyboard ? Keyboard() : m_state);
 }
 
 QByteArray DataProviderRGB4Zone::deserializeAndSetData(const QByteArray &data)
@@ -235,7 +135,7 @@ QByteArray DataProviderRGB4Zone::deserializeAndSetData(const QByteArray &data)
 
     settable(request,Origin::REQUEST);
 
-    if(m_path.empty())
+    if(!m_keyboard)
     {
         return {};
     }
@@ -294,7 +194,7 @@ void DataProviderRGB4Zone::restore(const QByteArray &data)
 
 bool DataProviderRGB4Zone::nextPreset()
 {
-    if(m_path.empty())
+    if(!m_keyboard)
     {
         return false;
     }
@@ -321,7 +221,7 @@ void DataProviderRGB4Zone::settable(Keyboard &keyboard, Origin origin) const
 {
     keyboard.clear_present();
 
-    if(m_path.empty())
+    if(!m_keyboard)
     {
         if(keyboard.ByteSizeLong() > 0)
         {
@@ -349,7 +249,7 @@ void DataProviderRGB4Zone::settable(Keyboard &keyboard, Origin origin) const
         Keyboard::Preset* preset = keyboard.mutable_presets(i);
         const QString     name   = QString("4-zone keyboard preset ").append(QString::number(i + 1)).append(' ');
 
-        if(preset->has_speed() && (preset->speed() < SPEED_MIN || preset->speed() > SPEED_MAX))
+        if(preset->has_speed() && (preset->speed() < Ite4ZoneKeyboard::SPEED_MIN || preset->speed() > Ite4ZoneKeyboard::SPEED_MAX))
         {
             skipField(origin,QString(name).append("speed=").append(QString::number(preset->speed())),"range <1,4>");
             preset->clear_speed();
@@ -399,20 +299,9 @@ bool DataProviderRGB4Zone::write(uint32_t active,const Keyboard::Preset& preset,
         }
     }
 
-    hid_device* device = hid_open_path(m_path.c_str());
+    QString reason;
 
-    if(device == nullptr)
-    {
-        return fail(QString(m_path.c_str()).append(" can not be opened"));
-    }
-
-    const auto data   = report(active,preset);
-    const int  result = hid_send_feature_report(device,data.data(),data.size());
-    const QString reason = result < 0 ? QString("the keyboard refused the write: ").append(QString::fromWCharArray(hid_error(device))) : QString();
-
-    hid_close(device);
-
-    return result >= 0 ? true : fail(reason);
+    return m_keyboard->write(lights(active,preset),reason) ? true : fail(reason);
 }
 
 }

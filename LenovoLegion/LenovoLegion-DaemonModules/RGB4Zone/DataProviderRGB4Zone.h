@@ -9,10 +9,12 @@
 
 #include <SysFsDataProvider.h>
 
+#include "Ite4ZoneKeyboard.h"
+
 #include <MessageRegistry.pb.h>
 #include <RGBController.pb.h>
 
-#include <string>
+#include <optional>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -45,7 +47,7 @@ public:
     /*
      * A 4-zone keyboard was found
      */
-    bool present() const { return !m_path.empty(); }
+    bool present() const { return m_keyboard.has_value(); }
 
     /*
      * Fn+Space: the next preset (off, 1 - 4), false without a keyboard
@@ -65,21 +67,13 @@ private:
     void settable(legion::messages::Keyboard4Zone& keyboard,Origin origin) const;
 
     /*
-     * Writes the active preset to the keyboard (off for 0), false on an error (logged)
-     */
-    /*
-     * The preset to the keyboard, false when it was not written (error: why, also logged)
+     * The preset to the keyboard (off for 0), false when it was not written (error: why, also logged)
      */
     bool write(uint32_t active,const legion::messages::Keyboard4Zone::Preset& preset,QString* error = nullptr);
 
-    /*
-     * Path of the HID device of the 4-zone keyboard, empty without one
-     */
-    static std::string find();
-
 private:
 
-    std::string                        m_path;
+    std::optional<Ite4ZoneKeyboard>    m_keyboard;  // all HID I/O of the module
     legion::messages::Keyboard4Zone    m_state;     // active preset and the 4 presets
 };
 
