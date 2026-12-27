@@ -26,6 +26,7 @@
 #include <Drivers/SysFsDriverLegionCpuGpu.h>
 #include <Drivers/SysFsDriverLegionFanMode.h>
 #include <Drivers/SysFsDriverLegionOther.h>
+#include <Drivers/SysFsDriverLegionMachineInformation.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -441,6 +442,27 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
         writeFile(root / "cpu_ltp_limitdefault_value","\n");
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
+    }
+
+    void machineInformation()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "dmi";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        writeFile(root / "product_name","83F5\n");
+        writeFile(root / "sys_vendor","LENOVO\n");
+
+        descriptor["product_name"] = root / "product_name";
+        descriptor["sys_vendor"]   = root / "sys_vendor";
+        descriptor["product_sku"]  = root / "product_sku";      // not filled by the BIOS: no file
+
+        const SysFsDriverLegionMachineInformation::MachineInformation info(descriptor);
+
+        QCOMPARE(info.productName(),std::optional<QString>("83F5"));
+        QCOMPARE(info.sysVendor(),std::optional<QString>("LENOVO"));
+        QVERIFY(!info.productSku().has_value());
+        QVERIFY(!info.biosRelease().has_value());     // older kernel: not in the descriptor
     }
 
     void limitTables()

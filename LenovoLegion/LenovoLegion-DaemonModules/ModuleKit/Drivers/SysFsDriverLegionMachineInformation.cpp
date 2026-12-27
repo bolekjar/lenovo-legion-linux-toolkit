@@ -8,6 +8,7 @@
 
 #include "SysFsDriverLegionMachineInformation.h"
 
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 #include <QTextStream>
@@ -50,6 +51,12 @@ void SysFsDriverLegionMachineInformation::init()
         m_descriptor["product_version"] = std::filesystem::path(m_path).append("product_version");
         m_descriptor["sys_vendor"] = std::filesystem::path(m_path).append("sys_vendor");
     }
+}
+
+
+std::optional<QString> SysFsDriverLegionMachineInformation::MachineInformation::text(const std::filesystem::path& path)
+{
+    return path.empty() ? std::nullopt : FileIO::readOptional(path);
 }
 
 }

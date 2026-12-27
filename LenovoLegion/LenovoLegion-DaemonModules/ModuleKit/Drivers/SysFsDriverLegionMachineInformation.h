@@ -10,6 +10,8 @@
 
 #include "../SysFsDriver.h"
 
+#include <optional>
+
 namespace LenovoLegionDaemon::Kit {
 
 /*
@@ -19,25 +21,48 @@ class SysFsDriverLegionMachineInformation : public SysFsDriver
 {
 public:
 
-    struct MachineInformation {
-
+    /*
+     * The fields of the DMI tables, empty when the BIOS does not fill one or the kernel is older (/sys/class/dmi/id:
+     * 2.6.23, product_family 4.12, product_sku 4.18, bios_release 5.8)
+     */
+    class MachineInformation {
+    public:
         explicit MachineInformation(const SysFsDriver::DescriptorType& descriptor) :
-            m_bios_date(descriptor["bios_date"]),
-            m_bios_release(descriptor["bios_release"]),
-            m_bios_vendor(descriptor["bios_vendor"]),
-            m_bios_version(descriptor["bios_version"]),
-            m_board_name(descriptor["board_name"]),
-            m_board_vendor(descriptor["board_vendor"]),
-            m_board_version(descriptor["board_version"]),
-            m_chassis_type(descriptor["chassis_type"]),
-            m_chassis_vendor(descriptor["chassis_vendor"]),
-            m_chassis_version(descriptor["chassis_version"]),
-            m_product_family(descriptor["product_family"]),
-            m_product_name(descriptor["product_name"]),
-            m_product_sku(descriptor["product_sku"]),
-            m_product_version(descriptor["product_version"]),
-            m_sys_vendor(descriptor["sys_vendor"])
+            m_bios_date(descriptor.value("bios_date")),
+            m_bios_release(descriptor.value("bios_release")),
+            m_bios_vendor(descriptor.value("bios_vendor")),
+            m_bios_version(descriptor.value("bios_version")),
+            m_board_name(descriptor.value("board_name")),
+            m_board_vendor(descriptor.value("board_vendor")),
+            m_board_version(descriptor.value("board_version")),
+            m_chassis_type(descriptor.value("chassis_type")),
+            m_chassis_vendor(descriptor.value("chassis_vendor")),
+            m_chassis_version(descriptor.value("chassis_version")),
+            m_product_family(descriptor.value("product_family")),
+            m_product_name(descriptor.value("product_name")),
+            m_product_sku(descriptor.value("product_sku")),
+            m_product_version(descriptor.value("product_version")),
+            m_sys_vendor(descriptor.value("sys_vendor"))
         {}
+
+        std::optional<QString> biosDate() const        { return text(m_bios_date); }
+        std::optional<QString> biosRelease() const     { return text(m_bios_release); }
+        std::optional<QString> biosVendor() const      { return text(m_bios_vendor); }
+        std::optional<QString> biosVersion() const     { return text(m_bios_version); }
+        std::optional<QString> boardName() const       { return text(m_board_name); }
+        std::optional<QString> boardVendor() const     { return text(m_board_vendor); }
+        std::optional<QString> boardVersion() const    { return text(m_board_version); }
+        std::optional<QString> chassisType() const     { return text(m_chassis_type); }
+        std::optional<QString> chassisVendor() const   { return text(m_chassis_vendor); }
+        std::optional<QString> chassisVersion() const  { return text(m_chassis_version); }
+        std::optional<QString> productFamily() const   { return text(m_product_family); }
+        std::optional<QString> productName() const     { return text(m_product_name); }
+        std::optional<QString> productSku() const      { return text(m_product_sku); }
+        std::optional<QString> productVersion() const  { return text(m_product_version); }
+        std::optional<QString> sysVendor() const       { return text(m_sys_vendor); }
+
+    private:
+        static std::optional<QString> text(const std::filesystem::path& path);
 
         const std::filesystem::path m_bios_date;
         const std::filesystem::path m_bios_release;
@@ -55,6 +80,8 @@ public:
         const std::filesystem::path m_product_version;
         const std::filesystem::path m_sys_vendor;
     };
+
+    using View = MachineInformation;
 
 public:
 

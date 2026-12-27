@@ -30,31 +30,26 @@ QByteArray SysFsDataProviderMachineInformation::serializeAndGetData()
     LOG_T(__PRETTY_FUNCTION__);
 
     try {
-        SysFsDriverLegionMachineInformation::MachineInformation info(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverLegionMachineInformation::DRIVER_NAME));
+        const auto info = m_sysFsDriverManager->view<SysFsDriverLegionMachineInformation>();
 
-        /*
-         * A field is missing when the BIOS does not fill it or the kernel is older (/sys/class/dmi/id: 2.6.23,
-         * product_family 4.12, product_sku 4.18, bios_release and ec_firmware_release 5.8): empty value
-         */
-        const auto text = [](const std::filesystem::path& path) {
-            return getOptionalData(path).value_or(QString()).toStdString();
-        };
+        // A field the BIOS or the kernel does not have: empty value
+        const auto text = [](const std::optional<QString>& value) { return value.value_or(QString()).toStdString(); };
 
-        machineInfo.set_bios_date(text(info.m_bios_date));
-        machineInfo.set_bios_release(text(info.m_bios_release));
-        machineInfo.set_bios_vendor(text(info.m_bios_vendor));
-        machineInfo.set_bios_version(text(info.m_bios_version));
-        machineInfo.set_board_name(text(info.m_board_name));
-        machineInfo.set_board_vendor(text(info.m_board_vendor));
-        machineInfo.set_board_version(text(info.m_board_version));
-        machineInfo.set_chassis_type(text(info.m_chassis_type));
-        machineInfo.set_chassis_vendor(text(info.m_chassis_vendor));
-        machineInfo.set_chassis_version(text(info.m_chassis_version));
-        machineInfo.set_product_family(text(info.m_product_family));
-        machineInfo.set_product_name(text(info.m_product_name));
-        machineInfo.set_product_sku(text(info.m_product_sku));
-        machineInfo.set_product_version(text(info.m_product_version));
-        machineInfo.set_sys_vendor(text(info.m_sys_vendor));
+        machineInfo.set_bios_date(text(info.biosDate()));
+        machineInfo.set_bios_release(text(info.biosRelease()));
+        machineInfo.set_bios_vendor(text(info.biosVendor()));
+        machineInfo.set_bios_version(text(info.biosVersion()));
+        machineInfo.set_board_name(text(info.boardName()));
+        machineInfo.set_board_vendor(text(info.boardVendor()));
+        machineInfo.set_board_version(text(info.boardVersion()));
+        machineInfo.set_chassis_type(text(info.chassisType()));
+        machineInfo.set_chassis_vendor(text(info.chassisVendor()));
+        machineInfo.set_chassis_version(text(info.chassisVersion()));
+        machineInfo.set_product_family(text(info.productFamily()));
+        machineInfo.set_product_name(text(info.productName()));
+        machineInfo.set_product_sku(text(info.productSku()));
+        machineInfo.set_product_version(text(info.productVersion()));
+        machineInfo.set_sys_vendor(text(info.sysVendor()));
 
     } catch(SysFsDriver::exception_T& ex)
     {
