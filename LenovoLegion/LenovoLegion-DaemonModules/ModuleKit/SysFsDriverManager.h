@@ -72,7 +72,8 @@ public:
     /*
      * The typed view of a driver (Driver::View, made from its current descriptor, not to be kept: ModulesDesign.md 2.7):
      * view() throws DRIVER_NOT_AVAILABLE when the driver is not loaded, find() is empty then; the view of a driver with
-     * the descriptors in a vector (one for each fan, CPU ...) is made from them
+     * the descriptors in a vector (one for each fan, CPU ...) is made from them (with the descriptor too when its view
+     * takes both)
      */
     template<class Driver>
     typename Driver::View view() const
@@ -102,7 +103,11 @@ private:
     template<class Driver>
     typename Driver::View makeView() const
     {
-        if constexpr (std::is_constructible_v<typename Driver::View,const SysFsDriver::DescriptorsInVectorType&>)
+        if constexpr (std::is_constructible_v<typename Driver::View,const SysFsDriver::DescriptorType&,const SysFsDriver::DescriptorsInVectorType&>)
+        {
+            return typename Driver::View(getDriverDesriptor(Driver::DRIVER_NAME),getDriverDescriptorsInVector(Driver::DRIVER_NAME));
+        }
+        else if constexpr (std::is_constructible_v<typename Driver::View,const SysFsDriver::DescriptorsInVectorType&>)
         {
             return typename Driver::View(getDriverDescriptorsInVector(Driver::DRIVER_NAME));
         }

@@ -85,7 +85,8 @@ private:
     /*
      * Threads of a core type on a hybrid CPU (/sys/devices/cpu_core/cpus, cpu_atom/cpus), empty otherwise
      */
-    std::vector<int> cpusOf(const char* driver) const;
+    template<class Driver>
+    std::vector<int> cpusOf() const;
 
     void history(legion::messages::HardwareMonitor& data) const;
 

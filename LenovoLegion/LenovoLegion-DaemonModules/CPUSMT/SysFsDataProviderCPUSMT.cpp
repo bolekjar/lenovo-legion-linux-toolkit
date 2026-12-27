@@ -30,10 +30,10 @@ QByteArray SysFsDataProviderCPUSMT::serializeAndGetData()
     LOG_T(__PRETTY_FUNCTION__);
 
     try {
-        SysFsDriverCPU::CPU::Smt smtControl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPU::DRIVER_NAME));
+        const auto cpu = m_sysFsDriverManager->view<SysFsDriverCPU>();
 
-        cpuSmt.set_control(getData(smtControl.m_control.value()).toStdString());
-        cpuSmt.set_active(getData(smtControl.m_active.value()).toUShort() == 1);
+        cpuSmt.set_control(cpu.smtControl().toStdString());
+        cpuSmt.set_active(cpu.smtActive());
 
         for(const auto& control : settableControls(QString::fromStdString(std::string(cpuSmt.control()))))
         {
@@ -63,7 +63,7 @@ QByteArray SysFsDataProviderCPUSMT::serializeAndGetData()
 
 QByteArray SysFsDataProviderCPUSMT::deserializeAndSetData(const QByteArray &data)
 {
-    SysFsDriverCPU::CPU::Smt smtControl(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPU::DRIVER_NAME));
+    const auto               cpu = m_sysFsDriverManager->view<SysFsDriverCPU>();
     legion::messages::CPUSMT cpuSmt;
 
     m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUXList::DRIVER_NAME,true);
@@ -82,13 +82,13 @@ QByteArray SysFsDataProviderCPUSMT::deserializeAndSetData(const QByteArray &data
          * "on" means SMT active. Writing "on" when the control is already "on" does nothing, so sibling threads
          * switched off one by one (CPUOptions) would stay off: switch off and on, kernel switches all siblings on.
          */
-        if(cpuSmt.control() == "on" && getData(smtControl.m_control.value()) == "on" && getData(smtControl.m_active.value()).toUShort() == 0)
+        if(cpuSmt.control() == "on" && cpu.smtControl() == "on" && !cpu.smtActive())
         {
             LOG_D("SMT control is on but no sibling thread is active, switching SMT off and on");
-            setData(smtControl.m_control.value(),std::string_view("off"));
+            cpu.setSmtControl("off");
         }
 
-        setData(smtControl.m_control.value(),cpuSmt.control());
+        cpu.setSmtControl(cpuSmt.control());
     }
 
     m_sysFsDriverManager->processAllUdevEvents(100);
@@ -131,7 +131,7 @@ void SysFsDataProviderCPUSMT::settable(legion::messages::CPUSMT &smt, Origin ori
     }
 
     const QString requested = QString::fromStdString(std::string(smt.control())).trimmed();
-    const QString current   = getData(SysFsDriverCPU::CPU::Smt(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPU::DRIVER_NAME)).m_control.value());
+    const QString current   = m_sysFsDriverManager->view<SysFsDriverCPU>().smtControl();
 
     const QStringList settable = settableControls(current);
 

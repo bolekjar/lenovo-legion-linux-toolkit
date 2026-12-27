@@ -7,6 +7,7 @@
  */
 #include "SysFsDriverCPU.h"
 
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 namespace LenovoLegionDaemon::Kit {
@@ -53,6 +54,39 @@ void SysFsDriverCPU::init()
     {
         LOG_T(QString("CPU driver not found in path: ") + m_path.c_str());
     }
+}
+
+
+std::vector<CpuList::Range> SysFsDriverCPU::CPU::online() const   { return CpuList::parse(FileIO::read(m_online)); }
+std::vector<CpuList::Range> SysFsDriverCPU::CPU::possible() const { return CpuList::parse(FileIO::read(m_possible)); }
+
+void SysFsDriverCPU::CPU::requireSmt() const
+{
+    if(!hasSmt())
+    {
+        THROW_EXCEPTION(exception_T,ERROR_CODES::DRIVER_NOT_AVAILABLE,"Driver " + std::string(DRIVER_NAME) + " has no SMT control !");
+    }
+}
+
+QString SysFsDriverCPU::CPU::smtControl() const
+{
+    requireSmt();
+
+    return FileIO::read(m_smtControl);
+}
+
+bool SysFsDriverCPU::CPU::smtActive() const
+{
+    requireSmt();
+
+    return FileIO::read(m_smtActive).toUShort() == 1;
+}
+
+void SysFsDriverCPU::CPU::setSmtControl(std::string_view control) const
+{
+    requireSmt();
+
+    FileIO::write(m_smtControl,control);
 }
 
 }

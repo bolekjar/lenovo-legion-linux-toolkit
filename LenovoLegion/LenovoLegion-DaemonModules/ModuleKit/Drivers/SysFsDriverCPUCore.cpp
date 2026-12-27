@@ -7,6 +7,7 @@
  */
 #include "SysFsDriverCPUCore.h"
 
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 namespace LenovoLegionDaemon::Kit {
@@ -32,5 +33,18 @@ void SysFsDriverCPUCore::init()
     }
 }
 
+
+
+std::vector<CpuList::Range> SysFsDriverCPUCore::CPUs::cpus() const
+{
+    return CpuList::parse(FileIO::read(m_cpus));
+}
+
+std::optional<std::vector<CpuList::Range>> SysFsDriverCPUCore::CPUs::optionalCpus() const
+{
+    const auto list = m_cpus.empty() ? std::nullopt : FileIO::readOptional(m_cpus);
+
+    return list ? std::optional<std::vector<CpuList::Range>>(CpuList::parse(*list)) : std::nullopt;
+}
 
 }

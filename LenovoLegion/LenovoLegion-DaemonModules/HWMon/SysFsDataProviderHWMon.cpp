@@ -275,32 +275,13 @@ void SysFsDataProviderHWMon::timerEvent(QTimerEvent *event)
     }
 }
 
-std::vector<int> SysFsDataProviderHWMon::cpusOf(const char *driver) const
+template<class Driver>
+std::vector<int> SysFsDataProviderHWMon::cpusOf() const
 {
-    std::vector<int> cpus;
+    const auto driver = m_sysFsDriverManager->find<Driver>();
+    const auto list   = driver ? driver->optionalCpus() : std::nullopt;
 
-    if(!m_sysFsDriverManager->isLoaded(driver))
-    {
-        return cpus;
-    }
-
-    const auto list = getOptionalData(SysFsDriverCPUCore::CPUCore(m_sysFsDriverManager->getDriverDesriptor(driver)).m_cpus);
-
-    /*
-     * "0-7,16-19"
-     */
-    for(const QString& range : list.value_or(QString()).trimmed().split(',',Qt::SkipEmptyParts))
-    {
-        const int first = range.section('-',0,0).toInt();
-        const int last  = range.contains('-') ? range.section('-',1,1).toInt() : first;
-
-        for(int cpu = first; cpu <= last; ++cpu)
-        {
-            cpus.push_back(cpu);
-        }
-    }
-
-    return cpus;
+    return list ? CpuList::cpus(*list) : std::vector<int>();
 }
 
 float SysFsDataProviderHWMon::average(const legion::messages::HardwareMonitor &data, const std::vector<int> &cpus)
@@ -367,11 +348,11 @@ void SysFsDataProviderHWMon::sample()
 
     sample.freq = average(data,all);
 
-    const std::vector<int> efficient = cpusOf(SysFsDriverCPUAtom::DRIVER_NAME);
+    const std::vector<int> efficient = cpusOf<SysFsDriverCPUAtom>();
 
     if(!efficient.empty())
     {
-        sample.freqP = average(data,cpusOf(SysFsDriverCPUCore::DRIVER_NAME));
+        sample.freqP = average(data,cpusOf<SysFsDriverCPUCore>());
         sample.freqE = average(data,efficient);
     }
 

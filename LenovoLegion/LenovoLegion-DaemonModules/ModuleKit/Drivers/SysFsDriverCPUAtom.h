@@ -8,6 +8,7 @@
 #pragma once
 
 #include "../SysFsDriver.h"
+#include "SysFsDriverCPUCore.h"
 
 
 
@@ -19,14 +20,8 @@ class SysFsDriverCPUAtom : public SysFsDriver
 
 public:
 
-    struct CPUAtom {
-
-        CPUAtom(const SysFsDriver::DescriptorType& descriptor) :
-            m_cpus(descriptor["cpus"])
-        {}
-
-        const std::filesystem::path m_cpus;
-    };
+    // The view of the driver: the CPUs of the E-cores (the same as of the P-cores)
+    using View = SysFsDriverCPUCore::CPUs;
 
 public:
 

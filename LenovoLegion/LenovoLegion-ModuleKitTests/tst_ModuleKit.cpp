@@ -33,6 +33,9 @@
 #include <Drivers/SysFsDriverIntelPowercapRapl.h>
 #include <Drivers/SysFsDriverCPUThermal.h>
 #include <Drivers/SysFsDriverCPUIntelTcc.h>
+#include <Drivers/SysFsDriverCPU.h>
+#include <Drivers/SysFsDriverCPUAtom.h>
+#include <Drivers/SysFsDriverCPUInfo.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -448,6 +451,75 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
         writeFile(root / "cpu_ltp_limitdefault_value","\n");
         QVERIFY_THROWS_EXCEPTION(std::exception,other.cpuLtpLimit().defaults());
+    }
+
+    void cpuList()
+    {
+        using CpuList::Range;
+
+        QCOMPARE(CpuList::parse("0-3,8,10-11\n"),(std::vector<Range>{ { 0,3 },{ 8,8 },{ 10,11 } }));
+        QVERIFY(CpuList::parse("").empty());
+        QCOMPARE(CpuList::cpus(CpuList::parse("0-1,4")),(std::vector<int>{ 0,1,4 }));
+        QVERIFY_THROWS_EXCEPTION(std::exception,CpuList::parse("0-1-2"));
+    }
+
+    void cpuTopology()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "cpu";
+
+        writeFile(root / "online","0-15\n");
+        writeFile(root / "possible","0-19\n");
+        writeFile(root / "smt" / "control","on\n");
+        writeFile(root / "smt" / "active","1\n");
+        writeFile(root / "cpu_atom" / "cpus","8-15\n");
+
+        const SysFsDriverCPU::CPU cpu(SysFsDriver::DescriptorType{ { "online", root / "online" }, { "possible", root / "possible" },
+                                                                  { "smtControl", root / "smt" / "control" }, { "smtActive", root / "smt" / "active" } });
+
+        QCOMPARE(cpu.online(),(std::vector<CpuList::Range>{ { 0,15 } }));
+        QCOMPARE(cpu.possible(),(std::vector<CpuList::Range>{ { 0,19 } }));
+        QVERIFY(cpu.hasSmt());
+        QCOMPARE(cpu.smtControl(),QString("on"));
+        QVERIFY(cpu.smtActive());
+
+        cpu.setSmtControl("off");
+        QCOMPARE(readFile(root / "smt" / "control"),QByteArray("off"));
+
+        // The kernel without CONFIG_HOTPLUG_SMT: the topology without SMT
+        const SysFsDriverCPU::CPU withoutSmt(SysFsDriver::DescriptorType{ { "online", root / "online" }, { "possible", root / "possible" } });
+
+        QCOMPARE(withoutSmt.online().size(),1u);
+        QVERIFY(!withoutSmt.hasSmt());
+        QVERIFY_THROWS_EXCEPTION(std::exception,withoutSmt.smtControl());
+
+        // The E-cores of a hybrid Intel CPU (the view of SysFsDriverCPUAtom)
+        const SysFsDriverCPUAtom::View atom(SysFsDriver::DescriptorType{ { "cpus", root / "cpu_atom" / "cpus" } });
+
+        QCOMPARE(atom.cpus(),(std::vector<CpuList::Range>{ { 8,15 } }));
+        QVERIFY(!SysFsDriverCPUAtom::View(SysFsDriver::DescriptorType{ { "cpus", root / "missing" } }).optionalCpus().has_value());
+    }
+
+    void cpuInfo()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "cpuinfo";
+
+        writeFile(root / "modalias","cpu:type:x86,ven0000fam0006mod00C6:feature:,0000\n");
+        writeFile(root / "physical_package_id","0\n");
+        writeFile(root / "index0" / "level","1\n");
+        writeFile(root / "index0" / "type","Data\n");
+        writeFile(root / "index0" / "size","48K\n");
+
+        const SysFsDriverCPUInfo::CPUInfo info(SysFsDriver::DescriptorType{ { "modalias", root / "modalias" }, { "package_id", root / "physical_package_id" } },
+                                               SysFsDriver::DescriptorsInVectorType{ { { "cache_level", root / "index0" / "level" },
+                                                                                        { "cache_type",  root / "index0" / "type" },
+                                                                                        { "cache_size",  root / "index0" / "size" } } });
+
+        QVERIFY(info.modalias().startsWith("cpu:type:x86"));
+        QCOMPARE(info.packageId(),0);
+        QCOMPARE(info.caches().size(),1u);
+        QCOMPARE(info.caches().front().level(),1u);
+        QCOMPARE(info.caches().front().type(),QString("Data"));
+        QCOMPARE(info.caches().front().size(),QString("48K"));
     }
 
     void cpuIntelTcc()

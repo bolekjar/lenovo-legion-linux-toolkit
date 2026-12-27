@@ -22,12 +22,12 @@ QByteArray SysFsDataProviderCPUInfo::serializeAndGetData()
 
     try {
         // Read CPU info from sysfs
-        SysFsDriverCPUInfo::CPUInfo   cpuInfo(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUInfo::DRIVER_NAME),m_sysFsDriverManager->getDriverDescriptorsInVector(SysFsDriverCPUInfo::DRIVER_NAME));
+        const auto cpuInfo = m_sysFsDriverManager->view<SysFsDriverCPUInfo>();
 
         std::string vendor, family, model;
 
         // Fill CPU info message
-        cpuInfoMessage.set_raw_modalias(getData(cpuInfo.m_modalias).toStdString());
+        cpuInfoMessage.set_raw_modalias(cpuInfo.modalias().toStdString());
         parseModalias(cpuInfoMessage.raw_modalias().data(), vendor, family, model);
 
 
@@ -38,14 +38,14 @@ QByteArray SysFsDataProviderCPUInfo::serializeAndGetData()
         cpuInfoMessage.set_cpu_generation(getCpuName(QString(family.c_str()).toInt(nullptr,16), QString(model.c_str()).toInt(nullptr,16)));
         cpuInfoMessage.set_architecture(getArchitecture(cpuInfoMessage.raw_modalias().data()));
 
-        for (const auto& cache : cpuInfo.m_caches) {
+        for (const auto& cache : cpuInfo.caches()) {
             legion::messages::CPUInfo::CacheInfo* cacheInfo = cpuInfoMessage.add_caches();
-            cacheInfo->set_level(getData(cache.m_level).toUInt());
-            cacheInfo->set_type(getData(cache.m_type).toStdString());
-            cacheInfo->set_size(getData(cache.m_size).toStdString());
+            cacheInfo->set_level(cache.level());
+            cacheInfo->set_type(cache.type().toStdString());
+            cacheInfo->set_size(cache.size().toStdString());
         }
 
-        cpuInfoMessage.set_physical_package_id(getData(cpuInfo.m_package_id).toInt());
+        cpuInfoMessage.set_physical_package_id(cpuInfo.packageId());
     }
     catch(SysFsDriver::exception_T& ex)
     {

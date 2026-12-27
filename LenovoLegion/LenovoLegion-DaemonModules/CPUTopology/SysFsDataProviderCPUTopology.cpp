@@ -23,27 +23,16 @@ namespace LenovoLegionDaemon::Kit {
 namespace {
 
 /*
- * CPU list of the sysfs ("0-3,8,10-11") as the ranges of the message, an empty list adds nothing
+ * The ranges of a CPU list (CpuList) in the message
  */
-void addRanges(const QString& list, google::protobuf::RepeatedPtrField<legion::messages::CPUTopology::ActiveCPUsRange>* ranges)
+void addRanges(const std::vector<CpuList::Range>& list, google::protobuf::RepeatedPtrField<legion::messages::CPUTopology::ActiveCPUsRange>* ranges)
 {
-    if(list.trimmed().isEmpty())
+    for(const auto& range : list)
     {
-        return;
-    }
-
-    for (const auto& item : list.trimmed().split(',')) {
-        const auto range = item.split('-');
-
-        if(range.size() != 1 && range.size() != 2)
-        {
-            THROW_EXCEPTION(SysFsDataProvider::exception_T,DataProvider::ERROR_CODES::INVALID_DATA,std::string("Invalid CPU topology data !").c_str());
-        }
-
         legion::messages::CPUTopology::ActiveCPUsRange* activeRange = ranges->Add();
 
-        activeRange->set_cpu_min(range.front().toUInt());
-        activeRange->set_cpu_max(range.back().toUInt());
+        activeRange->set_cpu_min(range.first);
+        activeRange->set_cpu_max(range.last);
     }
 }
 
@@ -61,33 +50,29 @@ QByteArray SysFsDataProviderCPUTopology::serializeAndGetData()
     LOG_T(__PRETTY_FUNCTION__);
 
     try {
-        SysFsDriverCPU::CPU cpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPU::DRIVER_NAME));
+        const auto cpu = m_sysFsDriverManager->view<SysFsDriverCPU>();
 
         /*
          * P- and E-cores only on a hybrid Intel CPU (/sys/devices/cpu_core, cpu_atom), not on AMD or older Intel CPUs
          */
-        if(m_sysFsDriverManager->isLoaded(SysFsDriverCPUCore::DRIVER_NAME))
+        if(const auto core = m_sysFsDriverManager->find<SysFsDriverCPUCore>())
         {
-            SysFsDriverCPUCore::CPUCore core(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUCore::DRIVER_NAME));
-
-            addRanges(getData(core.m_cpus),cpuTopologyData.mutable_active_cpus_core());
+            addRanges(core->cpus(),cpuTopologyData.mutable_active_cpus_core());
         }
 
-        if(m_sysFsDriverManager->isLoaded(SysFsDriverCPUAtom::DRIVER_NAME))
+        if(const auto atom = m_sysFsDriverManager->find<SysFsDriverCPUAtom>())
         {
-            SysFsDriverCPUAtom::CPUAtom atom(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUAtom::DRIVER_NAME));
-
-            addRanges(getData(atom.m_cpus),cpuTopologyData.mutable_active_cpus_atom());
+            addRanges(atom->cpus(),cpuTopologyData.mutable_active_cpus_atom());
         }
 
-        addRanges(getData(cpu.m_topology.m_online),cpuTopologyData.mutable_active_cpus());
+        addRanges(cpu.online(),cpuTopologyData.mutable_active_cpus());
 
         /*
          * Possible CPUs: from the first to the last one
          */
         google::protobuf::RepeatedPtrField<legion::messages::CPUTopology::ActiveCPUsRange> possible;
 
-        addRanges(getData(cpu.m_topology.m_possible),&possible);
+        addRanges(cpu.possible(),&possible);
 
         if(!possible.empty())
         {

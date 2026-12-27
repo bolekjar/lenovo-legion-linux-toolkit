@@ -8,6 +8,10 @@
 #pragma once
 
 #include "../SysFsDriver.h"
+#include "../CpuList.h"
+
+#include <optional>
+#include <vector>
 
 
 
@@ -19,14 +23,25 @@ class SysFsDriverCPUCore : public SysFsDriver
 
 public:
 
-    struct CPUCore {
-
-        CPUCore(const SysFsDriver::DescriptorType& descriptor) :
-            m_cpus(descriptor["cpus"])
+    /*
+     * The view of the driver (ModulesDesign.md 2.7), also of SysFsDriverCPUAtom: the CPUs of the P-cores (cpu_core) or
+     * of the E-cores (cpu_atom) of a hybrid Intel CPU
+     */
+    class CPUs {
+    public:
+        explicit CPUs(const SysFsDriver::DescriptorType& descriptor) :
+            m_cpus(descriptor.value("cpus"))
         {}
 
+        // Throws when it can not be read; optionalCpus() is empty then
+        std::vector<CpuList::Range>                cpus() const;
+        std::optional<std::vector<CpuList::Range>> optionalCpus() const;
+
+    private:
         const std::filesystem::path m_cpus;
     };
+
+    using View = CPUs;
 
 public:
 

@@ -7,6 +7,7 @@
  */
 
 #include "SysFsDriverCPUInfo.h"
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 
@@ -61,5 +62,23 @@ void SysFsDriverCPUInfo::init()
         }
     }
 }
+
+
+SysFsDriverCPUInfo::CPUInfo::CPUInfo(const SysFsDriver::DescriptorType& descriptor,const SysFsDriver::DescriptorsInVectorType& caches) :
+    m_modalias(descriptor.value("modalias")),
+    m_package_id(descriptor.value("package_id"))
+{
+    for(const auto& cache : caches)
+    {
+        m_caches.emplace_back(cache);
+    }
+}
+
+QString SysFsDriverCPUInfo::CPUInfo::modalias() const { return FileIO::read(m_modalias); }
+int     SysFsDriverCPUInfo::CPUInfo::packageId() const { return FileIO::read(m_package_id).toInt(); }
+
+quint32 SysFsDriverCPUInfo::CPUInfo::Cache::level() const { return FileIO::read(m_level).toUInt(); }
+QString SysFsDriverCPUInfo::CPUInfo::Cache::type() const  { return FileIO::read(m_type); }
+QString SysFsDriverCPUInfo::CPUInfo::Cache::size() const  { return FileIO::read(m_size); }
 
 }
