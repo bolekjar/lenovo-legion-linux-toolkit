@@ -10,7 +10,6 @@
 #include <Drivers/SysFsDriverPcieAspm.h>
 
 #include <KitLog.h>
-#include <SysFs.h>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -20,13 +19,8 @@ bool SysFsDataProviderPCIeASPM::osControl() const
 {
     if(!m_osControl.has_value())
     {
-        const SysFsDriverPcieAspm::Aspm driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverPcieAspm::DRIVER_NAME));
-
-        /*
-         * The current policy written again: the kernel changes nothing (the same policy), but refuses it (EPERM) when
-         * the BIOS keeps the control of ASPM (ACPI FADT) or with pcie_aspm=off
-         */
-        m_osControl = Module::SysFs::write(driver.m_policy,policies(driver).current.toUtf8());
+        // probed once: the kernel allows to change the policy (not the BIOS: ACPI FADT, not pcie_aspm=off)
+        m_osControl = m_sysFsDriverManager->view<SysFsDriverPcieAspm>().changeable();
 
         if(!*m_osControl)
         {
@@ -35,27 +29,6 @@ bool SysFsDataProviderPCIeASPM::osControl() const
     }
 
     return *m_osControl;
-}
-
-SysFsDataProviderPCIeASPM::Policies SysFsDataProviderPCIeASPM::policies(const SysFsDriverPcieAspm::Aspm& driver)
-{
-    Policies result;
-
-    /*
-     * "[default] performance powersave powersupersave": the current one in brackets
-     */
-    for(QString policy : getData(driver.m_policy).split(' ',Qt::SkipEmptyParts))
-    {
-        if(policy.startsWith('[') && policy.endsWith(']'))
-        {
-            policy = policy.mid(1,policy.size() - 2);
-            result.current = policy;
-        }
-
-        result.available.append(policy);
-    }
-
-    return result;
 }
 
 legion::messages::PcieAspm SysFsDataProviderPCIeASPM::read() const
@@ -67,7 +40,7 @@ legion::messages::PcieAspm SysFsDataProviderPCIeASPM::read() const
         return aspm;
     }
 
-    const Policies policies = SysFsDataProviderPCIeASPM::policies(SysFsDriverPcieAspm::Aspm(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverPcieAspm::DRIVER_NAME)));
+    const auto policies = m_sysFsDriverManager->view<SysFsDriverPcieAspm>().policies();
 
     if(!policies.current.isEmpty())
     {
@@ -102,9 +75,7 @@ QByteArray SysFsDataProviderPCIeASPM::deserializeAndSetData(const QByteArray &da
         return {};
     }
 
-    const SysFsDriverPcieAspm::Aspm driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverPcieAspm::DRIVER_NAME));
-
-    setData(driver.m_policy,std::string_view(aspm.policy()));
+    m_sysFsDriverManager->view<SysFsDriverPcieAspm>().setPolicy(aspm.policy());
 
     return {};
 }

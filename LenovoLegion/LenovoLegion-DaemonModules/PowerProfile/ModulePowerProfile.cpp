@@ -74,11 +74,9 @@ public:
         m_lastSeen = m_powerProfile->currentMode();
         m_acOnline = DgpuPolicy::acOnline(drivers());
 
-        if(drivers().isLoaded(SysFsDriverPowerProfilesDaemon::DRIVER_NAME))
+        if(const auto ppd = drivers().find<SysFsDriverPowerProfilesDaemon>())
         {
-            const SysFsDriverPowerProfilesDaemon::Ppd ppd(drivers().getDriverDesriptor(SysFsDriverPowerProfilesDaemon::DRIVER_NAME));
-
-            if(ppd.enabled() && !ppd.running())
+            if(ppd->enabled() && !ppd->running())
             {
                 LOG_I("power-profiles-daemon is not running yet: the power mode is set again after its start");
 
@@ -182,9 +180,9 @@ private:
             return;
         }
 
-        const SysFsDriverPowerProfilesDaemon::Ppd ppd(drivers().getDriverDesriptor(SysFsDriverPowerProfilesDaemon::DRIVER_NAME));
+        const auto ppd = drivers().find<SysFsDriverPowerProfilesDaemon>();
 
-        if(ppd.running())
+        if(ppd && ppd->running())
         {
             m_ppdStarted = true;
             m_ppdSettle  = PPD_SETTLE;

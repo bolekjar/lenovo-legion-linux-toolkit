@@ -35,13 +35,6 @@ public:
 
 private:
 
-    struct Policies {
-        QString     current;
-        QStringList available;
-    };
-
-    static Policies policies(const SysFsDriverPcieAspm::Aspm& driver);
-
     legion::messages::PcieAspm read() const;
     void settable(legion::messages::PcieAspm& aspm,Origin origin) const;
 

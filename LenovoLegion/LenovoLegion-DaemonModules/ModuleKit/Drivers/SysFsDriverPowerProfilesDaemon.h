@@ -20,9 +20,11 @@ class SysFsDriverPowerProfilesDaemon : public SysFsDriver
 {
 public:
 
-    struct Ppd {
+    // The view of the driver (ModulesDesign.md 2.7)
+    class Ppd {
+    public:
 
-        Ppd(const SysFsDriver::DescriptorType& descriptor) :
+        explicit Ppd(const SysFsDriver::DescriptorType& descriptor) :
             m_proc(descriptor.value("proc")),
             m_systemdEtc(descriptor.value("systemd_etc"))
         {}
@@ -30,9 +32,13 @@ public:
         bool enabled() const;   // its service is linked to a target (systemctl enable)
         bool running() const;   // its process runs
 
+    private:
+
         const std::filesystem::path m_proc;         // /proc
         const std::filesystem::path m_systemdEtc;   // /etc/systemd/system, empty path without it
     };
+
+    using View = Ppd;
 
 public:
 
@@ -40,6 +46,9 @@ public:
     ~SysFsDriverPowerProfilesDaemon() override = default;
 
     void init() override;
+
+    // /etc/systemd/system is optional (without systemd it is never enabled)
+    QSet<QString> requiredKeys() const override { return { "proc" }; }
 
 public:
 

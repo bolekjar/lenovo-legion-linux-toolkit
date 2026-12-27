@@ -13,6 +13,9 @@
 #include <PciAddress.h>
 #include <SysFsDriver.h>
 #include <Drivers/SysFsDriverGPURuntimePM.h>
+#include <Drivers/SysFsDriverIGpuFrequency.h>
+#include <Drivers/SysFsDriverPcieAspm.h>
+#include <Drivers/SysFsDriverPowerProfilesDaemon.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 
@@ -350,6 +353,129 @@ private slots:
         // A value which is not a number is not reported
         writeFile(battery / "capacity","unknown\n");
         QVERIFY(!view.capacity().has_value());
+    }
+
+    void powerProfilesDaemon()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString());
+
+        SysFsDriver::DescriptorType descriptor;
+
+        descriptor["proc"]        = root / "proc";
+        descriptor["systemd_etc"] = root / "etc" / "systemd" / "system";
+
+        std::filesystem::create_directories(root / "proc" / "1");
+        std::filesystem::create_directories(root / "etc" / "systemd" / "system" / "multi-user.target.wants");
+
+        QVERIFY(!SysFsDriverPowerProfilesDaemon::Ppd(descriptor).enabled());
+        QVERIFY(!SysFsDriverPowerProfilesDaemon::Ppd(descriptor).running());
+
+        // Enabled: linked to a target; running: a process with its executable
+        writeFile(root / "etc" / "systemd" / "system" / "multi-user.target.wants" / "power-profiles-daemon.service","");
+        std::filesystem::create_directories(root / "proc" / "1234");
+        std::filesystem::create_symlink("/usr/lib/power-profiles-daemon",root / "proc" / "1234" / "exe");
+
+        QVERIFY(SysFsDriverPowerProfilesDaemon::Ppd(descriptor).enabled());
+        QVERIFY(SysFsDriverPowerProfilesDaemon::Ppd(descriptor).running());
+
+        // Without systemd: never enabled
+        descriptor.remove("systemd_etc");
+        QVERIFY(!SysFsDriverPowerProfilesDaemon::Ppd(descriptor).enabled());
+    }
+
+    void pcieAspm()
+    {
+        const std::filesystem::path policy = std::filesystem::path(m_dir.path().toStdString()) / "policy";
+
+        writeFile(policy,"[default] performance powersave powersupersave\n");
+
+        SysFsDriver::DescriptorType descriptor;
+        descriptor["policy"] = policy;
+
+        const SysFsDriverPcieAspm::Aspm aspm(descriptor);
+        const auto policies = aspm.policies();
+
+        QCOMPARE(policies.current,QString("default"));
+        QCOMPARE(policies.available,QStringList({ "default", "performance", "powersave", "powersupersave" }));
+
+        // The current one written again: allowed on a plain file
+        QVERIFY(aspm.changeable());
+
+        aspm.setPolicy("powersave");
+        QCOMPARE(readFile(policy),QByteArray("powersave"));
+    }
+
+    void igpuFrequencyIntel()
+    {
+        const std::filesystem::path card = std::filesystem::path(m_dir.path().toStdString()) / "card1";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        descriptor["i915"] = card;
+
+        for(const auto& [key,file,value] : std::initializer_list<std::tuple<const char*,const char*,const char*>> {
+                { "min", "gt_min_freq_mhz", "300" }, { "max", "gt_max_freq_mhz", "2000" }, { "rpn", "gt_RPn_freq_mhz", "350" },
+                { "rp0", "gt_RP0_freq_mhz", "2250" }, { "boost", "gt_boost_freq_mhz", "2000" }, { "current", "gt_act_freq_mhz", "0" },
+                { "idle", "rc6_residency_ms", "123456" }, { "throttle/pl1", "throttle_reason_pl1", "1" },
+                { "throttle/thermal", "throttle_reason_thermal", "0" } })
+        {
+            writeFile(card / file,QByteArray(value) + "\n");
+            descriptor[key] = card / file;
+        }
+
+        const SysFsDriverIGpuFrequency::Frequency frequency(descriptor);
+
+        QCOMPARE(frequency.driver(),QString("i915"));
+        QCOMPARE(frequency.min(),quint32(300));
+        QCOMPARE(frequency.max(),quint32(2000));
+        QCOMPARE(frequency.rpn(),quint32(350));
+        QCOMPARE(frequency.rp0(),quint32(2250));
+        QVERIFY(frequency.hasBoost());
+        QCOMPARE(frequency.boost(),std::optional<quint32>(2000));
+        QVERIFY(!frequency.efficient().has_value());
+        QCOMPARE(frequency.current(),std::optional<quint32>(0));
+        QCOMPARE(frequency.idleResidencyMs(),std::optional<quint64>(123456));
+        QCOMPARE(frequency.throttleReasons(),QStringList({ "pl1", "thermal" }));
+        QCOMPARE(frequency.activeThrottleReasons(),QStringList({ "pl1" }));
+
+        frequency.setMax(1800);
+        QCOMPARE(readFile(card / "gt_max_freq_mhz"),QByteArray("1800"));
+    }
+
+    void igpuFrequencyAmd()
+    {
+        const std::filesystem::path device = std::filesystem::path(m_dir.path().toStdString()) / "amd";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        descriptor["amdgpu"]    = device;
+        descriptor["overdrive"] = device / "pp_od_clk_voltage";
+        descriptor["level"]     = device / "power_dpm_force_performance_level";
+        descriptor["current"]   = device / "freq1_input";
+        descriptor["busy"]      = device / "gpu_busy_percent";
+
+        writeFile(device / "pp_od_clk_voltage","OD_SCLK:\n0:        800Mhz\n1:       2599Mhz\nOD_RANGE:\nSCLK:     800Mhz       2700Mhz\n");
+        writeFile(device / "freq1_input","1600000000\n");
+        writeFile(device / "gpu_busy_percent","42\n");
+
+        const SysFsDriverIGpuFrequency::Frequency frequency(descriptor);
+        const auto overdrive = frequency.overdrive();
+
+        QCOMPARE(frequency.driver(),QString("amdgpu"));
+        QVERIFY(overdrive.has_value());
+        QCOMPARE(overdrive->min,quint32(800));
+        QCOMPARE(overdrive->max,quint32(2599));
+        QCOMPARE(overdrive->minLimit,quint32(800));
+        QCOMPARE(overdrive->maxLimit,quint32(2700));
+        QCOMPARE(frequency.current(),std::optional<quint32>(1600));      // Hz -> MHz
+        QCOMPARE(frequency.busyPercent(),std::optional<quint32>(42));
+
+        frequency.setPerformanceLevel("manual");
+        QCOMPARE(readFile(device / "power_dpm_force_performance_level"),QByteArray("manual"));
+
+        // A text which is not the overdrive table
+        writeFile(device / "pp_od_clk_voltage","OD_SCLK:\n");
+        QVERIFY(!frequency.overdrive().has_value());
     }
 
     void fileIO()

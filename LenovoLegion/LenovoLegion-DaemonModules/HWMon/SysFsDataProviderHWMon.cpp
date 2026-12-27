@@ -412,34 +412,29 @@ void SysFsDataProviderHWMon::sample()
 
 float SysFsDataProviderHWMon::igpuLoad()
 {
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverIGpuFrequency::DRIVER_NAME))
+    const auto igpu = m_sysFsDriverManager->find<SysFsDriverIGpuFrequency>();
+
+    if(!igpu)
     {
         return qQNaN();
     }
 
-    const SysFsDriverIGpuFrequency::Frequency igpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIGpuFrequency::DRIVER_NAME));
-
-    if(!igpu.m_busy.empty())
+    if(igpu->hasBusyPercent())
     {
-        bool       ok   = false;
-        const uint busy = getOptionalData(igpu.m_busy).value_or(QString()).trimmed().toUInt(&ok);
+        const auto busy = igpu->busyPercent();
 
-        return ok ? static_cast<float>(busy) : qQNaN();
+        return busy ? static_cast<float>(*busy) : qQNaN();
     }
 
-    if(igpu.m_idle.empty())
-    {
-        return qQNaN();
-    }
+    const auto idleMs = igpu->idleResidencyMs();
+    const auto now    = std::chrono::steady_clock::now();
 
-    bool          ok   = false;
-    const quint64 idle = getOptionalData(igpu.m_idle).value_or(QString()).trimmed().toULongLong(&ok);
-    const auto    now  = std::chrono::steady_clock::now();
-
-    if(!ok)
+    if(!idleMs)
     {
         return qQNaN();
     }
+
+    const quint64 idle = *idleMs;
 
     float load = qQNaN();
 

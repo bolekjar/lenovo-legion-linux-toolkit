@@ -9,6 +9,10 @@
 
 #include "../SysFsDriver.h"
 
+#include <QStringList>
+
+#include <string_view>
+
 namespace LenovoLegionDaemon::Kit {
 
 /*
@@ -18,14 +22,36 @@ class SysFsDriverPcieAspm : public SysFsDriver
 {
 public:
 
-    struct Aspm {
+    // The view of the driver (ModulesDesign.md 2.7)
+    class Aspm {
+    public:
 
-        Aspm(const SysFsDriver::DescriptorType& descriptor) :
+        struct Policies {
+            QString     current;        // the one in brackets, empty without it
+            QStringList available;
+        };
+
+        explicit Aspm(const SysFsDriver::DescriptorType& descriptor) :
             m_policy(descriptor.value("policy"))
         {}
 
+        // "[default] performance powersave powersupersave": the current one in brackets; throws when it can not be read
+        Policies policies() const;
+
+        void setPolicy(std::string_view policy) const;
+
+        /*
+         * The kernel allows to change the policy: the current one written again (no change), refused (EPERM) when the
+         * BIOS keeps the control of ASPM (ACPI FADT) or with pcie_aspm=off
+         */
+        bool changeable() const;
+
+    private:
+
         const std::filesystem::path m_policy;
     };
+
+    using View = Aspm;
 
 public:
 

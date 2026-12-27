@@ -10,6 +10,9 @@
 #include "../SysFsDriver.h"
 
 #include <chrono>
+#include <QStringList>
+#include <string_view>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -29,9 +32,23 @@ class SysFsDriverIGpuFrequency : public SysFsDriver
 {
 public:
 
-    struct Frequency {
+    /*
+     * The view of the driver (ModulesDesign.md 2.7): the frequency of the iGPU in MHz. Intel (i915, xe): the limits of
+     * the driver (min, max, boost of i915), the hardware range (RPn, RP0); AMD (amdgpu, APU): the soft limits of OD_SCLK
+     * of pp_od_clk_voltage in the manual performance level.
+     */
+    class Frequency {
+    public:
 
-        Frequency(const SysFsDriver::DescriptorType& descriptor) :
+        // The soft limits of an APU (OD_SCLK) and their range (OD_RANGE)
+        struct Overdrive {
+            quint32 min      = 0;
+            quint32 max      = 0;
+            quint32 minLimit = 0;
+            quint32 maxLimit = 0;
+        };
+
+        explicit Frequency(const SysFsDriver::DescriptorType& descriptor) :
             m_driver(descriptor.contains("i915") ? "i915" : descriptor.contains("amdgpu") ? "amdgpu" : "xe"),
             m_min(descriptor.value("min")),
             m_max(descriptor.value("max")),
@@ -54,6 +71,48 @@ public:
             }
         }
 
+        const QString& driver() const { return m_driver; }     // "i915", "xe", "amdgpu"
+
+        /*
+         * Intel: the limits of the driver and the range of the hardware (throw when they can not be read); boost only of
+         * i915 (empty without it)
+         */
+        quint32 min() const;
+        quint32 max() const;
+        quint32 rpn() const;
+        quint32 rp0() const;
+        bool                   hasBoost() const { return !m_boost.empty(); }
+        std::optional<quint32> boost() const;
+        std::optional<quint32> efficient() const;     // RP1 / RPe
+
+        void setMin(quint32 mhz) const;
+        void setMax(quint32 mhz) const;
+        void setBoost(quint32 mhz) const;
+
+        /*
+         * AMD: the soft limits (empty when pp_od_clk_voltage can not be read or parsed); the performance level (manual:
+         * the soft limits are used, auto: the driver selects) and the commands of pp_od_clk_voltage ("s 0 <MHz>",
+         * "s 1 <MHz>", "r" restore, "c" commit)
+         */
+        std::optional<Overdrive> overdrive() const;
+        void setPerformanceLevel(std::string_view level) const;
+        void overdriveCommand(std::string_view command) const;
+
+        // The actual frequency (MHz; amdgpu: hwmon freq1_input in Hz), empty without it
+        std::optional<quint32> current() const;
+
+        // Intel: the time of the render engine in RC6 (ms, a counter); amdgpu: gpu_busy_percent
+        std::optional<quint64> idleResidencyMs() const;
+        std::optional<quint32> busyPercent() const;
+        bool                   hasIdleResidency() const { return !m_idle.empty(); }
+        bool                   hasBusyPercent() const   { return !m_busy.empty(); }
+
+        // The throttling reasons of the GT (i915 throttle_reason_<name>, xe throttle/reason_<name>): their names, the active ones
+        QStringList throttleReasons() const;
+        QStringList activeThrottleReasons() const;
+
+    private:
+
         const QString               m_driver;
         const std::filesystem::path m_min;         // rw
         const std::filesystem::path m_max;         // rw
@@ -67,9 +126,10 @@ public:
         const std::filesystem::path m_idle;        // Intel: time of the render engine in RC6, ms (counter)
         const std::filesystem::path m_busy;        // amdgpu: gpu_busy_percent
 
-        // Throttling reasons of the GT (i915 throttle_reason_<name>, xe throttle/reason_<name>): name, 0 / 1
         std::vector<std::pair<QString,std::filesystem::path>> m_throttleReasons;
     };
+
+    using View = Frequency;
 
 public:
 

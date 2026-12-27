@@ -11,8 +11,6 @@
 
 #include <KitLog.h>
 
-#include <QRegularExpression>
-
 #include <algorithm>
 
 #include <chrono>
@@ -21,87 +19,23 @@ namespace LenovoLegionDaemon::Kit {
 
 SysFsDataProviderIGPUFrequency::SysFsDataProviderIGPUFrequency(SysFsDriverManager* sysFsDriverManager) : SysFsDataProvider(sysFsDriverManager,dataType) {}
 
-namespace {
-
-/*
- * pp_od_clk_voltage of an APU:
- *   OD_SCLK:
- *   0:        800Mhz
- *   1:       2599Mhz
- *   OD_RANGE:
- *   SCLK:     800Mhz       2599Mhz
- */
-struct AmdOverdrive
-{
-    uint32_t min      = 0;
-    uint32_t max      = 0;
-    uint32_t minLimit = 0;
-    uint32_t maxLimit = 0;
-};
-
-std::optional<AmdOverdrive> parseOverdrive(const QString& text)
-{
-    static const QRegularExpression level(R"(^\s*([01]):\s*(\d+)\s*Mhz)",QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression range(R"(^\s*SCLK:\s*(\d+)\s*Mhz\s+(\d+)\s*Mhz)",QRegularExpression::CaseInsensitiveOption);
-
-    AmdOverdrive overdrive;
-    QString      section;
-    int          found = 0;
-
-    for(const QString& line : text.split('\n'))
-    {
-        if(line.trimmed().endsWith(':') && line.trimmed().startsWith("OD_"))
-        {
-            section = line.trimmed();
-            continue;
-        }
-
-        if(section == "OD_SCLK:")
-        {
-            if(const auto match = level.match(line); match.hasMatch())
-            {
-                (match.captured(1) == "0" ? overdrive.min : overdrive.max) = match.captured(2).toUInt();
-                ++found;
-            }
-        }
-        else if(section == "OD_RANGE:")
-        {
-            if(const auto match = range.match(line); match.hasMatch())
-            {
-                overdrive.minLimit = match.captured(1).toUInt();
-                overdrive.maxLimit = match.captured(2).toUInt();
-                ++found;
-            }
-        }
-    }
-
-    if(found < 3 || overdrive.maxLimit == 0)
-    {
-        return std::nullopt;
-    }
-
-    return overdrive;
-}
-
-}
-
 legion::messages::IGpuFrequency SysFsDataProviderIGPUFrequency::read() const
 {
     legion::messages::IGpuFrequency frequency;
 
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverIGpuFrequency::DRIVER_NAME))
+    const auto driver = m_sysFsDriverManager->find<SysFsDriverIGpuFrequency>();
+
+    if(!driver)
     {
         return frequency;
     }
 
-    const SysFsDriverIGpuFrequency::Frequency driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIGpuFrequency::DRIVER_NAME));
-
     /*
      * amdgpu (APU): the soft limits of OD_SCLK in OD_RANGE, no boost and no efficient frequency
      */
-    if(driver.m_driver == "amdgpu")
+    if(driver->driver() == "amdgpu")
     {
-        const auto overdrive = parseOverdrive(getOptionalData(driver.m_overdrive).value_or(QString()));
+        const auto overdrive = driver->overdrive();
 
         if(!overdrive)
         {
@@ -116,40 +50,33 @@ legion::messages::IGpuFrequency SysFsDataProviderIGPUFrequency::read() const
         frequency.set_max_limit(overdrive->maxLimit);
         frequency.set_boost_supported(false);
 
-        if(!driver.m_current.empty())
-        {
-            frequency.set_current_freq(static_cast<uint32_t>(getData(driver.m_current).trimmed().toULongLong() / 1000000));
-        }
-
-        if(const auto busy = driver.m_busy.empty() ? std::nullopt : getOptionalData(driver.m_busy); busy.has_value())
-        {
-            frequency.set_busy_percent(busy->trimmed().toUInt());
-        }
+        if(const auto current = driver->current()) frequency.set_current_freq(*current);
+        if(const auto busy = driver->busyPercent()) frequency.set_busy_percent(*busy);
 
         return frequency;
     }
 
-    const uint32_t min = getData(driver.m_min).trimmed().toUInt();
+    const uint32_t min = driver->min();
 
-    frequency.set_driver(driver.m_driver.toStdString());
+    frequency.set_driver(driver->driver().toStdString());
     frequency.set_min_freq(min);
-    frequency.set_max_freq(getData(driver.m_max).trimmed().toUInt());
-    frequency.set_max_limit(getData(driver.m_rp0).trimmed().toUInt());
+    frequency.set_max_freq(driver->max());
+    frequency.set_max_limit(driver->rp0());
 
     /*
      * The lower limit is RPn, the driver may allow less (i915 with SLPC: the minimum below RPn)
      */
-    frequency.set_min_limit(std::min(min,getData(driver.m_rpn).trimmed().toUInt()));
+    frequency.set_min_limit(std::min(min,driver->rpn()));
 
-    frequency.set_boost_supported(!driver.m_boost.empty());
+    frequency.set_boost_supported(driver->hasBoost());
 
-    if(!driver.m_boost.empty())     frequency.set_boost_freq(getData(driver.m_boost).trimmed().toUInt());
-    if(!driver.m_efficient.empty()) frequency.set_efficient_freq(getData(driver.m_efficient).trimmed().toUInt());
-    if(!driver.m_current.empty())   frequency.set_current_freq(getData(driver.m_current).trimmed().toUInt());
+    if(const auto boost = driver->boost())         frequency.set_boost_freq(*boost);
+    if(const auto efficient = driver->efficient()) frequency.set_efficient_freq(*efficient);
+    if(const auto current = driver->current())     frequency.set_current_freq(*current);
 
-    if(const auto idle = driver.m_idle.empty() ? std::nullopt : getOptionalData(driver.m_idle); idle.has_value())
+    if(const auto idle = driver->idleResidencyMs())
     {
-        frequency.set_idle_residency_ms(idle->trimmed().toULongLong());
+        frequency.set_idle_residency_ms(*idle);
         frequency.set_idle_read_at_ms(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                           std::chrono::steady_clock::now().time_since_epoch()).count()));
     }
@@ -177,14 +104,14 @@ QByteArray SysFsDataProviderIGPUFrequency::deserializeAndSetData(const QByteArra
         return {};
     }
 
-    const SysFsDriverIGpuFrequency::Frequency driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIGpuFrequency::DRIVER_NAME));
+    const auto driver = m_sysFsDriverManager->view<SysFsDriverIGpuFrequency>();
 
     /*
      * A refused write is reported like a skipped setting while a profile is applied
      */
     WriteBatch batch(*this);
 
-    if(driver.m_driver == "amdgpu")
+    if(driver.driver() == "amdgpu")
     {
         batch.run("iGPU frequency (amdgpu)",[this,&driver,&frequency] { setAmd(driver,frequency); });
         batch.finish();
@@ -199,7 +126,7 @@ QByteArray SysFsDataProviderIGPUFrequency::deserializeAndSetData(const QByteArra
     {
         try
         {
-            setData(driver.m_max,frequency.max_freq());
+            driver.setMax(frequency.max_freq());
         }
         catch(const exception_T& ex)
         {
@@ -207,9 +134,9 @@ QByteArray SysFsDataProviderIGPUFrequency::deserializeAndSetData(const QByteArra
         }
     }
 
-    if(frequency.has_min_freq())                              batch.set(driver.m_min,frequency.min_freq(),"iGPU min frequency");
-    if(frequency.has_boost_freq() && !driver.m_boost.empty()) batch.set(driver.m_boost,frequency.boost_freq(),"iGPU boost frequency");
-    if(frequency.has_max_freq())                              batch.set(driver.m_max,frequency.max_freq(),"iGPU max frequency");
+    if(frequency.has_min_freq())                            batch.run("iGPU min frequency",[&] { driver.setMin(frequency.min_freq()); });
+    if(frequency.has_boost_freq() && driver.hasBoost())     batch.run("iGPU boost frequency",[&] { driver.setBoost(frequency.boost_freq()); });
+    if(frequency.has_max_freq())                            batch.run("iGPU max frequency",[&] { driver.setMax(frequency.max_freq()); });
 
     batch.finish();
     return {};
@@ -226,23 +153,23 @@ void SysFsDataProviderIGPUFrequency::setAmd(const SysFsDriverIGpuFrequency::Freq
      * The soft limits are accepted only in the manual performance level. The whole range is the default: the table
      * restored ("r") and the level back to auto (the driver selects the frequency, other tools see "auto").
      */
-    setData(driver.m_level,std::string_view("manual"));
+    driver.setPerformanceLevel("manual");
 
     if(min <= current.min_limit() && max >= current.max_limit())
     {
         LOG_D("amdgpu: iGPU frequency the whole range, performance level auto");
 
-        setData(driver.m_overdrive,std::string_view("r"));
-        setData(driver.m_overdrive,std::string_view("c"));
-        setData(driver.m_level,std::string_view("auto"));
+        driver.overdriveCommand("r");
+        driver.overdriveCommand("c");
+        driver.setPerformanceLevel("auto");
         return;
     }
 
     LOG_D(QString("amdgpu: iGPU frequency %1 - %2 MHz, performance level manual").arg(min).arg(max));
 
-    setData(driver.m_overdrive,QString("s 0 %1").arg(min).toStdString());
-    setData(driver.m_overdrive,QString("s 1 %1").arg(max).toStdString());
-    setData(driver.m_overdrive,std::string_view("c"));
+    driver.overdriveCommand(QString("s 0 %1").arg(min).toStdString());
+    driver.overdriveCommand(QString("s 1 %1").arg(max).toStdString());
+    driver.overdriveCommand("c");
 }
 
 QByteArray SysFsDataProviderIGPUFrequency::settableData(const QByteArray &data, Origin origin)

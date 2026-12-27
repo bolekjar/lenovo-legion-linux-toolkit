@@ -6,10 +6,12 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "SysFsDriverIGpuFrequency.h"
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 #include <SysFs.h>
 
+#include <QRegularExpression>
 #include <QStringList>
 
 #include <algorithm>
@@ -253,6 +255,142 @@ void SysFsDriverIGpuFrequency::init()
     }
 
     LOG_D("iGPU frequency not found");
+}
+
+namespace {
+
+std::optional<quint64> frequencyNumber(const std::filesystem::path& path)
+{
+    if(path.empty())
+    {
+        return std::nullopt;
+    }
+
+    bool          ok    = false;
+    const quint64 value = FileIO::readOptional(path).value_or(QString()).trimmed().toULongLong(&ok);
+
+    return ok ? std::optional<quint64>(value) : std::nullopt;
+}
+
+std::optional<quint32> narrowFrequency(std::optional<quint64> value)
+{
+    return value ? std::optional<quint32>(static_cast<quint32>(*value)) : std::nullopt;
+}
+
+/*
+ * pp_od_clk_voltage of an APU:
+ *   OD_SCLK:
+ *   0:        800Mhz
+ *   1:       2599Mhz
+ *   OD_RANGE:
+ *   SCLK:     800Mhz       2599Mhz
+ */
+std::optional<SysFsDriverIGpuFrequency::Frequency::Overdrive> parseOverdrive(const QString& text)
+{
+    static const QRegularExpression level(R"(^\s*([01]):\s*(\d+)\s*Mhz)",QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression range(R"(^\s*SCLK:\s*(\d+)\s*Mhz\s+(\d+)\s*Mhz)",QRegularExpression::CaseInsensitiveOption);
+
+    SysFsDriverIGpuFrequency::Frequency::Overdrive overdrive;
+    QString                                        section;
+    int                                            found = 0;
+
+    for(const QString& line : text.split('\n'))
+    {
+        if(line.trimmed().endsWith(':') && line.trimmed().startsWith("OD_"))
+        {
+            section = line.trimmed();
+            continue;
+        }
+
+        if(section == "OD_SCLK:")
+        {
+            if(const auto match = level.match(line); match.hasMatch())
+            {
+                (match.captured(1) == "0" ? overdrive.min : overdrive.max) = match.captured(2).toUInt();
+                ++found;
+            }
+        }
+        else if(section == "OD_RANGE:")
+        {
+            if(const auto match = range.match(line); match.hasMatch())
+            {
+                overdrive.minLimit = match.captured(1).toUInt();
+                overdrive.maxLimit = match.captured(2).toUInt();
+                ++found;
+            }
+        }
+    }
+
+    if(found < 3 || overdrive.maxLimit == 0)
+    {
+        return std::nullopt;
+    }
+
+    return overdrive;
+}
+
+}
+
+quint32 SysFsDriverIGpuFrequency::Frequency::min() const { return FileIO::read(m_min).trimmed().toUInt(); }
+quint32 SysFsDriverIGpuFrequency::Frequency::max() const { return FileIO::read(m_max).trimmed().toUInt(); }
+quint32 SysFsDriverIGpuFrequency::Frequency::rpn() const { return FileIO::read(m_rpn).trimmed().toUInt(); }
+quint32 SysFsDriverIGpuFrequency::Frequency::rp0() const { return FileIO::read(m_rp0).trimmed().toUInt(); }
+
+std::optional<quint32> SysFsDriverIGpuFrequency::Frequency::boost() const     { return narrowFrequency(frequencyNumber(m_boost)); }
+std::optional<quint32> SysFsDriverIGpuFrequency::Frequency::efficient() const { return narrowFrequency(frequencyNumber(m_efficient)); }
+
+void SysFsDriverIGpuFrequency::Frequency::setMin(quint32 mhz) const   { FileIO::write(m_min,mhz); }
+void SysFsDriverIGpuFrequency::Frequency::setMax(quint32 mhz) const   { FileIO::write(m_max,mhz); }
+void SysFsDriverIGpuFrequency::Frequency::setBoost(quint32 mhz) const { FileIO::write(m_boost,mhz); }
+
+std::optional<SysFsDriverIGpuFrequency::Frequency::Overdrive> SysFsDriverIGpuFrequency::Frequency::overdrive() const
+{
+    return parseOverdrive(m_overdrive.empty() ? QString() : FileIO::readOptional(m_overdrive).value_or(QString()));
+}
+
+void SysFsDriverIGpuFrequency::Frequency::setPerformanceLevel(std::string_view level) const { FileIO::write(m_level,level); }
+void SysFsDriverIGpuFrequency::Frequency::overdriveCommand(std::string_view command) const  { FileIO::write(m_overdrive,command); }
+
+std::optional<quint32> SysFsDriverIGpuFrequency::Frequency::current() const
+{
+    const auto value = frequencyNumber(m_current);
+
+    if(!value)
+    {
+        return std::nullopt;
+    }
+
+    return static_cast<quint32>(m_driver == "amdgpu" ? *value / 1000000 : *value);
+}
+
+std::optional<quint64> SysFsDriverIGpuFrequency::Frequency::idleResidencyMs() const { return frequencyNumber(m_idle); }
+std::optional<quint32> SysFsDriverIGpuFrequency::Frequency::busyPercent() const     { return narrowFrequency(frequencyNumber(m_busy)); }
+
+QStringList SysFsDriverIGpuFrequency::Frequency::throttleReasons() const
+{
+    QStringList names;
+
+    for(const auto& [name,path] : m_throttleReasons)
+    {
+        names.append(name);
+    }
+
+    return names;
+}
+
+QStringList SysFsDriverIGpuFrequency::Frequency::activeThrottleReasons() const
+{
+    QStringList names;
+
+    for(const auto& [name,path] : m_throttleReasons)
+    {
+        if(frequencyNumber(path).value_or(0) != 0)
+        {
+            names.append(name);
+        }
+    }
+
+    return names;
 }
 
 }

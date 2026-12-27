@@ -200,14 +200,9 @@ std::optional<double> SysFsDataProviderPowerStatistics::throttleTemperature() co
 
 std::optional<QStringList> SysFsDataProviderPowerStatistics::igpuReasons() const
 {
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverIGpuFrequency::DRIVER_NAME))
-    {
-        return std::nullopt;
-    }
+    const auto igpu = m_sysFsDriverManager->find<SysFsDriverIGpuFrequency>();
 
-    const SysFsDriverIGpuFrequency::Frequency igpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIGpuFrequency::DRIVER_NAME));
-
-    if(igpu.m_throttleReasons.empty())
+    if(!igpu || igpu->throttleReasons().isEmpty())
     {
         return std::nullopt;
     }
@@ -216,22 +211,12 @@ std::optional<QStringList> SysFsDataProviderPowerStatistics::igpuReasons() const
      * Only while the GT works: the reasons pl1, pl2, thermal, prochot are of the whole package and are set also for an
      * idle GT (RC6, actual frequency 0) when the CPU cores reach the limit, they would measure the CPU
      */
-    if(igpu.m_current.empty() || number(getOptionalData(igpu.m_current)).value_or(0) == 0)
+    if(igpu->current().value_or(0) == 0)
     {
         return std::nullopt;
     }
 
-    QStringList reasons;
-
-    for(const auto& [name,path] : igpu.m_throttleReasons)
-    {
-        if(number(getOptionalData(path)).value_or(0) != 0)
-        {
-            reasons.append(name);
-        }
-    }
-
-    return reasons;
+    return igpu->activeThrottleReasons();
 }
 
 std::optional<std::pair<quint32,quint32>> SysFsDataProviderPowerStatistics::dgpuTime()
@@ -445,15 +430,13 @@ legion::messages::PowerStatistics::Window SysFsDataProviderPowerStatistics::wind
     /*
      * Every reason the GT has, also with 0 %
      */
-    if(m_sysFsDriverManager->isLoaded(SysFsDriverIGpuFrequency::DRIVER_NAME))
+    if(const auto igpu = m_sysFsDriverManager->find<SysFsDriverIGpuFrequency>())
     {
-        const SysFsDriverIGpuFrequency::Frequency igpu(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverIGpuFrequency::DRIVER_NAME));
-
-        if(!igpu.m_throttleReasons.empty())
+        if(const QStringList names = igpu->throttleReasons(); !names.isEmpty())
         {
             window.set_igpu_samples(igpuSamples);
 
-            for(const auto& [name,path] : igpu.m_throttleReasons)
+            for(const QString& name : names)
             {
                 auto* reason = window.add_igpu_reasons();
 
