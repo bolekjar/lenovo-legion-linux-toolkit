@@ -66,7 +66,7 @@ protected:
      */
     void onDriverEvent(const SysFsDriver::SubsystemEvent& event) override
     {
-        if(SysFsDriverLegionEvents::thermalMode(event) != SysFsDriverLegionEvents::THERMAL_MODE_CUSTOM || m_lastRequest.value().isEmpty() ||
+        if(SysFsDriverLegionEvents::thermalMode(event) != ThermalMode::Custom || m_lastRequest.value().isEmpty() ||
            drivers().isLoaded(SysFsDriverLegionOther::DRIVER_NAME) || !drivers().isLoaded(SysFsDriverLegionFanMode::DRIVER_NAME))
         {
             return;

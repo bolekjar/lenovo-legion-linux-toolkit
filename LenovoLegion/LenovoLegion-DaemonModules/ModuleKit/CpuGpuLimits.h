@@ -20,11 +20,6 @@
 namespace LenovoLegionDaemon::Kit::CpuGpuLimits {
 
 /*
- * Power mode of the descriptor (PowerProfile POWER_PROFILE_CUSTOM)
- */
-inline constexpr int THERMAL_MODE_CUSTOM = 255;
-
-/*
  * Limit read from the firmware, not set when the firmware does not support it
  */
 template<class Limit>
@@ -35,7 +30,7 @@ void read(const SysFsDriverLegionCpuGpu::CpuGpu::Limit& paths,Limit* limit)
         return;
     }
 
-    auto& descriptor = (*limit->mutable_mode_descriptor_map())[THERMAL_MODE_CUSTOM];
+    auto& descriptor = (*limit->mutable_mode_descriptor_map())[static_cast<int>(ThermalMode::Custom)];
 
     limit->set_current_value(SysFsDataProvider::getData(paths.m_current_value).toUInt());
 

@@ -35,7 +35,7 @@ QByteArray SysFsDataProviderPowerProfile::serializeAndGetData()
     try {
         const auto gameZone = m_sysFsDriverManager->view<SysFsDriverLegionGameZone>();
 
-        powerProfile.set_current_value(static_cast<legion::messages::PowerProfile::Profiles>(gameZone.smartFan().value()));
+        powerProfile.set_current_value(static_cast<legion::messages::PowerProfile::Profiles>(gameZone.smartFan().mode()));
         powerProfile.set_thermal_mode(static_cast<legion::messages::PowerProfile::Profiles>(gameZone.other().thermalMode()));
 
         /*
@@ -117,8 +117,8 @@ QByteArray SysFsDataProviderPowerProfile::deserializeAndSetData(const QByteArray
     settable(powerProfile,Origin::REQUEST);
 
     if(powerProfile.has_current_value()) {
-        gameZone.smartFan().set(static_cast<quint8>(powerProfile.current_value()));
-        m_requested = static_cast<quint8>(powerProfile.current_value());
+        m_requested = static_cast<ThermalMode>(powerProfile.current_value());
+        gameZone.smartFan().setMode(*m_requested);
     }
 
     /*
@@ -134,12 +134,11 @@ QByteArray SysFsDataProviderPowerProfile::deserializeAndSetData(const QByteArray
     return {};
 }
 
-std::optional<quint8> SysFsDataProviderPowerProfile::currentMode() const
+std::optional<ThermalMode> SysFsDataProviderPowerProfile::currentMode() const
 {
     const auto gameZone = m_sysFsDriverManager->find<SysFsDriverLegionGameZone>();
-    const auto mode     = gameZone ? gameZone->smartFan().optionalValue() : std::nullopt;
 
-    return mode.has_value() ? std::optional<quint8>(static_cast<quint8>(*mode)) : std::nullopt;
+    return gameZone ? gameZone->smartFan().optionalMode() : std::nullopt;
 }
 
 bool SysFsDataProviderPowerProfile::restoreRequested()
@@ -151,12 +150,12 @@ bool SysFsDataProviderPowerProfile::restoreRequested()
         return false;
     }
 
-    if(gameZone->smartFan().value() == *m_requested)
+    if(gameZone->smartFan().mode() == *m_requested)
     {
         return false;
     }
 
-    gameZone->smartFan().set(*m_requested);
+    gameZone->smartFan().setMode(*m_requested);
     return true;
 }
 

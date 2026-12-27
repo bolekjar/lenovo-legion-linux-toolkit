@@ -227,6 +227,13 @@ void SysFsDriverLegionGameZone::GameZone::Attribute::set(int value) const
     FileIO::write(m_current_value,static_cast<qint32>(value));
 }
 
+std::optional<ThermalMode> SysFsDriverLegionGameZone::GameZone::SmartFan::optionalMode() const
+{
+    const auto mode = m_attribute.optionalValue();
+
+    return mode ? std::optional<ThermalMode>(static_cast<ThermalMode>(*mode)) : std::nullopt;
+}
+
 bool SysFsDriverLegionGameZone::GameZone::SmartFan::extremeSupported() const
 {
     return FileIO::read(m_extreme_supported).trimmed().toUShort() == 1;
@@ -244,9 +251,9 @@ std::optional<int> SysFsDriverLegionGameZone::GameZone::Other::powerChargeMode()
     return mode ? std::optional<int>(mode->toUShort()) : std::nullopt;
 }
 
-int SysFsDriverLegionGameZone::GameZone::Other::thermalMode() const
+ThermalMode SysFsDriverLegionGameZone::GameZone::Other::thermalMode() const
 {
-    return FileIO::read(m_thermal_mode).toUShort();
+    return static_cast<ThermalMode>(FileIO::read(m_thermal_mode).toUShort());
 }
 
 std::optional<bool> SysFsDriverLegionGameZone::GameZone::Other::acFitForOc() const

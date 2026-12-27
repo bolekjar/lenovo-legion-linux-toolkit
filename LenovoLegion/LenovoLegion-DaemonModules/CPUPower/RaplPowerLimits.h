@@ -18,6 +18,7 @@
  */
 
 #include <CpuPower.pb.h>
+#include <Drivers/SysFsDriverLegion.h>
 
 #include <QString>
 
@@ -36,9 +37,7 @@ public:
      * Limits of the thermal mode (legion::messages::PowerProfile::Profiles), cpuPower = data of the CPUPower provider.
      * Errors are logged, nothing is thrown.
      */
-    void apply(int thermalMode,const legion::messages::CPUPower& cpuPower);
-
-    static constexpr int THERMAL_MODE_CUSTOM = 255;
+    void apply(ThermalMode thermalMode,const legion::messages::CPUPower& cpuPower);
 
 private:
 
@@ -49,8 +48,8 @@ private:
         quint32 pl1Seconds = 0;
     };
 
-    static Limits mmioLimits(int thermalMode,const legion::messages::CPUPower& cpuPower);
-    static Limits msrLimits(int thermalMode,const legion::messages::CPUPower& cpuPower);
+    static Limits mmioLimits(ThermalMode thermalMode,const legion::messages::CPUPower& cpuPower);
+    static Limits msrLimits(ThermalMode thermalMode,const legion::messages::CPUPower& cpuPower);
 
     /*
      * Writes the limits (0 = not known, not written), returns false when a write failed (e.g. locked by the BIOS)

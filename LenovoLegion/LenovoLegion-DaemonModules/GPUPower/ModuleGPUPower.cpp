@@ -70,7 +70,7 @@ protected:
     {
         const auto mode = SysFsDriverLegionEvents::thermalMode(event);
 
-        if(mode != SysFsDriverLegionEvents::THERMAL_MODE_CUSTOM || m_lastRequest.value().isEmpty() ||
+        if(mode != ThermalMode::Custom || m_lastRequest.value().isEmpty() ||
            drivers().isLoaded(SysFsDriverLegionOther::DRIVER_NAME) || !drivers().isLoaded(SysFsDriverLegionGpu::DRIVER_NAME))
         {
             return;

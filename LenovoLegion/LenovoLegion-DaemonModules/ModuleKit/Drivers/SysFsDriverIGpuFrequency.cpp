@@ -348,8 +348,15 @@ std::optional<SysFsDriverIGpuFrequency::Frequency::Overdrive> SysFsDriverIGpuFre
     return parseOverdrive(m_overdrive.empty() ? QString() : FileIO::readOptional(m_overdrive).value_or(QString()));
 }
 
-void SysFsDriverIGpuFrequency::Frequency::setPerformanceLevel(std::string_view level) const { FileIO::write(m_level,level); }
-void SysFsDriverIGpuFrequency::Frequency::overdriveCommand(std::string_view command) const  { FileIO::write(m_overdrive,command); }
+void SysFsDriverIGpuFrequency::Frequency::setPerformanceLevel(PerformanceLevel level) const
+{
+    FileIO::write(m_level,std::string_view(level == PerformanceLevel::Manual ? "manual" : "auto"));
+}
+
+void SysFsDriverIGpuFrequency::Frequency::setSoftMin(quint32 mhz) const { FileIO::write(m_overdrive,QString("s 0 %1").arg(mhz).toStdString()); }
+void SysFsDriverIGpuFrequency::Frequency::setSoftMax(quint32 mhz) const { FileIO::write(m_overdrive,QString("s 1 %1").arg(mhz).toStdString()); }
+void SysFsDriverIGpuFrequency::Frequency::restoreOverdrive() const      { FileIO::write(m_overdrive,std::string_view("r")); }
+void SysFsDriverIGpuFrequency::Frequency::commitOverdrive() const       { FileIO::write(m_overdrive,std::string_view("c")); }
 
 std::optional<quint32> SysFsDriverIGpuFrequency::Frequency::current() const
 {

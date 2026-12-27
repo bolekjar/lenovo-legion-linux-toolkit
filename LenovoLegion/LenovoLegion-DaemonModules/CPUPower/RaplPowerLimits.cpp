@@ -23,9 +23,9 @@ namespace {
 using Limit      = legion::messages::CPUPower::Limit;
 using Descriptor = legion::messages::CPUPower::Limit::Descriptor;
 
-const Descriptor* descriptor(const Limit& limit,int thermalMode)
+const Descriptor* descriptor(const Limit& limit,ThermalMode thermalMode)
 {
-    const auto it = limit.mode_descriptor_map().find(thermalMode);
+    const auto it = limit.mode_descriptor_map().find(static_cast<int>(thermalMode));
 
     return it != limit.mode_descriptor_map().end() ? &it->second : nullptr;
 }
@@ -79,11 +79,11 @@ RaplPowerLimits::RaplPowerLimits(SysFsDriverManager &drivers) :
     m_drivers(drivers)
 {}
 
-RaplPowerLimits::Limits RaplPowerLimits::mmioLimits(int thermalMode, const legion::messages::CPUPower &cpuPower)
+RaplPowerLimits::Limits RaplPowerLimits::mmioLimits(ThermalMode thermalMode, const legion::messages::CPUPower &cpuPower)
 {
     Limits limits;
 
-    if(thermalMode == THERMAL_MODE_CUSTOM)
+    if(thermalMode == ThermalMode::Custom)
     {
         limits.pl1Watts   = cpuPower.cpu_ltp_limit().current_value();
         limits.pl2Watts   = cpuPower.cpu_stp_limit().current_value();
@@ -99,7 +99,7 @@ RaplPowerLimits::Limits RaplPowerLimits::mmioLimits(int thermalMode, const legio
     return limits;
 }
 
-RaplPowerLimits::Limits RaplPowerLimits::msrLimits(int thermalMode, const legion::messages::CPUPower &cpuPower)
+RaplPowerLimits::Limits RaplPowerLimits::msrLimits(ThermalMode thermalMode, const legion::messages::CPUPower &cpuPower)
 {
     Limits limits;
 
@@ -145,7 +145,7 @@ bool RaplPowerLimits::write(const QString &domain, const Limits &limits, const s
     return true;
 }
 
-void RaplPowerLimits::apply(int thermalMode, const legion::messages::CPUPower &cpuPower)
+void RaplPowerLimits::apply(ThermalMode thermalMode, const legion::messages::CPUPower &cpuPower)
 {
     try {
         if(!m_drivers.isLoaded(SysFsDriverIntelPowercapRapl::DRIVER_NAME))
@@ -158,7 +158,7 @@ void RaplPowerLimits::apply(int thermalMode, const legion::messages::CPUPower &c
         const SysFsDriverIntelPowercapRapl::IntelPowercapRaplMMIO mmio(descriptor);
         const SysFsDriverIntelPowercapRapl::IntelPowercapRapl     msr(descriptor);
 
-        LOG_D(QString("RAPL: power limits of the thermal mode ").append(QString::number(thermalMode)));
+        LOG_D(QString("RAPL: power limits of the thermal mode ").append(QString::number(static_cast<int>(thermalMode))));
 
         if(mmio.m_ltp_power_limit_uw.empty())
         {

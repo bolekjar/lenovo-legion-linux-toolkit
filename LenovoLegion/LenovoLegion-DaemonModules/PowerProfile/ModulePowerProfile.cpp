@@ -215,17 +215,17 @@ private:
 
     void checkExternalChange()
     {
-        const std::optional<quint8> current = m_powerProfile->currentMode();
+        const std::optional<ThermalMode> current = m_powerProfile->currentMode();
 
         if(!current.has_value())
         {
             return;
         }
 
-        const std::optional<quint8> previous = std::exchange(m_lastSeen,current);
+        const std::optional<ThermalMode> previous = std::exchange(m_lastSeen,current);
         const auto                  now      = std::chrono::steady_clock::now();
         const auto                  recent   = [now](const auto& time,std::chrono::milliseconds window) { return time.has_value() && now - *time < window; };
-        const std::optional<quint8> own      = m_powerProfile->requested();
+        const std::optional<ThermalMode> own      = m_powerProfile->requested();
 
         if(!previous.has_value() || *previous == *current || (own.has_value() && *own == *current))
         {
@@ -234,16 +234,16 @@ private:
 
         if(recent(m_keyChange,KEY_WINDOW) || recent(m_acChange,AC_WINDOW) || m_ppdTimer.has_value())
         {
-            LOG_D(QString("Power mode %1 -> %2: by the keys, the power adapter or the start of power-profiles-daemon").arg(*previous).arg(*current));
+            LOG_D(QString("Power mode %1 -> %2: by the keys, the power adapter or the start of power-profiles-daemon").arg(static_cast<int>(*previous)).arg(static_cast<int>(*current)));
             return;
         }
 
-        LOG_I(QString("The power mode was set by another program: %1 -> %2 (not changed back, the user is told)").arg(*previous).arg(*current));
+        LOG_I(QString("The power mode was set by another program: %1 -> %2 (not changed back, the user is told)").arg(static_cast<int>(*previous)).arg(static_cast<int>(*current)));
 
         auto message = notification(legion::messages::Notification::POWER_MODE_CHANGED_EXTERNALLY);
 
-        message.set_power_mode(*current);
-        message.set_previous_power_mode(*previous);
+        message.set_power_mode(static_cast<int>(*current));
+        message.set_previous_power_mode(static_cast<int>(*previous));
 
         notify(message);
     }
@@ -263,7 +263,7 @@ private:
     bool                            m_ppdStarted = false;
     std::chrono::milliseconds       m_ppdSettle{0};
     std::optional<Module::TimerId>  m_externalCheck;
-    std::optional<quint8>           m_lastSeen;     // the power mode at the last thermal mode event
+    std::optional<ThermalMode>           m_lastSeen;     // the power mode at the last thermal mode event
     std::optional<std::chrono::steady_clock::time_point> m_keyChange;   // the last smart fan mode event (Fn+Q)
     std::optional<std::chrono::steady_clock::time_point> m_acChange;    // the last change of the power adapter
     std::optional<bool>             m_acOnline;

@@ -271,20 +271,24 @@ private slots:
 
         const SysFsDriverLegionGameZone::GameZone gameZone(descriptor);
 
-        QCOMPARE(gameZone.smartFan().value(),255);
+        QCOMPARE(gameZone.smartFan().mode(),ThermalMode::Custom);
         QVERIFY(gameZone.smartFan().supported());
         QVERIFY(!gameZone.smartFan().extremeSupported());
-        QCOMPARE(gameZone.disableTouchPad().value(),1);
+        QVERIFY(gameZone.disableTouchPad().enabled());
         QVERIFY(gameZone.gsync().exists());
         QVERIFY(!gameZone.gsync().supported());
         QVERIFY(!gameZone.disableWinKey().exists());
 
-        gameZone.smartFan().set(2);
+        gameZone.smartFan().setMode(ThermalMode::Balanced);
         QCOMPARE(readFile(root / "smart_fan" / "current_value"),QByteArray("2"));
-        QCOMPARE(gameZone.smartFan().optionalValue(),std::optional<int>(2));
+        QCOMPARE(gameZone.smartFan().optionalMode(),std::optional<ThermalMode>(ThermalMode::Balanced));
+
+        gameZone.disableTouchPad().setEnabled(false);
+        QCOMPARE(readFile(root / "disable_tp" / "current_value"),QByteArray("0"));
+        QVERIFY(!gameZone.disableTouchPad().enabled());
 
         QCOMPARE(gameZone.other().powerChargeMode(),std::optional<int>(2));
-        QCOMPARE(gameZone.other().thermalMode(),3);
+        QCOMPARE(gameZone.other().thermalMode(),ThermalMode::Performance);
         QCOMPARE(gameZone.other().acFitForOc(),std::optional<bool>(false));
         QVERIFY(gameZone.other().hasLightControlOwner());
 
@@ -673,8 +677,21 @@ private slots:
         QCOMPARE(frequency.current(),std::optional<quint32>(1600));      // Hz -> MHz
         QCOMPARE(frequency.busyPercent(),std::optional<quint32>(42));
 
-        frequency.setPerformanceLevel("manual");
+        using Level = SysFsDriverIGpuFrequency::Frequency::PerformanceLevel;
+
+        frequency.setPerformanceLevel(Level::Manual);
         QCOMPARE(readFile(device / "power_dpm_force_performance_level"),QByteArray("manual"));
+        frequency.setPerformanceLevel(Level::Auto);
+        QCOMPARE(readFile(device / "power_dpm_force_performance_level"),QByteArray("auto"));
+
+        frequency.setSoftMin(900);
+        QCOMPARE(readFile(device / "pp_od_clk_voltage"),QByteArray("s 0 900"));
+        frequency.setSoftMax(2400);
+        QCOMPARE(readFile(device / "pp_od_clk_voltage"),QByteArray("s 1 2400"));
+        frequency.restoreOverdrive();
+        QCOMPARE(readFile(device / "pp_od_clk_voltage"),QByteArray("r"));
+        frequency.commitOverdrive();
+        QCOMPARE(readFile(device / "pp_od_clk_voltage"),QByteArray("c"));
 
         // A text which is not the overdrive table
         writeFile(device / "pp_od_clk_voltage","OD_SCLK:\n");

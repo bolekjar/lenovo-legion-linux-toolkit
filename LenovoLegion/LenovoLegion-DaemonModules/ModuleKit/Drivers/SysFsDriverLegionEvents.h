@@ -49,7 +49,7 @@ public:
     /*
      * New thermal mode of a thermal mode event (Fn+Q or set by a client), empty for other events
      */
-    static std::optional<int> thermalMode(const SysFsDriver::SubsystemEvent& event)
+    static std::optional<ThermalMode> thermalMode(const SysFsDriver::SubsystemEvent& event)
     {
         bool ok = false;
 
@@ -61,13 +61,8 @@ public:
 
         const int mode = event.m_DriverSpecificEventValue.toInt(&ok);
 
-        return ok ? std::optional<int>(mode) : std::nullopt;
+        return ok ? std::optional<ThermalMode>(static_cast<ThermalMode>(mode)) : std::nullopt;
     }
-
-    /*
-     * Thermal mode custom (PowerProfile POWER_PROFILE_CUSTOM)
-     */
-    static constexpr int THERMAL_MODE_CUSTOM = 255;
 public:
 
     /*

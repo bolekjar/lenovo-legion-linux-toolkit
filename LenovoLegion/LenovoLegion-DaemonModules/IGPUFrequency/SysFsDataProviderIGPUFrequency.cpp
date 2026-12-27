@@ -151,25 +151,27 @@ void SysFsDataProviderIGPUFrequency::setAmd(const SysFsDriverIGpuFrequency::Freq
 
     /*
      * The soft limits are accepted only in the manual performance level. The whole range is the default: the table
-     * restored ("r") and the level back to auto (the driver selects the frequency, other tools see "auto").
+     * restored and the level back to auto (the driver selects the frequency, other tools see "auto").
      */
-    driver.setPerformanceLevel("manual");
+    using Level = SysFsDriverIGpuFrequency::Frequency::PerformanceLevel;
+
+    driver.setPerformanceLevel(Level::Manual);
 
     if(min <= current.min_limit() && max >= current.max_limit())
     {
         LOG_D("amdgpu: iGPU frequency the whole range, performance level auto");
 
-        driver.overdriveCommand("r");
-        driver.overdriveCommand("c");
-        driver.setPerformanceLevel("auto");
+        driver.restoreOverdrive();
+        driver.commitOverdrive();
+        driver.setPerformanceLevel(Level::Auto);
         return;
     }
 
     LOG_D(QString("amdgpu: iGPU frequency %1 - %2 MHz, performance level manual").arg(min).arg(max));
 
-    driver.overdriveCommand(QString("s 0 %1").arg(min).toStdString());
-    driver.overdriveCommand(QString("s 1 %1").arg(max).toStdString());
-    driver.overdriveCommand("c");
+    driver.setSoftMin(min);
+    driver.setSoftMax(max);
+    driver.commitOverdrive();
 }
 
 QByteArray SysFsDataProviderIGPUFrequency::settableData(const QByteArray &data, Origin origin)

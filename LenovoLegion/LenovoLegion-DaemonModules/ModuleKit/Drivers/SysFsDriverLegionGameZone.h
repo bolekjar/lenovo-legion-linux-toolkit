@@ -57,18 +57,50 @@ public:
             const std::filesystem::path m_supported;
         };
 
-        // The thermal mode (power mode): 1 quiet, 2 balanced, 3 performance, 224 extreme, 255 custom
-        class SmartFan : public Attribute {
+        /*
+         * A switch of the game zone (StateONOFF of the kernel module: 0 off, 1 on)
+         */
+        class Switch {
+        public:
+            Switch(const SysFsDriver::DescriptorType& descriptor,const QString& name) :
+                m_attribute(descriptor,name)
+            {}
+
+            bool exists() const    { return m_attribute.exists(); }
+            bool supported() const { return m_attribute.supported(); }
+
+            // Throws when it can not be read
+            bool enabled() const              { return m_attribute.value() == 1; }
+            void setEnabled(bool enabled) const { m_attribute.set(enabled ? 1 : 0); }
+
+        private:
+            const Attribute m_attribute;
+        };
+
+        /*
+         * The thermal mode (power mode) set by the smart fan of the firmware (the effective one by the kernel driver)
+         */
+        class SmartFan {
         public:
             explicit SmartFan(const SysFsDriver::DescriptorType& descriptor) :
-                Attribute(descriptor,"smart_fan"),
+                m_attribute(descriptor,"smart_fan"),
                 m_extreme_supported(descriptor.value("smart_fan_extreme_supported"))
             {}
+
+            bool exists() const    { return m_attribute.exists(); }
+            bool supported() const { return m_attribute.supported(); }
+
+            // Throws when it can not be read; optionalMode empty then
+            ThermalMode                mode() const { return static_cast<ThermalMode>(m_attribute.value()); }
+            std::optional<ThermalMode> optionalMode() const;
+
+            void setMode(ThermalMode mode) const { m_attribute.set(static_cast<int>(mode)); }
 
             // The extreme mode is supported (throws when it can not be read)
             bool extremeSupported() const;
 
         private:
+            const Attribute             m_attribute;
             const std::filesystem::path m_extreme_supported;
         };
 
@@ -89,7 +121,7 @@ public:
             std::optional<int> powerChargeMode() const;
 
             // GetThermalMode (the older firmware reports custom as performance), throws when it can not be read
-            int thermalMode() const;
+            ThermalMode thermalMode() const;
 
             // The adapter can supply the full power (IsACFitForOC: 0 for a USB-C or a smaller adapter), empty without it
             std::optional<bool> acFitForOc() const;
@@ -212,8 +244,8 @@ public:
 
         const SmartFan&  smartFan() const        { return m_smartFan; }
         const Other&     other() const           { return m_other; }
-        const Attribute& disableTouchPad() const { return m_disableTouchPad; }   // 1: the touchpad disabled
-        const Attribute& disableWinKey() const   { return m_disableWinKey; }     // 1: the Windows key disabled
+        const Switch&    disableTouchPad() const { return m_disableTouchPad; }   // on: the touchpad disabled
+        const Switch&    disableWinKey() const   { return m_disableWinKey; }     // on: the Windows key disabled
         const Attribute& gsync() const           { return m_gsync; }             // G-Sync (the MUX: dGPU only)
         const IGPUMode&  igpuMode() const        { return m_igpuMode; }
         const Dgpu&      dgpu() const            { return m_dgpu; }
@@ -222,8 +254,8 @@ public:
 
         const SmartFan  m_smartFan;
         const Other     m_other;
-        const Attribute m_disableTouchPad;
-        const Attribute m_disableWinKey;
+        const Switch    m_disableTouchPad;
+        const Switch    m_disableWinKey;
         const Attribute m_gsync;
         const IGPUMode  m_igpuMode;
         const Dgpu      m_dgpu;

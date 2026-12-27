@@ -70,7 +70,7 @@ public:
      */
     QByteArray set(const QByteArray& request) override
     {
-        const auto apply = qScopeGuard([this] { applyRaplPowerLimits(-1,true); });
+        const auto apply = qScopeGuard([this] { applyRaplPowerLimits(std::nullopt,true); });
 
         m_lastRequest.remember(request);
 
@@ -79,7 +79,7 @@ public:
 
     void loadSettings(const Module::ISettingsStorage& storage) override
     {
-        const auto apply = qScopeGuard([this] { applyRaplPowerLimits(-1,true); });
+        const auto apply = qScopeGuard([this] { applyRaplPowerLimits(std::nullopt,true); });
 
         m_lastRequest.remember(readSettings(storage));
 
@@ -109,7 +109,7 @@ protected:
          * Older firmware: the limits of the custom mode are written again (the same as God mode of Lenovo Legion
          * Toolkit), before the RAPL limits take them
          */
-        if(*mode == SysFsDriverLegionEvents::THERMAL_MODE_CUSTOM && legacy() && !m_lastRequest.value().isEmpty())
+        if(*mode == ThermalMode::Custom && legacy() && !m_lastRequest.value().isEmpty())
         {
             try {
                 provider().deserializeAndSetData(m_lastRequest.value());
@@ -157,7 +157,7 @@ protected:
      * Thermal mode -1: the current one (smart fan mode of the Legion WMI game zone).
      * customOnly: only in the custom mode (the limits of the other modes do not depend on the set values).
      */
-    void applyRaplPowerLimits(int thermalMode = -1,bool customOnly = false)
+    void applyRaplPowerLimits(std::optional<ThermalMode> thermalMode = std::nullopt,bool customOnly = false)
     {
         try {
             /*
@@ -169,7 +169,7 @@ protected:
                 return;
             }
 
-            if(thermalMode < 0)
+            if(!thermalMode)
             {
                 const auto gameZone = drivers().find<SysFsDriverLegionGameZone>();
 
@@ -178,15 +178,15 @@ protected:
                     return;
                 }
 
-                thermalMode = gameZone->smartFan().value();
+                thermalMode = gameZone->smartFan().mode();
             }
 
-            if(customOnly && thermalMode != RaplPowerLimits::THERMAL_MODE_CUSTOM)
+            if(customOnly && *thermalMode != ThermalMode::Custom)
             {
                 return;
             }
 
-            m_raplPowerLimits.apply(thermalMode,parse<legion::messages::CPUPower>(provider().serializeAndGetData()));
+            m_raplPowerLimits.apply(*thermalMode,parse<legion::messages::CPUPower>(provider().serializeAndGetData()));
         }
         catch(const std::exception& ex)
         {

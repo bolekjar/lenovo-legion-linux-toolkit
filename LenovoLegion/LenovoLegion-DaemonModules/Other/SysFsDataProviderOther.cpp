@@ -132,12 +132,12 @@ QByteArray SysFsDataProviderOther::serializeAndGetData()
 
         // DisableTouchPad (disable_tp)
         // Note: disable_tp current_value = 1 means touchpad is DISABLED
-        otherSettingsMsg.mutable_touch_pad()->set_current(gameZone.disableTouchPad().value() == 1);
+        otherSettingsMsg.mutable_touch_pad()->set_current(gameZone.disableTouchPad().enabled());
         otherSettingsMsg.mutable_touch_pad()->set_supported(gameZone.disableTouchPad().supported());
 
         // DisableWinKey (disable_win_key)
         // Note: disable_win_key current_value = 1 means win key is DISABLED
-        otherSettingsMsg.mutable_win_key()->set_current(gameZone.disableWinKey().value() == 1);
+        otherSettingsMsg.mutable_win_key()->set_current(gameZone.disableWinKey().enabled());
         otherSettingsMsg.mutable_win_key()->set_supported(gameZone.disableWinKey().supported());
 
         // Legion WMI other mode: instant boot, flip to start, overdrive
@@ -272,13 +272,13 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
 
     // Set DisableTouchPad if provided
     if(otherSettingsMsg.has_touch_pad() && otherSettingsMsg.touch_pad().has_current()) {
-        batch.run("touch_pad",[&] { gameZone.disableTouchPad().set(otherSettingsMsg.touch_pad().current() ? 1 : 0); });
+        batch.run("touch_pad",[&] { gameZone.disableTouchPad().setEnabled(otherSettingsMsg.touch_pad().current()); });
         LOG_D(QString("Setting disable touchpad to: ").append(QString::number(otherSettingsMsg.touch_pad().current())));
     }
 
     // Set DisableWinKey if provided
     if(otherSettingsMsg.has_win_key() && otherSettingsMsg.win_key().has_current()) {
-        batch.run("win_key",[&] { gameZone.disableWinKey().set(otherSettingsMsg.win_key().current() ? 1 : 0); });
+        batch.run("win_key",[&] { gameZone.disableWinKey().setEnabled(otherSettingsMsg.win_key().current()); });
         LOG_D(QString("Setting disable win key to: ").append(QString::number(otherSettingsMsg.win_key().current())));
     }
 

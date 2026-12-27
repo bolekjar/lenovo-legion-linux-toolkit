@@ -51,7 +51,7 @@ protected:
      */
     void onDriverEvent(const SysFsDriver::SubsystemEvent& event) override
     {
-        if(SysFsDriverLegionEvents::thermalMode(event) != SysFsDriverLegionEvents::THERMAL_MODE_CUSTOM)
+        if(SysFsDriverLegionEvents::thermalMode(event) != ThermalMode::Custom)
         {
             return;
         }

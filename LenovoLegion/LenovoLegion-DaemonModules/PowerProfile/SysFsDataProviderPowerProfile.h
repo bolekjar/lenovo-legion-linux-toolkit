@@ -8,6 +8,7 @@
 #pragma once
 
 #include <SysFsDataProvider.h>
+#include <Drivers/SysFsDriverLegion.h>
 
 #include <MessageRegistry.pb.h>
 #include <PowerProfile.pb.h>
@@ -39,10 +40,10 @@ public:
     void forgetRequested() { m_requested.reset(); }
 
     // The power mode written last by the daemon (a client, a profile, the saved settings), empty after forgetRequested
-    std::optional<quint8> requested() const { return m_requested; }
+    std::optional<ThermalMode> requested() const { return m_requested; }
 
     // The power mode of the firmware (smart fan mode), empty without the Lenovo driver
-    std::optional<quint8> currentMode() const;
+    std::optional<ThermalMode> currentMode() const;
 
 private:
 
@@ -54,7 +55,7 @@ private:
 
     void settable(legion::messages::PowerProfile& profile,Origin origin) const;
 
-    std::optional<quint8> m_requested;     // the power mode written last by the daemon
+    std::optional<ThermalMode> m_requested;     // the power mode written last by the daemon
 
 public:
 

@@ -91,12 +91,17 @@ public:
 
         /*
          * AMD: the soft limits (empty when pp_od_clk_voltage can not be read or parsed); the performance level (manual:
-         * the soft limits are used, auto: the driver selects) and the commands of pp_od_clk_voltage ("s 0 <MHz>",
-         * "s 1 <MHz>", "r" restore, "c" commit)
+         * the soft limits are used, auto: the driver selects) and the commands of pp_od_clk_voltage: the soft minimum
+         * and maximum ("s 0 <MHz>", "s 1 <MHz>"), the default table restored ("r"), the table committed ("c")
          */
+        enum class PerformanceLevel { Auto, Manual };
+
         std::optional<Overdrive> overdrive() const;
-        void setPerformanceLevel(std::string_view level) const;
-        void overdriveCommand(std::string_view command) const;
+        void setPerformanceLevel(PerformanceLevel level) const;
+        void setSoftMin(quint32 mhz) const;
+        void setSoftMax(quint32 mhz) const;
+        void restoreOverdrive() const;
+        void commitOverdrive() const;
 
         // The actual frequency (MHz; amdgpu: hwmon freq1_input in Hz), empty without it
         std::optional<quint32> current() const;
