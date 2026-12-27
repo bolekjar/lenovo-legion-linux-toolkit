@@ -51,67 +51,42 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
      */
     if(pstate.has_status())
     {
-        const SysFsDriverCPUAmdPState::AmdPState amd(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUAmdPState::DRIVER_NAME));
+        const auto amd = m_sysFsDriverManager->view<SysFsDriverCPUAmdPState>();
 
         m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUAmdPState::DRIVER_NAME,true);
         auto cleanup = qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUAmdPState::DRIVER_NAME,false); });
 
-        if(getData(amd.m_status).trimmed().toStdString() != pstate.status())
+        if(amd.status().toStdString() != pstate.status())
         {
-            batch.set(amd.m_status,std::string_view(pstate.status()),"amd_pstate status");
+            batch.run("amd_pstate status",[&] { amd.setStatus(pstate.status()); });
             m_sysFsDriverManager->processAllUdevEvents(100);
         }
 
         m_sysFsDriverManager->refreshDriver(SysFsDriverCPUAmdPState::DRIVER_NAME);
     }
 
-    const SysFsDriverCPUAmdPState::AmdPState amd(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUAmdPState::DRIVER_NAME));
+    const auto amd = m_sysFsDriverManager->view<SysFsDriverCPUAmdPState>();
 
     if(pstate.has_boost())
     {
-        for(const auto& path : amd.m_boost)
+        for(const auto& boost : amd.boosts())
         {
-            batch.set(path,pstate.boost(),QString("amd_pstate boost (") + QString::fromStdString(path.parent_path().filename().string()) + ")");
+            batch.run(QString("amd_pstate boost (%1)").arg(boost.name()),[&] { boost.setEnabled(pstate.boost()); });
         }
     }
 
     /*
-     * EPP after the mode: checked again against the values of the (new) mode
+     * EPP after the mode: checked again against the values of the (new) mode; only the policies which offer the value
+     * (EppPolicies), the others keep their EPP (skipped quietly): the governor performance keeps EPP at performance
      */
     if(pstate.has_energy_performance_preference())
     {
-        const QStringList available = settableEpp(amd);
-        const QString     epp       = QString::fromStdString(std::string(pstate.energy_performance_preference()));
+        const std::string epp(pstate.energy_performance_preference());
 
-        if(available.contains(epp))
+        if(!EppPolicies::write(batch,amd.eppPolicies(),epp,"amd_pstate"))
         {
-            /*
-             * Only the policies which offer the value (EppPolicies), the others keep their EPP (skipped quietly): the
-             * governor performance keeps EPP at performance
-             */
-            const auto plan = EppPolicies::plan(amd.m_epp,amd.m_eppGovernor,amd.m_eppAvailable,epp);
-
-            for(const size_t i : plan.write)
-            {
-                batch.set(amd.m_epp[i],std::string_view(pstate.energy_performance_preference()),
-                          QString("amd_pstate energy_performance_preference (") + QString::fromStdString(amd.m_epp[i].parent_path().filename().string()) + ")");
-            }
-
-            if(plan.performance > 0)
-            {
-                LOG_D(QString("amd_pstate energy_performance_preference=").append(epp).append(QString(": %1 policies with the governor performance skipped (EPP fixed to performance)").arg(plan.performance)));
-            }
-
-            if(!plan.notOffered.isEmpty())
-            {
-                LOG_D(QString("amd_pstate energy_performance_preference=").append(epp).append(": policies without the value skipped (they keep their EPP): ")
-                      .append(plan.notOffered.join(',')));
-            }
-        }
-        else
-        {
-            skipField(Origin::REQUEST,QString("amd_pstate energy_performance_preference=").append(epp),
-                      QString("available: ").append(available.join(',')));
+            skipField(Origin::REQUEST,QString("amd_pstate energy_performance_preference=").append(QString::fromStdString(epp)),
+                      QString("available: ").append(EppPolicies::offered(amd.eppPolicies()).join(',')));
         }
     }
 
@@ -119,14 +94,6 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
 
     batch.finish();
     return {};
-}
-
-QStringList SysFsDataProviderCPUAmdPState::settableEpp(const SysFsDriverCPUAmdPState::AmdPState& amd) const
-{
-    /*
-     * The union of the values of all policies (a value is written to the policies which offer it)
-     */
-    return EppPolicies::offered(amd.m_eppAvailable);
 }
 
 void SysFsDataProviderCPUAmdPState::init()
@@ -190,7 +157,7 @@ void SysFsDataProviderCPUAmdPState::settable(legion::messages::CPUAmdPState &pst
         }
     }
 
-    if(pstate.has_boost() && SysFsDriverCPUAmdPState::AmdPState(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUAmdPState::DRIVER_NAME)).m_boost.empty())
+    if(pstate.has_boost() && m_sysFsDriverManager->view<SysFsDriverCPUAmdPState>().boosts().empty())
     {
         skipField(origin,"amd_pstate boost","not available");
         pstate.clear_boost();
@@ -201,34 +168,36 @@ legion::messages::CPUAmdPState SysFsDataProviderCPUAmdPState::read() const
 {
     legion::messages::CPUAmdPState pstate;
 
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUAmdPState::DRIVER_NAME))
+    const auto amd = m_sysFsDriverManager->find<SysFsDriverCPUAmdPState>();
+
+    if(!amd)
     {
         return pstate;
     }
 
-    const SysFsDriverCPUAmdPState::AmdPState amd(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUAmdPState::DRIVER_NAME));
-
-    pstate.set_status(getData(amd.m_status).trimmed().toStdString());
+    pstate.set_status(amd->status().toStdString());
 
     for(const auto& status : SETTABLE_STATUSES)
     {
         pstate.add_settable_statuses(status.toStdString());
     }
 
-    if(!amd.m_boost.empty())
+    if(!amd->boosts().empty())
     {
-        pstate.set_boost(getData(amd.m_boost.front()).trimmed() == "1");
+        pstate.set_boost(amd->boosts().front().enabled());
     }
 
-    if(!amd.m_epp.empty())
+    const auto& policies = amd->eppPolicies();
+
+    if(!policies.empty())
     {
         /*
          * The EPP of the first policy without the governor performance (EppPolicies::shown, mixed governors: a policy
          * with performance keeps performance). Dynamic EPP (by the platform profile) is read as
          * "dynamic(profile:<name>)", written as "dynamic"
          */
-        const int shown = EppPolicies::shown(amd.m_epp,amd.m_eppGovernor);
-        QString   epp   = shown >= 0 ? getData(amd.m_epp[shown]).trimmed() : QString();
+        const int shown = EppPolicies::shown(policies);
+        QString   epp   = shown >= 0 ? policies[shown].preference().value_or(QString()) : QString();
 
         if(epp.startsWith("dynamic("))
         {
@@ -236,26 +205,20 @@ legion::messages::CPUAmdPState SysFsDataProviderCPUAmdPState::read() const
         }
 
         pstate.set_energy_performance_preference(epp.toStdString());
+
+        // All policies with the governor performance: the EPP is fixed to performance
+        pstate.set_epp_fixed(EppPolicies::fixed(policies));
     }
 
-    for(const auto& epp : settableEpp(amd))
+    // The union of the values of all policies (a value is written to the policies which offer it)
+    for(const auto& epp : EppPolicies::offered(policies))
     {
         pstate.add_available_energy_performance_preferences(epp.toStdString());
     }
 
-    /*
-     * All policies with the governor performance: the EPP is fixed to performance
-     */
-    if(!amd.m_epp.empty())
+    if(amd->hasPrefcore())
     {
-        pstate.set_epp_fixed(std::all_of(amd.m_eppGovernor.begin(),amd.m_eppGovernor.end(),[](const std::filesystem::path& governor) {
-            return getOptionalData(governor).value_or(QString()).trimmed() == "performance";
-        }));
-    }
-
-    if(!amd.m_prefcore.empty())
-    {
-        pstate.set_prefcore(getData(amd.m_prefcore).trimmed().toStdString());
+        pstate.set_prefcore(amd->prefcore().toStdString());
     }
 
     return pstate;
@@ -271,11 +234,11 @@ void SysFsDataProviderCPUAmdPState::timerEvent(QTimerEvent *event)
     /*
      * The mode changed by another tool recreates the policies (EPP files)
      */
-    const SysFsDriverCPUAmdPState::AmdPState amd(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUAmdPState::DRIVER_NAME));
+    const QString status = m_sysFsDriverManager->view<SysFsDriverCPUAmdPState>().status();
 
-    if(getData(amd.m_status).trimmed().toStdString() != m_last.status())
+    if(status.toStdString() != m_last.status())
     {
-        LOG_D(QString(__PRETTY_FUNCTION__) + "- AMD P-State status changed to " + getData(amd.m_status).trimmed());
+        LOG_D(QString(__PRETTY_FUNCTION__) + "- AMD P-State status changed to " + status);
         m_sysFsDriverManager->refreshDriver(SysFsDriverCPUAmdPState::DRIVER_NAME);
     }
 

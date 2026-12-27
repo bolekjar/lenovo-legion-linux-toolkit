@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "SysFsDriverCPUIntelPState.h"
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 #include <SysFs.h>
@@ -131,5 +132,32 @@ void SysFsDriverCPUIntelPState::handleKernelEvent(const KernelEvent::Event &even
     }
 }
 
+
+QString SysFsDriverCPUIntelPState::IntelPState::status() const                      { return FileIO::read(m_status); }
+void    SysFsDriverCPUIntelPState::IntelPState::setStatus(std::string_view status) const { FileIO::write(m_status,status); }
+
+bool SysFsDriverCPUIntelPState::IntelPState::Switch::enabled() const { return FileIO::read(m_path).toUShort() == 1; }
+
+std::optional<bool> SysFsDriverCPUIntelPState::IntelPState::Switch::optionalEnabled() const
+{
+    const auto value = m_path.empty() ? std::nullopt : FileIO::readOptional(m_path);
+
+    return value ? std::optional<bool>(value->trimmed() == "1") : std::nullopt;
 }
 
+void SysFsDriverCPUIntelPState::IntelPState::Switch::setEnabled(bool enabled) const { FileIO::write(m_path,enabled); }
+
+quint32 SysFsDriverCPUIntelPState::IntelPState::Percent::value() const { return FileIO::read(m_path).toUInt(); }
+
+std::optional<quint32> SysFsDriverCPUIntelPState::IntelPState::Percent::optionalValue() const
+{
+    bool       ok    = false;
+    const auto text  = m_path.empty() ? std::nullopt : FileIO::readOptional(m_path);
+    const auto value = text ? text->trimmed().toUInt(&ok) : 0;
+
+    return ok ? std::optional<quint32>(value) : std::nullopt;
+}
+
+void SysFsDriverCPUIntelPState::IntelPState::Percent::set(quint32 percent) const { FileIO::write(m_path,percent); }
+
+}

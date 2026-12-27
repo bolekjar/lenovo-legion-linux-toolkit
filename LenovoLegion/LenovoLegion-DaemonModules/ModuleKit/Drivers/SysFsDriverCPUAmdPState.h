@@ -8,6 +8,10 @@
 #pragma once
 
 #include "../SysFsDriver.h"
+#include "CpufreqEppPolicy.h"
+
+#include <string_view>
+#include <vector>
 
 #include <vector>
 
@@ -22,34 +26,51 @@ class SysFsDriverCPUAmdPState : public SysFsDriver
 {
 public:
 
-    struct AmdPState {
+    /*
+     * The view of the driver (ModulesDesign.md 2.7): the mode, the preferred cores, the boost and the EPP of the
+     * policies; the values throw when they can not be read
+     */
+    class AmdPState {
+    public:
 
-        AmdPState(const SysFsDriver::DescriptorType& descriptor) :
-            m_status(descriptor.value("status")),
-            m_prefcore(descriptor.value("prefcore"))
-        {
-            for(auto it = descriptor.cbegin(); it != descriptor.cend(); ++it)
-            {
-                if(it.key().startsWith("boost"))
-                {
-                    m_boost.push_back(it.value());
-                }
-                else if(it.key().startsWith("epp/"))
-                {
-                    m_epp.push_back(it.value());
-                    m_eppGovernor.push_back(descriptor.value(QString("governor/").append(it.key().mid(4))));
-                    m_eppAvailable.push_back(descriptor.value(QString("epp_available/").append(it.key().mid(4))));
-                }
-            }
-        }
+        // The global cpufreq/boost or the boost of a policy
+        class Boost {
+        public:
+            explicit Boost(std::filesystem::path path) :
+                m_name(QString::fromStdString(path.parent_path().filename().string())),
+                m_path(std::move(path))
+            {}
 
-        const std::filesystem::path        m_status;         // active, passive, guided, disable
-        const std::filesystem::path        m_prefcore;       // enabled, disabled (read only), empty path without it
-        std::vector<std::filesystem::path> m_boost;          // global cpufreq/boost, or boost of every policy
-        std::vector<std::filesystem::path> m_epp;            // energy_performance_preference of every policy
-        std::vector<std::filesystem::path> m_eppGovernor;    // scaling_governor of the same policy (the same index)
-        std::vector<std::filesystem::path> m_eppAvailable;   // its energy_performance_available_preferences (the same index, empty path without it)
+            const QString& name() const { return m_name; }     // "cpufreq", "policy0"
+            bool           enabled() const;
+            void           setEnabled(bool enabled) const;
+
+        private:
+            QString               m_name;
+            std::filesystem::path m_path;
+        };
+
+        explicit AmdPState(const SysFsDriver::DescriptorType& descriptor);
+
+        // active, passive, guided, disable
+        QString status() const;
+        void    setStatus(std::string_view status) const;
+
+        // enabled, disabled (read only), without it on the CPU or the kernel
+        bool    hasPrefcore() const { return !m_prefcore.empty(); }
+        QString prefcore() const;
+
+        const std::vector<Boost>&            boosts() const      { return m_boosts; }
+        const std::vector<CpufreqEppPolicy>& eppPolicies() const { return m_eppPolicies; }
+
+    private:
+        std::filesystem::path         m_status;
+        std::filesystem::path         m_prefcore;
+        std::vector<Boost>            m_boosts;
+        std::vector<CpufreqEppPolicy> m_eppPolicies;
     };
+
+    using View = AmdPState;
 
 public:
 

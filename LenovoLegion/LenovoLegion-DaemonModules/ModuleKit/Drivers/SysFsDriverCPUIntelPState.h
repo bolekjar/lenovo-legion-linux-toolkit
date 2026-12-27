@@ -8,6 +8,11 @@
 #pragma once
 
 #include "../SysFsDriver.h"
+#include "CpufreqEppPolicy.h"
+
+#include <optional>
+#include <string_view>
+#include <vector>
 
 #include <vector>
 
@@ -18,35 +23,71 @@ class SysFsDriverCPUIntelPState : public SysFsDriver
 {
 public:
 
-    struct IntelPState {
+    /*
+     * The view of the driver (ModulesDesign.md 2.7): the global attributes of intel_pstate (each optional: the
+     * presence depends on the status and the CPU) and the EPP of its policies (the active mode); the values throw when
+     * they can not be read
+     */
+    class IntelPState {
+    public:
 
-        IntelPState(const SysFsDriver::DescriptorType& descriptor) :
-            m_hwp_dynamic_boost(descriptor.find("hwp_dynamic_boost") == descriptor.end() ? std::optional<std::filesystem::path>() : descriptor["hwp_dynamic_boost"]),
-            m_max_perf_pct(descriptor.find("max_perf_pct") == descriptor.end() ? std::optional<std::filesystem::path>() : descriptor["max_perf_pct"]),
-            m_min_perf_pct(descriptor.find("min_perf_pct") == descriptor.end() ? std::optional<std::filesystem::path>() : descriptor["min_perf_pct"]),
-            m_no_turbo(descriptor.find("no_turbo") == descriptor.end() ? std::optional<std::filesystem::path>() : descriptor["no_turbo"]),
-            m_status(descriptor.find("status") == descriptor.end() ? std::optional<std::filesystem::path>() : descriptor["status"])
-        {
-            for(auto it = descriptor.cbegin(); it != descriptor.cend(); ++it)
-            {
-                if(it.key().startsWith("epp/"))
-                {
-                    m_epp.push_back(it.value());
-                    m_eppGovernor.push_back(descriptor.value(QString("governor/").append(it.key().mid(4))));
-                    m_eppAvailable.push_back(descriptor.value(QString("epp_available/").append(it.key().mid(4))));
-                }
-            }
-        }
+        class Switch {
+        public:
+            explicit Switch(std::filesystem::path path) : m_path(std::move(path)) {}
 
-        const std::optional<std::filesystem::path> m_hwp_dynamic_boost;
-        const std::optional<std::filesystem::path> m_max_perf_pct;
-        const std::optional<std::filesystem::path> m_min_perf_pct;
-        const std::optional<std::filesystem::path> m_no_turbo;
-        const std::optional<std::filesystem::path> m_status;
-        std::vector<std::filesystem::path>         m_epp;            // energy_performance_preference of every policy (active mode)
-        std::vector<std::filesystem::path>         m_eppGovernor;    // scaling_governor of the same policy (the same index)
-        std::vector<std::filesystem::path>         m_eppAvailable;   // its energy_performance_available_preferences (the same index, empty path without it)
-     };
+            bool                exists() const { return !m_path.empty(); }
+            bool                enabled() const;
+            std::optional<bool> optionalEnabled() const;
+            void                setEnabled(bool enabled) const;
+
+        private:
+            std::filesystem::path m_path;
+        };
+
+        class Percent {
+        public:
+            explicit Percent(std::filesystem::path path) : m_path(std::move(path)) {}
+
+            bool                   exists() const { return !m_path.empty(); }
+            quint32                value() const;
+            std::optional<quint32> optionalValue() const;
+            void                   set(quint32 percent) const;
+
+        private:
+            std::filesystem::path m_path;
+        };
+
+        explicit IntelPState(const SysFsDriver::DescriptorType& descriptor) :
+            m_status(descriptor.value("status")),
+            m_hwpDynamicBoost(descriptor.value("hwp_dynamic_boost")),
+            m_noTurbo(descriptor.value("no_turbo")),
+            m_maxPerfPct(descriptor.value("max_perf_pct")),
+            m_minPerfPct(descriptor.value("min_perf_pct")),
+            m_eppPolicies(CpufreqEppPolicy::of(descriptor))
+        {}
+
+        // active, passive, off
+        bool    hasStatus() const { return !m_status.empty(); }
+        QString status() const;
+        void    setStatus(std::string_view status) const;
+
+        const Switch&  hwpDynamicBoost() const { return m_hwpDynamicBoost; }
+        const Switch&  noTurbo() const         { return m_noTurbo; }
+        const Percent& maxPerfPct() const      { return m_maxPerfPct; }
+        const Percent& minPerfPct() const      { return m_minPerfPct; }
+
+        const std::vector<CpufreqEppPolicy>& eppPolicies() const { return m_eppPolicies; }
+
+    private:
+        std::filesystem::path         m_status;
+        Switch                        m_hwpDynamicBoost;
+        Switch                        m_noTurbo;
+        Percent                       m_maxPerfPct;
+        Percent                       m_minPerfPct;
+        std::vector<CpufreqEppPolicy> m_eppPolicies;
+    };
+
+    using View = IntelPState;
 
 public:
 

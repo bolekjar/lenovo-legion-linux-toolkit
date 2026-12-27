@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "SysFsDriverCPUAmdPState.h"
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 #include <SysFs.h>
@@ -125,5 +126,27 @@ void SysFsDriverCPUAmdPState::init()
         }
     }
 }
+
+
+SysFsDriverCPUAmdPState::AmdPState::AmdPState(const SysFsDriver::DescriptorType& descriptor) :
+    m_status(descriptor.value("status")),
+    m_prefcore(descriptor.value("prefcore")),
+    m_eppPolicies(CpufreqEppPolicy::of(descriptor))
+{
+    for(auto it = descriptor.cbegin(); it != descriptor.cend(); ++it)
+    {
+        if(it.key().startsWith("boost"))
+        {
+            m_boosts.emplace_back(it.value());
+        }
+    }
+}
+
+QString SysFsDriverCPUAmdPState::AmdPState::status() const                        { return FileIO::read(m_status).trimmed(); }
+void    SysFsDriverCPUAmdPState::AmdPState::setStatus(std::string_view status) const { FileIO::write(m_status,status); }
+QString SysFsDriverCPUAmdPState::AmdPState::prefcore() const                      { return FileIO::read(m_prefcore).trimmed(); }
+
+bool SysFsDriverCPUAmdPState::AmdPState::Boost::enabled() const                { return FileIO::read(m_path).trimmed() == "1"; }
+void SysFsDriverCPUAmdPState::AmdPState::Boost::setEnabled(bool enabled) const { FileIO::write(m_path,enabled); }
 
 }

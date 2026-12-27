@@ -39,7 +39,6 @@ private:
 
     legion::messages::CPUAmdPState read() const;
 
-    QStringList settableEpp(const SysFsDriverCPUAmdPState::AmdPState& amd) const;   // available EPP values which can be written
 
     void settable(legion::messages::CPUAmdPState& pstate,Origin origin) const;
 

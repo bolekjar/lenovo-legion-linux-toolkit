@@ -58,14 +58,14 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
     WriteBatch batch(*this);
 
     {
-        SysFsDriverCPUIntelPState::IntelPState intePState(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelPState::DRIVER_NAME));
+        const auto intePState = m_sysFsDriverManager->view<SysFsDriverCPUIntelPState>();
 
-        if(cpuPState.has_status() && intePState.m_status.has_value()) {
+        if(cpuPState.has_status() && intePState.hasStatus()) {
             //The driver change his structure need to block kernel event to avoid race condition
             m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUIntelPState::DRIVER_NAME,true);
             auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUIntelPState::DRIVER_NAME,false); });
 
-            if(batch.set(intePState.m_status.value(),std::string_view(cpuPState.status()),"intel_pstate status"))
+            if(batch.run("intel_pstate status",[&] { intePState.setStatus(cpuPState.status()); }))
             {
                 m_lastCpuPState.set_status(cpuPState.status());
             }
@@ -75,57 +75,35 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
         }
     }
 
-    SysFsDriverCPUIntelPState::IntelPState intePState(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelPState::DRIVER_NAME));
-
+    const auto intePState = m_sysFsDriverManager->view<SysFsDriverCPUIntelPState>();
 
     /*
-     * EPP after the status (it exists only in the active mode), checked against the values of the (new) mode
+     * EPP after the status (it exists only in the active mode), checked against the values of the (new) mode; only the
+     * policies which offer the value (EppPolicies), the others keep their EPP (skipped quietly): the governor
+     * performance keeps EPP at performance, intel_pstate refuses to write it (-EBUSY)
      */
-    if(cpuPState.has_energy_performance_preference() && !intePState.m_epp.empty()) {
-        const QStringList available = EppPolicies::offered(intePState.m_eppAvailable);
-        const QString     epp       = QString::fromStdString(std::string(cpuPState.energy_performance_preference()));
+    if(cpuPState.has_energy_performance_preference() && !intePState.eppPolicies().empty()) {
+        const std::string epp(cpuPState.energy_performance_preference());
 
-        if(available.contains(epp))
+        if(EppPolicies::write(batch,intePState.eppPolicies(),epp,"intel_pstate"))
         {
-            /*
-             * Only the policies which offer the value (EppPolicies), the others keep their EPP (skipped quietly): the
-             * governor performance keeps EPP at performance, intel_pstate refuses to write it (-EBUSY)
-             */
-            const auto plan = EppPolicies::plan(intePState.m_epp,intePState.m_eppGovernor,intePState.m_eppAvailable,epp);
-
-            for(const size_t i : plan.write)
-            {
-                batch.set(intePState.m_epp[i],std::string_view(cpuPState.energy_performance_preference()),
-                          QString("intel_pstate energy_performance_preference (") + QString::fromStdString(intePState.m_epp[i].parent_path().filename().string()) + ")");
-            }
-
-            if(plan.performance > 0)
-            {
-                LOG_D(QString("intel_pstate energy_performance_preference=").append(epp).append(QString(": %1 policies with the governor performance skipped (EPP fixed to performance)").arg(plan.performance)));
-            }
-
-            if(!plan.notOffered.isEmpty())
-            {
-                LOG_D(QString("intel_pstate energy_performance_preference=").append(epp).append(": policies without the value skipped (they keep their EPP): ")
-                      .append(plan.notOffered.join(',')));
-            }
-
-            m_lastCpuPState.set_energy_performance_preference(cpuPState.energy_performance_preference());
+            m_lastCpuPState.set_energy_performance_preference(epp);
         }
         else
         {
-            skipField(Origin::REQUEST,QString("intel_pstate energy_performance_preference=").append(epp),QString("available: ").append(available.join(',')));
+            skipField(Origin::REQUEST,QString("intel_pstate energy_performance_preference=").append(QString::fromStdString(epp)),
+                      QString("available: ").append(EppPolicies::offered(intePState.eppPolicies()).join(',')));
         }
     }
 
-    if(cpuPState.has_hwp_dynamic_boost() && intePState.m_hwp_dynamic_boost.has_value()) {
-        if(batch.set(intePState.m_hwp_dynamic_boost.value(),cpuPState.hwp_dynamic_boost(),"intel_pstate hwp_dynamic_boost"))
+    if(cpuPState.has_hwp_dynamic_boost() && intePState.hwpDynamicBoost().exists()) {
+        if(batch.run("intel_pstate hwp_dynamic_boost",[&] { intePState.hwpDynamicBoost().setEnabled(cpuPState.hwp_dynamic_boost()); }))
         {
             m_lastCpuPState.set_hwp_dynamic_boost(cpuPState.hwp_dynamic_boost());
         }
     }
-    if(cpuPState.has_no_turbo() && intePState.m_no_turbo.has_value()) {
-        if(batch.set(intePState.m_no_turbo.value(),cpuPState.no_turbo(),"intel_pstate no_turbo"))
+    if(cpuPState.has_no_turbo() && intePState.noTurbo().exists()) {
+        if(batch.run("intel_pstate no_turbo",[&] { intePState.noTurbo().setEnabled(cpuPState.no_turbo()); }))
         {
             m_lastCpuPState.set_no_turbo(cpuPState.no_turbo());
         }
@@ -138,11 +116,11 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
     //
     try
     {
-        if(cpuPState.has_max_perf_pct() && intePState.m_max_perf_pct.has_value()) {
-            setData(intePState.m_max_perf_pct.value(),cpuPState.max_perf_pct());
+        if(cpuPState.has_max_perf_pct() && intePState.maxPerfPct().exists()) {
+            intePState.maxPerfPct().set(cpuPState.max_perf_pct());
         }
-        if(cpuPState.has_min_perf_pct() && intePState.m_min_perf_pct.has_value()) {
-            setData(intePState.m_min_perf_pct.value(),cpuPState.min_perf_pct());
+        if(cpuPState.has_min_perf_pct() && intePState.minPerfPct().exists()) {
+            intePState.minPerfPct().set(cpuPState.min_perf_pct());
         }
     }
     catch(const exception_T& ex)
@@ -150,14 +128,14 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
         LOG_D(QString("intel_pstate perf_pct, the first pass: ").append(ex.what()));
     }
 
-    if(cpuPState.has_max_perf_pct() && intePState.m_max_perf_pct.has_value()) {
-        if(batch.set(intePState.m_max_perf_pct.value(),cpuPState.max_perf_pct(),"intel_pstate max_perf_pct"))
+    if(cpuPState.has_max_perf_pct() && intePState.maxPerfPct().exists()) {
+        if(batch.run("intel_pstate max_perf_pct",[&] { intePState.maxPerfPct().set(cpuPState.max_perf_pct()); }))
         {
             m_lastCpuPState.set_max_perf_pct(cpuPState.max_perf_pct());
         }
     }
-    if(cpuPState.has_min_perf_pct() && intePState.m_min_perf_pct.has_value()) {
-        if(batch.set(intePState.m_min_perf_pct.value(),cpuPState.min_perf_pct(),"intel_pstate min_perf_pct"))
+    if(cpuPState.has_min_perf_pct() && intePState.minPerfPct().exists()) {
+        if(batch.run("intel_pstate min_perf_pct",[&] { intePState.minPerfPct().set(cpuPState.min_perf_pct()); }))
         {
             m_lastCpuPState.set_min_perf_pct(cpuPState.min_perf_pct());
         }
@@ -189,14 +167,9 @@ void SysFsDataProviderCPUPState::clean()
 
 void SysFsDataProviderCPUPState::refreshTurboRange()
 {
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUIntelPState::DRIVER_NAME) || !m_sysFsDriverManager->isLoaded(SysFsDriverCPUXList::DRIVER_NAME))
-    {
-        return;
-    }
+    const auto pstate = m_sysFsDriverManager->find<SysFsDriverCPUIntelPState>();
 
-    const SysFsDriverCPUIntelPState::IntelPState pstate(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelPState::DRIVER_NAME));
-
-    if(!pstate.m_no_turbo.has_value() || getOptionalData(pstate.m_no_turbo.value()).value_or("1").trimmed() != "0")
+    if(!pstate || !m_sysFsDriverManager->isLoaded(SysFsDriverCPUXList::DRIVER_NAME) || pstate->noTurbo().optionalEnabled() != std::optional<bool>(false))
     {
         return;
     }
@@ -241,16 +214,16 @@ void SysFsDataProviderCPUPState::refreshTurboRange()
     /*
      * no_turbo = 1 squashes min_perf_pct into the range without turbo: restored after
      */
-    const std::optional<QString> minPerfPct = pstate.m_min_perf_pct.has_value() ? getOptionalData(pstate.m_min_perf_pct.value()) : std::nullopt;
+    const std::optional<quint32> minPerfPct = pstate->minPerfPct().optionalValue();
 
     try
     {
-        setData(pstate.m_no_turbo.value(),true);
-        setData(pstate.m_no_turbo.value(),false);
+        pstate->noTurbo().setEnabled(true);
+        pstate->noTurbo().setEnabled(false);
 
-        if(minPerfPct.has_value() && !minPerfPct->trimmed().isEmpty())
+        if(minPerfPct.has_value())
         {
-            setData(pstate.m_min_perf_pct.value(),static_cast<quint8>(minPerfPct->trimmed().toUInt()));
+            pstate->minPerfPct().set(*minPerfPct);
         }
     }
     catch(const exception_T& ex)
@@ -316,26 +289,26 @@ legion::messages::CPUPState SysFsDataProviderCPUPState::readCPPPState() const
     legion::messages::CPUPState    cpuPState;
 
     try {
-        SysFsDriverCPUIntelPState::IntelPState intePState(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelPState::DRIVER_NAME));
+        const auto intePState = m_sysFsDriverManager->view<SysFsDriverCPUIntelPState>();
 
-        if(intePState.m_hwp_dynamic_boost.has_value())
+        if(intePState.hwpDynamicBoost().exists())
         {
-            cpuPState.set_hwp_dynamic_boost(getData(intePState.m_hwp_dynamic_boost.value()).toUShort() == 1);
+            cpuPState.set_hwp_dynamic_boost(intePState.hwpDynamicBoost().enabled());
         }
 
-        if(intePState.m_min_perf_pct.has_value())
+        if(intePState.minPerfPct().exists())
         {
-            cpuPState.set_min_perf_pct(getData(intePState.m_min_perf_pct.value()).toUInt());
+            cpuPState.set_min_perf_pct(intePState.minPerfPct().value());
         }
 
-        if(intePState.m_max_perf_pct.has_value())
+        if(intePState.maxPerfPct().exists())
         {
-            cpuPState.set_max_perf_pct(getData(intePState.m_max_perf_pct.value()).toUInt());
+            cpuPState.set_max_perf_pct(intePState.maxPerfPct().value());
         }
 
-        if(intePState.m_no_turbo.has_value())
+        if(intePState.noTurbo().exists())
         {
-            cpuPState.set_no_turbo(getData(intePState.m_no_turbo.value()).toShort() == 1);
+            cpuPState.set_no_turbo(intePState.noTurbo().enabled());
         }
 
         /*
@@ -343,34 +316,30 @@ legion::messages::CPUPState SysFsDataProviderCPUPState::readCPPPState() const
          * initialized again), a policy without the governor performance first (mixed governors: a policy with
          * performance keeps performance, the others show what was set); the values: the union of all policies
          */
-        if(const int shown = EppPolicies::shown(intePState.m_epp,intePState.m_eppGovernor); shown >= 0)
+        const auto& policies = intePState.eppPolicies();
+
+        if(const int shown = EppPolicies::shown(policies); shown >= 0)
         {
-            if(const auto epp = getOptionalData(intePState.m_epp[shown]); epp.has_value())
+            if(const auto epp = policies[shown].preference(); epp.has_value())
             {
-                cpuPState.set_energy_performance_preference(epp->trimmed().toStdString());
+                cpuPState.set_energy_performance_preference(epp->toStdString());
             }
         }
 
-        for(const auto& epp : EppPolicies::offered(intePState.m_eppAvailable))
+        for(const auto& epp : EppPolicies::offered(policies))
         {
             cpuPState.add_available_energy_performance_preferences(epp.toStdString());
         }
 
-        /*
-         * All policies with the governor performance: the EPP is fixed to performance
-         */
-        if(!intePState.m_epp.empty())
+        // All policies with the governor performance: the EPP is fixed to performance
+        if(!policies.empty())
         {
-            const bool fixed = std::all_of(intePState.m_eppGovernor.begin(),intePState.m_eppGovernor.end(),[](const std::filesystem::path& governor) {
-                return getOptionalData(governor).value_or(QString()).trimmed() == "performance";
-            });
-
-            cpuPState.set_epp_fixed(fixed);
+            cpuPState.set_epp_fixed(EppPolicies::fixed(policies));
         }
 
-        if (intePState.m_status.has_value())
+        if (intePState.hasStatus())
         {
-            cpuPState.set_status(getData(intePState.m_status.value()).toStdString());
+            cpuPState.set_status(intePState.status().toStdString());
 
             for(const auto& status : SETTABLE_STATUSES)
             {
@@ -406,12 +375,12 @@ void SysFsDataProviderCPUPState::timerEvent(QTimerEvent *event)
             return;
         }
 
-        SysFsDriverCPUIntelPState::IntelPState intePState(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelPState::DRIVER_NAME));
+        const auto intePState = m_sysFsDriverManager->view<SysFsDriverCPUIntelPState>();
 
         std::string curStatus;
-        if (intePState.m_status.has_value())
+        if (intePState.hasStatus())
         {
-            curStatus = getData(intePState.m_status.value()).toStdString();
+            curStatus = intePState.status().toStdString();
 
             if(curStatus != m_lastCpuPState.status())
             {

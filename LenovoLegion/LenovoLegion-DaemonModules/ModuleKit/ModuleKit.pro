@@ -66,6 +66,7 @@ HEADERS += \
     Drivers/SysFsDriverCPUXList.h \
     Drivers/SysFsDriverIntelPowercapRapl.h \
     Drivers/SysFsDriverLegionEvents.h \
+    Drivers/CpufreqEppPolicy.h \
     Drivers/LegionFirmwareSwitch.h \
     Drivers/SysFsDriverLegionFanMode.h \
     Drivers/SysFsDriverLegionGameZone.h \

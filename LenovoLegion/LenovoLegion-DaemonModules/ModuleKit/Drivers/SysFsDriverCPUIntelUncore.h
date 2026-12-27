@@ -22,39 +22,55 @@ class SysFsDriverCPUIntelUncore : public SysFsDriver
 {
 public:
 
-    struct Domain {
-        std::filesystem::path m_minFreq;          // min_freq_khz (rw)
-        std::filesystem::path m_maxFreq;          // max_freq_khz (rw)
-        std::filesystem::path m_initialMinFreq;   // initial_min_freq_khz: the lowest limit of the hardware
-        std::filesystem::path m_initialMaxFreq;   // initial_max_freq_khz: the highest limit of the hardware
-        std::filesystem::path m_currentFreq;      // current_freq_khz, empty path without it
-    };
+    /*
+     * The view of the driver (ModulesDesign.md 2.7): the uncore domains (kHz, the values throw when they can not be
+     * read)
+     */
+    class Uncore {
+    public:
 
-    struct Uncore {
+        class Domain {
+        public:
+            Domain(const SysFsDriver::DescriptorType& descriptor,const QString& domain) :
+                m_name(domain.chopped(1)),
+                m_minFreq(descriptor.value(domain + "min_freq_khz")),
+                m_maxFreq(descriptor.value(domain + "max_freq_khz")),
+                m_initialMinFreq(descriptor.value(domain + "initial_min_freq_khz")),
+                m_initialMaxFreq(descriptor.value(domain + "initial_max_freq_khz")),
+                m_currentFreq(descriptor.value(domain + "current_freq_khz"))
+            {}
 
-        Uncore(const SysFsDriver::DescriptorType& descriptor)
-        {
-            for(auto it = descriptor.cbegin(); it != descriptor.cend(); ++it)
-            {
-                if(!it.key().endsWith("/min_freq_khz") || it.key().endsWith("initial_min_freq_khz"))
-                {
-                    continue;
-                }
+            const QString& name() const { return m_name; }      // "package_00_die_00", "uncore00"
 
-                const QString domain = it.key().left(it.key().lastIndexOf('/') + 1);
+            quint32 minFreq() const;
+            quint32 maxFreq() const;
+            quint32 minLimit() const;                             // initial_min_freq_khz: the lowest limit of the hardware
+            quint32 maxLimit() const;                             // initial_max_freq_khz: the highest limit of the hardware
 
-                m_domains.push_back(Domain {
-                    .m_minFreq        = descriptor.value(domain + "min_freq_khz"),
-                    .m_maxFreq        = descriptor.value(domain + "max_freq_khz"),
-                    .m_initialMinFreq = descriptor.value(domain + "initial_min_freq_khz"),
-                    .m_initialMaxFreq = descriptor.value(domain + "initial_max_freq_khz"),
-                    .m_currentFreq    = descriptor.value(domain + "current_freq_khz")
-                });
-            }
-        }
+            bool    hasCurrentFreq() const { return !m_currentFreq.empty(); }
+            quint32 currentFreq() const;
 
+            void setMinFreq(quint32 khz) const;
+            void setMaxFreq(quint32 khz) const;
+
+        private:
+            QString               m_name;
+            std::filesystem::path m_minFreq;
+            std::filesystem::path m_maxFreq;
+            std::filesystem::path m_initialMinFreq;
+            std::filesystem::path m_initialMaxFreq;
+            std::filesystem::path m_currentFreq;
+        };
+
+        explicit Uncore(const SysFsDriver::DescriptorType& descriptor);
+
+        const std::vector<Domain>& domains() const { return m_domains; }
+
+    private:
         std::vector<Domain> m_domains;
     };
+
+    using View = Uncore;
 
 public:
 

@@ -36,6 +36,10 @@
 #include <Drivers/SysFsDriverCPU.h>
 #include <Drivers/SysFsDriverCPUAtom.h>
 #include <Drivers/SysFsDriverCPUInfo.h>
+#include <Drivers/SysFsDriverCPUIntelUncore.h>
+#include <Drivers/SysFsDriverCPUIntelPState.h>
+#include <Drivers/SysFsDriverCPUAmdPState.h>
+#include <EppPolicies.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
@@ -497,6 +501,118 @@ private slots:
 
         QCOMPARE(atom.cpus(),(std::vector<CpuList::Range>{ { 8,15 } }));
         QVERIFY(!SysFsDriverCPUAtom::View(SysFsDriver::DescriptorType{ { "cpus", root / "missing" } }).optionalCpus().has_value());
+    }
+
+    void cpuIntelUncore()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "uncore";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        for(const auto& [file,value] : std::initializer_list<std::pair<const char*,const char*>> {
+                { "min_freq_khz", "800000" }, { "max_freq_khz", "3800000" }, { "initial_min_freq_khz", "400000" },
+                { "initial_max_freq_khz", "4000000" } })
+        {
+            writeFile(root / "package_00_die_00" / file,QByteArray(value) + "\n");
+            descriptor[QString("package_00_die_00/") + file] = root / "package_00_die_00" / file;
+        }
+
+        const SysFsDriverCPUIntelUncore::Uncore uncore(descriptor);
+
+        QCOMPARE(uncore.domains().size(),1u);
+
+        const auto& domain = uncore.domains().front();
+
+        QCOMPARE(domain.name(),QString("package_00_die_00"));
+        QCOMPARE(domain.minFreq(),800000u);
+        QCOMPARE(domain.maxLimit(),4000000u);
+        QVERIFY(!domain.hasCurrentFreq());
+
+        domain.setMaxFreq(3000000);
+        QCOMPARE(readFile(root / "package_00_die_00" / "max_freq_khz"),QByteArray("3000000"));
+    }
+
+    void eppPolicies()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "epp";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        // policy0 with the governor performance (issue #6), policy1 with powersave
+        for(const auto& [policy,governor,epp,available] : std::initializer_list<std::tuple<const char*,const char*,const char*,const char*>> {
+                { "policy0", "performance", "performance", "performance" },
+                { "policy1", "powersave", "balance_performance", "default performance balance_performance power custom" } })
+        {
+            writeFile(root / policy / "scaling_governor",QByteArray(governor) + "\n");
+            writeFile(root / policy / "energy_performance_preference",QByteArray(epp) + "\n");
+            writeFile(root / policy / "energy_performance_available_preferences",QByteArray(available) + "\n");
+
+            descriptor[QString("epp/") + policy]           = root / policy / "energy_performance_preference";
+            descriptor[QString("governor/") + policy]      = root / policy / "scaling_governor";
+            descriptor[QString("epp_available/") + policy] = root / policy / "energy_performance_available_preferences";
+        }
+
+        const auto policies = CpufreqEppPolicy::of(descriptor);
+
+        QCOMPARE(policies.size(),2u);
+        QVERIFY(policies[0].performanceGovernor());
+        QCOMPARE(policies[1].available(),(QStringList{"default","performance","balance_performance","power"}));      // not custom
+        QCOMPARE(EppPolicies::offered(policies),(QStringList{"performance","default","balance_performance","power"}));
+        QCOMPARE(EppPolicies::shown(policies),1);
+        QVERIFY(!EppPolicies::fixed(policies));
+
+        const auto plan = EppPolicies::plan(policies,"power");
+
+        QCOMPARE(plan.write,(std::vector<size_t>{ 1 }));
+        QCOMPARE(plan.performance,1);
+
+        {
+            WriteBatchProvider              provider;
+            SysFsDataProvider::WriteBatch   batch(provider);
+
+            QVERIFY(EppPolicies::write(batch,policies,"power","intel_pstate"));
+            QVERIFY(!EppPolicies::write(batch,policies,"custom","intel_pstate"));
+        }
+
+        QCOMPARE(readFile(root / "policy1" / "energy_performance_preference"),QByteArray("power"));
+        QCOMPARE(readFile(root / "policy0" / "energy_performance_preference"),QByteArray("performance\n"));
+    }
+
+    void cpuPState()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "pstate";
+
+        writeFile(root / "intel" / "status","active\n");
+        writeFile(root / "intel" / "no_turbo","0\n");
+        writeFile(root / "intel" / "min_perf_pct","9\n");
+        writeFile(root / "amd" / "status","active\n");
+        writeFile(root / "amd" / "boost","1\n");
+
+        const SysFsDriverCPUIntelPState::IntelPState intel(SysFsDriver::DescriptorType{ { "status", root / "intel" / "status" },
+                                                                                       { "no_turbo", root / "intel" / "no_turbo" },
+                                                                                       { "min_perf_pct", root / "intel" / "min_perf_pct" } });
+
+        QCOMPARE(intel.status(),QString("active"));
+        QVERIFY(!intel.hwpDynamicBoost().exists());
+        QCOMPARE(intel.noTurbo().optionalEnabled(),std::optional<bool>(false));
+        QCOMPARE(intel.minPerfPct().value(),9u);
+        QVERIFY(!intel.maxPerfPct().optionalValue().has_value());
+
+        intel.noTurbo().setEnabled(true);
+        QCOMPARE(readFile(root / "intel" / "no_turbo"),QByteArray("1"));
+
+        const SysFsDriverCPUAmdPState::AmdPState amd(SysFsDriver::DescriptorType{ { "status", root / "amd" / "status" },
+                                                                                 { "boost", root / "amd" / "boost" } });
+
+        QCOMPARE(amd.status(),QString("active"));
+        QVERIFY(!amd.hasPrefcore());
+        QCOMPARE(amd.boosts().size(),1u);
+        QCOMPARE(amd.boosts().front().name(),QString("amd"));
+        QVERIFY(amd.boosts().front().enabled());
+        QVERIFY(amd.eppPolicies().empty());
+
+        amd.setStatus("passive");
+        QCOMPARE(readFile(root / "amd" / "status"),QByteArray("passive"));
     }
 
     void cpuInfo()

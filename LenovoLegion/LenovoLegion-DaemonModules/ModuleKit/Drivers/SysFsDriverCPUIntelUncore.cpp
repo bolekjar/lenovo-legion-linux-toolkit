@@ -6,6 +6,7 @@
  *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
  */
 #include "SysFsDriverCPUIntelUncore.h"
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 namespace LenovoLegionDaemon::Kit {
@@ -49,5 +50,28 @@ void SysFsDriverCPUIntelUncore::init()
         LOG_D(QString("CPU Intel uncore frequency driver not found in path: ") + m_path.c_str());
     }
 }
+
+
+SysFsDriverCPUIntelUncore::Uncore::Uncore(const SysFsDriver::DescriptorType& descriptor)
+{
+    for(auto it = descriptor.cbegin(); it != descriptor.cend(); ++it)
+    {
+        if(!it.key().endsWith("/min_freq_khz") || it.key().endsWith("initial_min_freq_khz"))
+        {
+            continue;
+        }
+
+        m_domains.emplace_back(descriptor,it.key().left(it.key().lastIndexOf('/') + 1));
+    }
+}
+
+quint32 SysFsDriverCPUIntelUncore::Uncore::Domain::minFreq() const     { return FileIO::read(m_minFreq).toUInt(); }
+quint32 SysFsDriverCPUIntelUncore::Uncore::Domain::maxFreq() const     { return FileIO::read(m_maxFreq).toUInt(); }
+quint32 SysFsDriverCPUIntelUncore::Uncore::Domain::minLimit() const    { return FileIO::read(m_initialMinFreq).toUInt(); }
+quint32 SysFsDriverCPUIntelUncore::Uncore::Domain::maxLimit() const    { return FileIO::read(m_initialMaxFreq).toUInt(); }
+quint32 SysFsDriverCPUIntelUncore::Uncore::Domain::currentFreq() const { return FileIO::read(m_currentFreq).toUInt(); }
+
+void SysFsDriverCPUIntelUncore::Uncore::Domain::setMinFreq(quint32 khz) const { FileIO::write(m_minFreq,khz); }
+void SysFsDriverCPUIntelUncore::Uncore::Domain::setMaxFreq(quint32 khz) const { FileIO::write(m_maxFreq,khz); }
 
 }

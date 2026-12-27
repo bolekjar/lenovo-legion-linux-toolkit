@@ -19,28 +19,23 @@ legion::messages::CPUUncore SysFsDataProviderCPUUncore::read() const
 {
     legion::messages::CPUUncore uncore;
 
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUIntelUncore::DRIVER_NAME))
+    const auto driver = m_sysFsDriverManager->find<SysFsDriverCPUIntelUncore>();
+
+    if(!driver || driver->domains().empty())
     {
         return uncore;
     }
 
-    const SysFsDriverCPUIntelUncore::Uncore driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelUncore::DRIVER_NAME));
+    const auto& domain = driver->domains().front();
 
-    if(driver.m_domains.empty())
+    uncore.set_min_freq(domain.minFreq());
+    uncore.set_max_freq(domain.maxFreq());
+    uncore.set_min_limit(domain.minLimit());
+    uncore.set_max_limit(domain.maxLimit());
+
+    if(domain.hasCurrentFreq())
     {
-        return uncore;
-    }
-
-    const auto& domain = driver.m_domains.front();
-
-    uncore.set_min_freq(getData(domain.m_minFreq).trimmed().toUInt());
-    uncore.set_max_freq(getData(domain.m_maxFreq).trimmed().toUInt());
-    uncore.set_min_limit(getData(domain.m_initialMinFreq).trimmed().toUInt());
-    uncore.set_max_limit(getData(domain.m_initialMaxFreq).trimmed().toUInt());
-
-    if(!domain.m_currentFreq.empty())
-    {
-        uncore.set_current_freq(getData(domain.m_currentFreq).trimmed().toUInt());
+        uncore.set_current_freq(domain.currentFreq());
     }
 
     return uncore;
@@ -61,12 +56,12 @@ QByteArray SysFsDataProviderCPUUncore::deserializeAndSetData(const QByteArray &d
 
     settable(uncore,Origin::REQUEST);
 
-    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUIntelUncore::DRIVER_NAME) || (!uncore.has_min_freq() && !uncore.has_max_freq()))
+    const auto driver = m_sysFsDriverManager->find<SysFsDriverCPUIntelUncore>();
+
+    if(!driver || (!uncore.has_min_freq() && !uncore.has_max_freq()))
     {
         return {};
     }
-
-    const SysFsDriverCPUIntelUncore::Uncore driver(m_sysFsDriverManager->getDriverDesriptor(SysFsDriverCPUIntelUncore::DRIVER_NAME));
 
     /*
      * The kernel keeps min <= max: max, min and max again (the order of the new values is not known, the first max may
@@ -74,15 +69,15 @@ QByteArray SysFsDataProviderCPUUncore::deserializeAndSetData(const QByteArray &d
      */
     WriteBatch batch(*this);
 
-    for(const auto& domain : driver.m_domains)
+    for(const auto& domain : driver->domains())
     {
-        const QString name = QString::fromStdString(domain.m_maxFreq.parent_path().filename().string());
+        const QString& name = domain.name();
 
         if(uncore.has_max_freq())
         {
             try
             {
-                setData(domain.m_maxFreq,uncore.max_freq());
+                domain.setMaxFreq(uncore.max_freq());
             }
             catch(const exception_T& ex)
             {
@@ -90,8 +85,8 @@ QByteArray SysFsDataProviderCPUUncore::deserializeAndSetData(const QByteArray &d
             }
         }
 
-        if(uncore.has_min_freq()) batch.set(domain.m_minFreq,uncore.min_freq(),QString("uncore ").append(name).append(" min frequency"));
-        if(uncore.has_max_freq()) batch.set(domain.m_maxFreq,uncore.max_freq(),QString("uncore ").append(name).append(" max frequency"));
+        if(uncore.has_min_freq()) batch.run(QString("uncore ").append(name).append(" min frequency"),[&] { domain.setMinFreq(uncore.min_freq()); });
+        if(uncore.has_max_freq()) batch.run(QString("uncore ").append(name).append(" max frequency"),[&] { domain.setMaxFreq(uncore.max_freq()); });
     }
 
     batch.finish();
