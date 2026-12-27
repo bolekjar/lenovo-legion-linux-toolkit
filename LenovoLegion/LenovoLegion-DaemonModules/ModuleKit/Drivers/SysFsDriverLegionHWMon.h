@@ -18,73 +18,51 @@ class SysFsDriverLegionHWMon : public SysFsDriver
 public:
 
 
-    struct HWMon {
+    /*
+     * The fans and the temperatures of the hwmon "legion" (one descriptor for each fan or temperature number)
+     */
+    class HWMon {
+    public:
 
-        struct Legion {
+        class Fan {
+        public:
+            explicit Fan(const DescriptorType& descriptor);
 
-            struct Fan {
-                const std::filesystem::path m_input;
-                const std::filesystem::path m_min;
-                const std::filesystem::path m_max;
-                const std::filesystem::path m_label;
-            };
+            QString label() const;
+            quint32 speed() const;      // rpm
+            quint32 minSpeed() const;
+            quint32 maxSpeed() const;
 
-
-            struct Temp {
-                const std::filesystem::path m_input;
-                const std::filesystem::path m_label;
-            };
-
-            Legion(const SysFsDriver::DescriptorsInVectorType& descriptorInVector) :
-
-                m_fans([&descriptorInVector](){
-                    std::vector<Fan> fans;
-
-                    for(const auto& desc : descriptorInVector)
-                    {
-                        if(desc.contains("fan_input"))
-                        {
-                            fans.emplace_back(Fan{
-                                .m_input    = desc.value("fan_input"),
-                                .m_min = desc.value("fan_min"),
-                                .m_max = desc.value("fan_max"),
-                                .m_label    = desc.value("fan_label")
-                            });
-                        }
-                    }
-
-                    return  fans;
-                }()),
-
-                m_temps([&descriptorInVector](){
-                    std::vector<Temp> temp;
-
-                    for(const auto& desc : descriptorInVector)
-                    {
-                        if(desc.contains("temp_input"))
-                        {
-                            temp.emplace_back(Temp{
-                                .m_input    = desc.value("temp_input"),
-                                .m_label    = desc.value("temp_label")
-                            });
-                        }
-                    }
-
-                    return  temp;
-                }())
-
-            {}
-
-            const std::vector<Fan> m_fans;
-            const std::vector<Temp> m_temps;
+        private:
+            const std::filesystem::path m_input;
+            const std::filesystem::path m_min;
+            const std::filesystem::path m_max;
+            const std::filesystem::path m_label;
         };
 
+        class Temp {
+        public:
+            explicit Temp(const DescriptorType& descriptor);
 
-        explicit HWMon(const SysFsDriver::DescriptorsInVectorType& descriptorInVector) :
-            m_legion(descriptorInVector)
-        {}
-        const Legion         m_legion;
+            QString label() const;
+            quint32 value() const;      // as the driver gives it
+
+        private:
+            const std::filesystem::path m_input;
+            const std::filesystem::path m_label;
+        };
+
+        explicit HWMon(const DescriptorsInVectorType& descriptorInVector);
+
+        const std::vector<Fan>&  fans() const  { return m_fans; }
+        const std::vector<Temp>& temps() const { return m_temps; }
+
+    private:
+        std::vector<Fan>  m_fans;
+        std::vector<Temp> m_temps;
     };
+
+    using View = HWMon;
 
 public:
 

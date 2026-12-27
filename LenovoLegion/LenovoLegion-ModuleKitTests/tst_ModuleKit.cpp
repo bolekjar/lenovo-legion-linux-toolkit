@@ -17,6 +17,7 @@
 #include <Drivers/SysFsDriverPcieAspm.h>
 #include <Drivers/SysFsDriverPowerProfilesDaemon.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
+#include <Drivers/SysFsDriverLegionHWMon.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 
 #include <QFile>
@@ -326,6 +327,55 @@ private slots:
         QVERIFY(gameZone.dgpu().present());
         QVERIFY(!gameZone.dgpu().withoutSubsystem());
         QCOMPARE(gameZone.dgpu().address(),PciAddress::parse("0000:02:00.0"));
+    }
+
+    void legionHWMon()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "hwmon";
+
+        // Fan 1 and 2, temperatures 1 .. 3: the descriptor of number 3 has no fan
+        SysFsDriver::DescriptorsInVectorType descriptors(3);
+
+        for(int i = 1; i <= 3; ++i)
+        {
+            auto& descriptor = descriptors[i - 1];
+
+            if(i <= 2)
+            {
+                for(const auto& [name,value] : std::initializer_list<std::pair<QString,QByteArray>> {
+                        { "input", QByteArray::number(1000 * i) }, { "min", "0" }, { "max", "5000" }, { "label", "Fan " + QByteArray::number(i) } })
+                {
+                    const auto path = root / QString("fan%1_%2").arg(i).arg(name).toStdString();
+
+                    writeFile(path,value + "\n");
+                    descriptor["fan_" + name] = path;
+                }
+            }
+
+            for(const auto& [name,value] : std::initializer_list<std::pair<QString,QByteArray>> {
+                    { "input", QByteArray::number(40 + i) }, { "label", "Temp " + QByteArray::number(i) } })
+            {
+                const auto path = root / QString("temp%1_%2").arg(i).arg(name).toStdString();
+
+                writeFile(path,value + "\n");
+                descriptor["temp_" + name] = path;
+            }
+        }
+
+        const SysFsDriverLegionHWMon::HWMon hwMon(descriptors);
+
+        QCOMPARE(hwMon.fans().size(),2u);
+        QCOMPARE(hwMon.temps().size(),3u);
+        QCOMPARE(hwMon.fans().at(1).label(),QString("Fan 2"));
+        QCOMPARE(hwMon.fans().at(1).speed(),2000u);
+        QCOMPARE(hwMon.fans().at(0).minSpeed(),0u);
+        QCOMPARE(hwMon.fans().at(0).maxSpeed(),5000u);
+        QCOMPARE(hwMon.temps().at(2).label(),QString("Temp 3"));
+        QCOMPARE(hwMon.temps().at(2).value(),43u);
+
+        std::filesystem::remove(root / "fan1_input");
+
+        QVERIFY_THROWS_EXCEPTION(std::exception,hwMon.fans().at(0).speed());
     }
 
     void batteryAcOnline()

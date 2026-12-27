@@ -8,6 +8,7 @@
 
 #include "SysFsDriverLegionHWMon.h"
 
+#include "../FileIO.h"
 #include "../KitLog.h"
 
 #include <SysFs.h>
@@ -71,4 +72,63 @@ void SysFsDriverLegionHWMon::init()
 
     }
 }
+
+SysFsDriverLegionHWMon::HWMon::Fan::Fan(const DescriptorType& descriptor) :
+    m_input(descriptor.value("fan_input")),
+    m_min(descriptor.value("fan_min")),
+    m_max(descriptor.value("fan_max")),
+    m_label(descriptor.value("fan_label"))
+{}
+
+QString SysFsDriverLegionHWMon::HWMon::Fan::label() const
+{
+    return FileIO::read(m_label);
+}
+
+quint32 SysFsDriverLegionHWMon::HWMon::Fan::speed() const
+{
+    return FileIO::read(m_input).toUInt();
+}
+
+quint32 SysFsDriverLegionHWMon::HWMon::Fan::minSpeed() const
+{
+    return FileIO::read(m_min).toUInt();
+}
+
+quint32 SysFsDriverLegionHWMon::HWMon::Fan::maxSpeed() const
+{
+    return FileIO::read(m_max).toUInt();
+}
+
+SysFsDriverLegionHWMon::HWMon::Temp::Temp(const DescriptorType& descriptor) :
+    m_input(descriptor.value("temp_input")),
+    m_label(descriptor.value("temp_label"))
+{}
+
+QString SysFsDriverLegionHWMon::HWMon::Temp::label() const
+{
+    return FileIO::read(m_label);
+}
+
+quint32 SysFsDriverLegionHWMon::HWMon::Temp::value() const
+{
+    return FileIO::read(m_input).toUInt();
+}
+
+SysFsDriverLegionHWMon::HWMon::HWMon(const DescriptorsInVectorType& descriptorInVector)
+{
+    for(const auto& descriptor : descriptorInVector)
+    {
+        if(descriptor.contains("fan_input"))
+        {
+            m_fans.emplace_back(descriptor);
+        }
+
+        if(descriptor.contains("temp_input"))
+        {
+            m_temps.emplace_back(descriptor);
+        }
+    }
+}
+
 }

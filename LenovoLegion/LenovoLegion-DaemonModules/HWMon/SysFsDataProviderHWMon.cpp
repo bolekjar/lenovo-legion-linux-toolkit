@@ -39,24 +39,24 @@ legion::messages::HardwareMonitor SysFsDataProviderHWMon::read(bool coreTemperat
     LOG_T(__PRETTY_FUNCTION__);
 
     try {
-        SysFsDriverLegionHWMon::HWMon hwMon(m_sysFsDriverManager->getDriverDescriptorsInVector(SysFsDriverLegionHWMon::DRIVER_NAME));
+        const auto hwMon = m_sysFsDriverManager->view<SysFsDriverLegionHWMon>();
 
-        for(const auto& fanDesc : hwMon.m_legion.m_fans)
+        for(const auto& legionFan : hwMon.fans())
         {
             auto fan = hardwareMonitoring.mutable_legion()->add_fans();
 
-            fan->set_fan_label(getData(fanDesc.m_label).toStdString());
-            fan->set_fan_speed(getData(fanDesc.m_input).toUInt());
-            fan->set_fan_speed_min(getData(fanDesc.m_min).toUInt());
-            fan->set_fan_speed_max(getData(fanDesc.m_max).toUInt());
+            fan->set_fan_label(legionFan.label().toStdString());
+            fan->set_fan_speed(legionFan.speed());
+            fan->set_fan_speed_min(legionFan.minSpeed());
+            fan->set_fan_speed_max(legionFan.maxSpeed());
         }
 
-        for(const auto& tempDes : hwMon.m_legion.m_temps)
+        for(const auto& legionTemp : hwMon.temps())
         {
             auto temp = hardwareMonitoring.mutable_legion()->add_temps();
 
-            temp->set_temp_label(getData(tempDes.m_label).toStdString());
-            temp->set_temp_value(getData(tempDes.m_input).toUInt());
+            temp->set_temp_label(legionTemp.label().toStdString());
+            temp->set_temp_value(legionTemp.value());
         }
 
     } catch(SysFsDriver::exception_T& ex)

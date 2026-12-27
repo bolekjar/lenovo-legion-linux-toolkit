@@ -23,6 +23,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <type_traits>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -70,7 +71,8 @@ public:
 
     /*
      * The typed view of a driver (Driver::View, made from its current descriptor, not to be kept: ModulesDesign.md 2.7):
-     * view() throws DRIVER_NOT_AVAILABLE when the driver is not loaded, find() is empty then
+     * view() throws DRIVER_NOT_AVAILABLE when the driver is not loaded, find() is empty then; the view of a driver with
+     * the descriptors in a vector (one for each fan, CPU ...) is made from them
      */
     template<class Driver>
     typename Driver::View view() const
@@ -81,7 +83,7 @@ public:
                             std::string("Driver ").append(Driver::DRIVER_NAME).append(" is not available !"));
         }
 
-        return typename Driver::View(getDriverDesriptor(Driver::DRIVER_NAME));
+        return makeView<Driver>();
     }
 
     template<class Driver>
@@ -92,8 +94,25 @@ public:
             return std::nullopt;
         }
 
-        return std::optional<typename Driver::View>(std::in_place,getDriverDesriptor(Driver::DRIVER_NAME));
+        return std::optional<typename Driver::View>(makeView<Driver>());
     }
+
+private:
+
+    template<class Driver>
+    typename Driver::View makeView() const
+    {
+        if constexpr (std::is_constructible_v<typename Driver::View,const SysFsDriver::DescriptorsInVectorType&>)
+        {
+            return typename Driver::View(getDriverDescriptorsInVector(Driver::DRIVER_NAME));
+        }
+        else
+        {
+            return typename Driver::View(getDriverDesriptor(Driver::DRIVER_NAME));
+        }
+    }
+
+public:
 
     // The old access by the name of the driver (the code not converted yet: view<>() / find<>())
     const SysFsDriver::DescriptorType&          getDriverDesriptor(const QString& driverName) const;
