@@ -96,3 +96,24 @@
    6 cycles, offered now), plane 3 OC_NOT_SUPPORTED (0x5), plane 4 refuses a write (0x14), plane 5 invalid domain
    (0x2), plane 6 OC locked (0x1): nothing more to offer, the labels of the planes 3 / 4 stay (not offered on Arrow
    Lake; their meaning on Alder / Raptor Lake is to be measured when such a CPU is verified).
+22) User request (GitHub issue #8, Legion Pro 7 16IAX10H 290HX + RTX 5090, CachyOS / KDE, 2026-12-27): switch the per-key RGB
+   profile (module RGBController) and the refresh rate of the internal display on plugging / unplugging the charger. The user
+   does it now with a script of his own (udev rule of the power supply), the profile set by the CLI:
+       #!/bin/sh
+       cli=/opt/LenovoLegion/lenovo-legion-cli
+       case "$1" in
+         ac)      sleep 2
+                  if grep -qx 1 /sys/class/power_supply/ucsi-source-psy-*/online; then rgb=1; else rgb=5; fi
+                  kscreen-doctor output.eDP-1.mode.2560x1600@240
+                  $cli set RGB_CONTROLLER profile.current=$rgb ;;
+         battery) kscreen-doctor output.eDP-1.mode.2560x1600@60
+                  $cli set RGB_CONTROLLER profile.current=2 ;;
+       esac
+   Postponed (maybe later, a feature: minor release), not started:
+   - RGBController in the profiles and the automation: today without a settings policy (not persistent), the profiles and the
+     automation do not touch the per-key keyboard (RGB4Zone is persistent by the device). Decide what is saved: the active
+     profile of the keyboard (profile.current, as in the script) or its effects.
+   - The script tells two kinds of the adapter: USB-C (ucsi-source-psy-*/online = 1, a USB-C PD charger) or the barrel
+     charger, another RGB profile each; the automation knows only AC / battery today (a condition "AC by USB-C" would be new).
+   - The refresh rate belongs to the compositor (kscreen-doctor on KDE), not to the toolkit: at most an optional user command
+     run by the automation on AC / battery (to be decided, the daemon runs as root, the command needs the session of the user).
