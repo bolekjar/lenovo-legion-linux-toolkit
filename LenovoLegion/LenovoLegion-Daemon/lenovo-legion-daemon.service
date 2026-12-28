@@ -6,6 +6,11 @@ Description=lenovo-legion service
 # Not after power-profiles-daemon: it is after multi-user.target, which waits for plymouth-quit-wait, which waits for
 # the display manager (a deadlock of the boot on Ubuntu). The power mode it sets at its start is set again by the daemon.
 Before=display-manager.service
+# After the drivers of the graphics cards (CachyOS: drm-module-load.target of cachyos-drm-awaiter, ordered before the
+# display manager; it waits for nvidia_drm when the dGPU was on the PCI bus at the boot). In iGPU only the dGPU is
+# removed after the NVIDIA driver loaded, the same as on the other distributions: removed before, nvidia_drm never loads,
+# the target times out and the boot ends in the emergency mode. Without the target (other distributions) no effect.
+After=drm-module-load.target
 
 [Service]
 Type=notify
