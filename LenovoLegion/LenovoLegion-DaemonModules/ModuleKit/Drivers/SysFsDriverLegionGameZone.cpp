@@ -353,12 +353,19 @@ SysFsDriverLegionGameZone::GameZone::Dgpu::Removal SysFsDriverLegionGameZone::Ga
 
     /*
      * The NVIDIA modules unloaded (those loaded), the functions removed; every step to the journal. Exit 1: the driver
-     * in use.
+     * in use. The result is the modules left loaded, not the exit code of modprobe: modprobe -r unloads the soft
+     * dependencies too and fails on one in use (CachyOS: softdep nvidia pre: i915), the NVIDIA modules unloaded.
      */
     const QString script = QString(
         "log() { logger -t lenovo-legion-daemon \"$LABEL: $*\"; }\n"
-        "modules=$(for m in nvidia_drm nvidia_modeset nvidia_uvm nvidia; do [ -d /sys/module/$m ] && echo $m; done)\n"
-        "if [ -n \"$modules\" ] && ! out=$(modprobe -r $modules 2>&1); then log \"the NVIDIA driver is in use, the dGPU is not removed: $out\"; exit 1; fi\n"
+        "loaded() { for m in nvidia_drm nvidia_modeset nvidia_uvm nvidia; do [ -d /sys/module/$m ] && echo $m; done; }\n"
+        "modules=$(loaded)\n"
+        "if [ -n \"$modules\" ]; then\n"
+        "  out=$(modprobe -r $modules 2>&1)\n"
+        "  left=$(echo $(loaded))\n"
+        "  if [ -n \"$left\" ]; then log \"the NVIDIA driver is in use ($left), the dGPU is not removed: $out\"; exit 1; fi\n"
+        "  [ -n \"$out\" ] && log \"the NVIDIA driver unloaded: $out\"\n"
+        "fi\n"
         "for f in%1; do echo 1 > \"$f\" && log \"$(basename $(dirname $f)) removed from the PCI bus\"; done\n").arg(removals);
 
     /*
