@@ -176,6 +176,7 @@ SettingsPage {
         readonly property bool supported: gpuSwitch.value("supported", gpuSwitch.revision) === true
         readonly property bool dynamic:   mode === 0 || mode === 1 || mode === 2
         readonly property bool released:  gpuSwitch.value("dgpu_released", gpuSwitch.revision) === true
+        readonly property bool notBack:   gpuSwitch.value("dgpu_not_back", gpuSwitch.revision) === true
         readonly property bool biosIntegrated: mode === 4
 
         function setMode(value) {
@@ -280,7 +281,7 @@ SettingsPage {
                         { value: 2, text: "Auto – the discrete GPU off on the battery",
                           tooltip: "On the battery the discrete GPU is switched off: the daemon removes it from the system as soon as no program holds it, the charger brings it back. On the charger it is used on demand, but it stays powered also when no application uses it (the firmware would remove a powered down GPU when the charger is disconnected, which the NVIDIA driver blocks); Default powers it down when idle." },
                         { value: 1, text: "iGPU – the discrete GPU off",
-                          tooltip: "The discrete GPU is switched off: the daemon removes it from the system as soon as no program holds it, at the latest at the next start of the system (before the graphical session opens it). Applications use the integrated GPU only; Default or Auto brings it back at once." }
+                          tooltip: "The discrete GPU is switched off: the daemon removes it from the system as soon as no program holds it, at the latest at the next start of the system (before the graphical session opens it). Applications use the integrated GPU only; Default or Auto brings it back at once. Disconnect a display from the HDMI port before switching back to Default: the firmware does not switch the discrete GPU on in Default while a display is connected there." }
                     ]
 
                     delegate: ThemedRadioButton {
@@ -352,6 +353,48 @@ SettingsPage {
                     text: "The discrete GPU came back after the graphical session started. The session (Xwayland, the "
                         + "compositor) uses only the GPUs it found at its start: games on the discrete GPU show a white or "
                         + "black window. Log out and log in again, and restart Steam (it found only the integrated GPU too)."
+                }
+            }
+        }
+
+        // The discrete GPU did not come back to the PCI bus although it is expected there (dgpu_not_back: Default, Auto on
+        // the charger; the daemon scanned the bus again): the firmware does not switch it on in Default while a display is
+        // connected to the HDMI port (wired to the discrete GPU); disconnected, the firmware brings it back at once
+        Rectangle {
+            id: dgpuNotBack
+
+            Layout.fillWidth: true
+            Layout.topMargin: 8
+            visible: gpuControl.supported && gpuControl.notBack
+            implicitHeight: notBackColumn.implicitHeight + 24
+            radius: theme.radius
+            color: theme.base
+            border.width: 1
+            border.color: "#ffb347"
+
+            ColumnLayout {
+                id: notBackColumn
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 12
+                spacing: 6
+
+                Label {
+                    Layout.fillWidth: true
+                    text: "⚠ The discrete GPU did not come back"
+                    font.bold: true
+                    color: "#ffb347"
+                    wrapMode: Text.Wrap
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: "If a display is connected to the HDMI port, disconnect it: the firmware does not switch the "
+                        + "discrete GPU on in Default while a display is connected there (also not after a restart). Once "
+                        + "it is disconnected the GPU comes back at once; then connect the display again."
                 }
             }
         }

@@ -134,7 +134,8 @@ public:
             m_instant_boot_ac(descriptor,"instant_boot_ac"),
             m_instant_boot_usb_power_delivery(descriptor,"instant_boot_usb_power_delivery"),
             m_flip_to_start(descriptor,"flip_to_start"),
-            m_over_drive(descriptor,"over_drive")
+            m_over_drive(descriptor,"over_drive"),
+            m_igpu_mode(descriptor,"igpu_mode")
         {}
 
 
@@ -150,6 +151,13 @@ public:
         const StandardAttributesCapData00  m_instant_boot_usb_power_delivery;
         const StandardAttributesCapData00  m_flip_to_start;
         const StandardAttributesCapData00  m_over_drive;
+
+        /*
+         * The iGPU mode in the capability data (CapData00 IGPUMode): settable (supported with the set bit) only in the
+         * GPU Working Mode Dynamic of the BIOS, not in Integrated / Dedicated (WQA9 of 16IAX10H by DSMF); the mode itself
+         * is read and set through the game zone
+         */
+        const StandardAttributesCapData00  m_igpu_mode;
     };
 public:
 

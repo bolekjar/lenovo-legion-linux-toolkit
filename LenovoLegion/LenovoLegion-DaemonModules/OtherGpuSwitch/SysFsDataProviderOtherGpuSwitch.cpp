@@ -51,11 +51,15 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
             /*
              * Modes shown, in the order of the radio buttons. The dGPU switched off in the BIOS: the firmware reads
              * Hybrid (G-Sync off, iGPU mode default), the mode is Integrated Only (BIOS); only dGPU only can be set
-             * (known with both parts only).
+             * (known with both parts only). Not back on the bus (a display on the HDMI port in Default): the modes
+             * stay settable.
              */
-            const bool disabled = parts.m_gSync && parts.m_iGPUMode && dgpuDisabled(gameZone);
+            const DgpuPolicy::Absence absence = DgpuPolicy::absence(*m_sysFsDriverManager);
+            const bool                disabled = parts.m_gSync && parts.m_iGPUMode && absence == DgpuPolicy::Absence::BIOS_INTEGRATED;
 
             gpuSwitchMsg.set_dgpu_disabled(disabled);
+
+            gpuSwitchMsg.set_dgpu_not_back(m_dgpuNotBack && absence == DgpuPolicy::Absence::NOT_BACK);
 
             gpuSwitchMsg.set_dgpu_released(DgpuPolicy::released(*m_sysFsDriverManager));
 
@@ -200,6 +204,7 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
     gpuSwitch.clear_settable_modes();
     gpuSwitch.clear_dgpu_plugged_time();
     gpuSwitch.clear_dgpu_released();
+    gpuSwitch.clear_dgpu_not_back();
 
     if(!gpuSwitch.has_current())
     {
@@ -233,7 +238,7 @@ void SysFsDataProviderOtherGpuSwitch::settable(legion::messages::GpuSwitchValue 
         skipField(origin,field,"not supported by the firmware of this notebook");
         gpuSwitch.clear_current();
     }
-    else if(const Support parts = support(gameZone); parts.m_gSync && parts.m_iGPUMode && dgpuDisabled(gameZone) &&
+    else if(const Support parts = support(gameZone); parts.m_gSync && parts.m_iGPUMode && DgpuPolicy::absence(*m_sysFsDriverManager) == DgpuPolicy::Absence::BIOS_INTEGRATED &&
             gpuSwitch.current() != legion::messages::GpuSwitchValue_HybridModeState_HYBRID_MODE_OFF)
     {
         /*

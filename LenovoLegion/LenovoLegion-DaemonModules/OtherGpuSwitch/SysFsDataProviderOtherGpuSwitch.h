@@ -53,6 +53,12 @@ public:
      */
     void setDgpuPlugged(std::optional<quint64> time) { m_dgpuPlugged = time; }
 
+    /*
+     * The dGPU did not come back to the PCI bus after the rescan of the module (DgpuPolicy::Absence::NOT_BACK confirmed:
+     * not for the moment until the firmware or the rescan brings it back; dgpu_not_back)
+     */
+    void setDgpuNotBack(bool notBack) { m_dgpuNotBack = notBack; }
+
 
     virtual QByteArray serializeAndGetData()                    override;
     virtual QByteArray deserializeAndSetData(const QByteArray&) override;
@@ -85,28 +91,6 @@ private:
      */
     static QList<legion::messages::GpuSwitchValue_HybridModeState> modes(const Support& support);
 
-    /*
-     * The dGPU of the firmware is not on the PCI bus (the game zone driver): switched off in the BIOS (GPU Working
-     * Mode: Integrated). The BIOS switches off also the PCIe port of the dGPU and the firmware reports its id without
-     * the subsystem ("...&SUBSYS_FFFFFFFF", 16IAX10H, the iGPU mode then reads iGPU only); a dGPU removed in iGPU only
-     * (by the firmware or the daemon) keeps its subsystem. Without that mark the iGPU mode Default tells it (the dGPU
-     * missing in iGPU only / Auto is expected, the modes stay settable).
-     */
-    static bool dgpuDisabled(const SysFsDriverLegionGameZone::GameZone& gameZone)
-    {
-        if(gameZone.m_dgpu.m_hwid.empty() || !gameZone.m_dgpu.m_device.empty())
-        {
-            return false;
-        }
-
-        if(getData(gameZone.m_dgpu.m_hwid).toUpper().contains("SUBSYS_FFFFFFFF"))
-        {
-            return true;
-        }
-
-        return gameZone.m_igpuMode.m_current_value.empty() || getData(gameZone.m_igpuMode.m_current_value).toShort() == IGPU_MODE_DEFAULT;
-    }
-
 private:
 
     /*
@@ -124,6 +108,8 @@ private:
     std::function<void(int)> m_iGPUModeWritten;
 
     std::optional<quint64>   m_dgpuPlugged;
+
+    bool                     m_dgpuNotBack = false;
 
 public:
 

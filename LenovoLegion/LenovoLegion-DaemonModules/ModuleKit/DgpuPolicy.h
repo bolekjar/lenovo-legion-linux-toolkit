@@ -17,11 +17,13 @@
  *    powered down at that moment),
  *  - released (the NVIDIA services stopped, NVML closed, the dGPU removed by the daemon when no process holds it):
  *    iGPU only and Auto on the battery.
- * The module using it adds the drivers SysFsDriverLegionGameZone and (released) SysFsDriverPowerSuplyBattery0.
+ * The module using it adds the drivers SysFsDriverLegionGameZone and (released) SysFsDriverPowerSuplyBattery0, for
+ * absence() also SysFsDriverLegionOther.
  */
 #include "SysFsDataProvider.h"
 #include "SysFsDriverManager.h"
 #include "Drivers/SysFsDriverLegionGameZone.h"
+#include "Drivers/SysFsDriverLegionOther.h"
 #include "Drivers/SysFsDriverPowerSuplyBattery0.h"
 
 #include <optional>
@@ -93,6 +95,71 @@ inline bool released(int mode,std::optional<bool> acOnline)
 inline bool released(const SysFsDriverManager& drivers)
 {
     return released(iGpuMode(drivers),acOnline(drivers));
+}
+
+/*
+ * The dGPU of the firmware (the game zone knows it) not on the PCI bus:
+ *  - BIOS_INTEGRATED: switched off in the BIOS (GPU Working Mode: Integrated). The capability data of the iGPU mode
+ *    (CapData00 IGPUMode) has the set bit only in Dynamic (16IAX10H: 7 in Dynamic, 1 in Integrated / Dedicated, the
+ *    dGPU on the bus in Dedicated); without it (an older driver) the id of the dGPU without the subsystem
+ *    ("...&SUBSYS_FFFFFFFF", 16IAX10H) tells it, a dGPU removed in iGPU only keeps its subsystem.
+ *  - NOT_BACK: Dynamic and not released (Default, Auto on the adapter), so expected on the bus. The firmware does not
+ *    power it in Default while a display is connected to its port (HDMI, 16IAX10H: HTPL has no power on for an external
+ *    display in Default, the EC keeps the dGPU unplugged also over a power off); disconnected, the firmware brings it
+ *    back at once. Also for a moment after the switch to Default, until the firmware or the rescan brought it back.
+ *  - NONE: on the bus, released (iGPU only, Auto on the battery: removed on purpose) or no dGPU of the firmware.
+ */
+enum class Absence {
+    NONE,
+    BIOS_INTEGRATED,
+    NOT_BACK
+};
+
+inline Absence absence(const SysFsDriverManager& drivers)
+{
+    if(!drivers.isLoaded(SysFsDriverLegionGameZone::DRIVER_NAME))
+    {
+        return Absence::NONE;
+    }
+
+    const SysFsDriverLegionGameZone::GameZone gameZone(drivers.getDriverDesriptor(SysFsDriverLegionGameZone::DRIVER_NAME));
+
+    if(gameZone.m_dgpu.m_hwid.empty() || !gameZone.m_dgpu.m_device.empty())
+    {
+        return Absence::NONE;
+    }
+
+    std::optional<bool> dynamic;
+
+    if(drivers.isLoaded(SysFsDriverLegionOther::DRIVER_NAME))
+    {
+        const SysFsDriverLegionOther::Other other(drivers.getDriverDesriptor(SysFsDriverLegionOther::DRIVER_NAME));
+
+        if(!other.m_igpu_mode.m_supported.empty())
+        {
+            if(const auto bits = SysFsDataProvider::getOptionalData(other.m_igpu_mode.m_supported); bits.has_value())
+            {
+                constexpr int VALID = 1;
+                constexpr int SET   = 4;
+
+                const int value = bits->trimmed().toInt();
+
+                dynamic = (value & VALID) && (value & SET);
+            }
+        }
+    }
+
+    if(!dynamic.has_value())
+    {
+        dynamic = !SysFsDataProvider::getOptionalData(gameZone.m_dgpu.m_hwid).value_or("").toUpper().contains("SUBSYS_FFFFFFFF");
+    }
+
+    if(!*dynamic)
+    {
+        return Absence::BIOS_INTEGRATED;
+    }
+
+    return released(drivers) ? Absence::NONE : Absence::NOT_BACK;
 }
 
 }
