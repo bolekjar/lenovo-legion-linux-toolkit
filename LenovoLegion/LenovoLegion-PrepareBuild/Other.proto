@@ -73,7 +73,8 @@ message GpuSwitchValue
     optional bool              restart_required = 3 [(legion.ui.field) = { widget: HIDDEN }];
 
     // Read only: the dGPU is not on the PCI bus although the firmware has it (GetDGPUHWId), switched off in the BIOS
-    // (GPU Working Mode: Integrated); Hybrid, Auto and iGPU only have no effect then
+    // (GPU Working Mode: Integrated: the iGPU mode not settable in the capability data, without it the id of the dGPU
+    // without the subsystem); Hybrid, Auto and iGPU only have no effect then
     optional bool              dgpu_disabled    = 4 [(legion.ui.field) = { widget: HIDDEN }];
 
     // Read only: the modes shown now in the order of the radio buttons (all; with the dGPU switched off in the BIOS
@@ -88,6 +89,11 @@ message GpuSwitchValue
     // Read only: the daemon releases the dGPU now (iGPU only, Auto on the battery: the NVIDIA services stopped, NVML
     // closed, removed from the system once no program holds it; DgpuPolicy of the daemon)
     optional bool              dgpu_released    = 7 [(legion.ui.field) = { widget: HIDDEN }];
+
+    // Read only: the dGPU did not come back to the PCI bus although it is expected there (Dynamic of the BIOS, Default or
+    // Auto on the adapter; the PCI bus scanned again): the firmware does not power it in Default while a display is
+    // connected to its port (HDMI, 16IAX10H), disconnected the firmware brings it back at once
+    optional bool              dgpu_not_back    = 8 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
 

@@ -13,6 +13,7 @@
 #include <DgpuPolicy.h>
 #include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverLegionGameZone.h>
+#include <Drivers/SysFsDriverLegionOther.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 
 #include <KitLog.h>
@@ -49,7 +50,9 @@ namespace LenovoLegionDaemon::Kit {
  * until a restart, GPU_CONFIG reports it). Not released (Default, Auto on the adapter): the firmware is notified and the PCI bus
  * scanned again (the dGPU is back), the services are started again (when enabled) SERVICES_DELAY after the dGPU is on
  * the PCI bus: systemd starts them only at the boot (no udev rule), without the dGPU they fail (StartLimitBurst of
- * nvidia-powerd, reset first).
+ * nvidia-powerd, reset first). Still not on the bus NOT_BACK_DELAY after the rescan (DgpuPolicy::Absence::NOT_BACK: the
+ * firmware does not power it in Default while a display is connected to the HDMI port) the user is told (dgpu_not_back)
+ * until it is back; the firmware brings it back itself once the display is disconnected.
  */
 class ModuleOtherGpuSwitch : public ProviderModule
 {
@@ -60,6 +63,7 @@ public:
     static constexpr std::chrono::seconds      REMOVAL_WAIT{30};       // the NVIDIA driver in use: the next try
     static constexpr std::chrono::milliseconds REMOVAL_TIMEOUT{15000}; // the removal awaited (the start of the daemon: TimeoutStartSec)
     static constexpr std::chrono::milliseconds RESCAN_DELAY{3000};
+    static constexpr std::chrono::milliseconds NOT_BACK_DELAY{3000};   // after the rescan: the dGPU did not come back
     static constexpr std::chrono::milliseconds SERVICES_DELAY{3000};   // the NVIDIA driver bound to the dGPU
     static constexpr std::chrono::milliseconds SERVICES_STOP_TIMEOUT{10000};
     static constexpr int                       EJECT_RETRIES = 5;
@@ -72,6 +76,7 @@ public:
         drivers().addDriver(std::make_unique<SysFsDriverLegionGameZone>());
         drivers().addDriver(std::make_unique<SysFsDriverPowerSuplyBattery0>());
         drivers().addDriver(std::make_unique<SysFsDriverGPURuntimePM>());
+        drivers().addDriver(std::make_unique<SysFsDriverLegionOther>());   // the capability data of the iGPU mode (DgpuPolicy::absence)
 
         auto provider = std::make_unique<SysFsDataProviderOtherGpuSwitch>(&drivers());
 
@@ -83,6 +88,7 @@ public:
                 m_keptOn = true;
             }
 
+            setNotBack(false);
             updateRelease(mode == DgpuPolicy::IGPU_MODE_IGPUONLY ? "iGPU only set" : (mode == DgpuPolicy::IGPU_MODE_AUTO ? "Auto set" : "Default set"),true);
             dgpuChecks(DgpuPolicy::keptPowered(mode));
 
@@ -142,6 +148,7 @@ public:
         cancelServicesStart();
         dgpuChecks(false);
         cancelRescan();
+        cancelNotBackCheck();
 
         ProviderModule::clean();
     }
@@ -160,6 +167,12 @@ protected:
             // A graphical session started before does not use it (the GUI asks to log in again)
             m_provider->setDgpuPlugged(event.m_DriverSpecificEventValue == "1" ? std::optional<quint64>(QDateTime::currentSecsSinceEpoch())
                                                                                : std::nullopt);
+
+            if(event.m_DriverSpecificEventValue == "1")
+            {
+                cancelNotBackCheck();
+                setNotBack(false);   // the GUI reads it again with the presence
+            }
 
             if(event.m_DriverSpecificEventValue == "1")
             {
@@ -465,8 +478,51 @@ private:
                 {
                     LOG_W(error);
                 }
+
+                scheduleNotBackCheck();
             }
         });
+    }
+
+    /*
+     * The dGPU still not on the bus NOT_BACK_DELAY after the rescan while it is expected there: told once per state
+     */
+    void scheduleNotBackCheck()
+    {
+        cancelNotBackCheck();
+
+        m_notBackCheck = host().addTimer(NOT_BACK_DELAY,[this] {
+            cancelNotBackCheck();
+
+            if(DgpuPolicy::absence(drivers()) == DgpuPolicy::Absence::NOT_BACK && !m_notBack)
+            {
+                LOG_W("The dGPU did not come back to the PCI bus: the firmware does not switch it on while a display is "
+                      "connected to the HDMI port (wired to the dGPU) in Default; disconnect the display, the firmware "
+                      "brings the dGPU back at once");
+                setNotBack(true);
+            }
+        });
+    }
+
+    void cancelNotBackCheck()
+    {
+        if(m_notBackCheck.has_value())
+        {
+            host().removeTimer(*m_notBackCheck);
+            m_notBackCheck.reset();
+        }
+    }
+
+    void setNotBack(bool notBack)
+    {
+        if(notBack == m_notBack)
+        {
+            return;
+        }
+
+        m_notBack = notBack;
+        m_provider->setDgpuNotBack(notBack);
+        notify(notification(legion::messages::Notification::DGPU_NOT_BACK_CHANGED));
     }
 
     void cancelRescan()
@@ -615,12 +671,14 @@ private:
     std::optional<Module::TimerId>  m_servicesStart;
     std::optional<std::chrono::steady_clock::time_point> m_removalTried;   // a try without the removal (in use, failed)
     std::optional<Module::TimerId>  m_rescan;
+    std::optional<Module::TimerId>  m_notBackCheck;
     QStringList                     m_lastHolders;      // logged once per change
     int                             m_notifyLeft = 0;
     bool                            m_ejecting   = false;   // the retries of iGPU only
     bool                            m_released   = false;
     bool                            m_keptOn     = false;   // power/control "on" set by the daemon (iGPU only, Auto)
     bool                            m_removalHung = false;  // the NVIDIA driver hangs in its unload: no other try
+    bool                            m_notBack    = false;   // the dGPU did not come back (dgpu_not_back)
     SysFsDataProviderOtherGpuSwitch* m_provider  = nullptr;  // owned by ProviderModule
 };
 

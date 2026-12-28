@@ -120,7 +120,8 @@ public:
             m_instant_boot_ac(descriptor,"instant_boot_ac"),
             m_instant_boot_usb_power_delivery(descriptor,"instant_boot_usb_power_delivery"),
             m_flip_to_start(descriptor,"flip_to_start"),
-            m_over_drive(descriptor,"over_drive")
+            m_over_drive(descriptor,"over_drive"),
+            m_igpu_mode(descriptor,"igpu_mode")
         {}
 
         // CPU
@@ -148,6 +149,13 @@ public:
         const LegionFirmwareSwitch& flipToStart() const                 { return m_flip_to_start; }
         const LegionFirmwareSwitch& overDrive() const                   { return m_over_drive; }
 
+        /*
+         * The iGPU mode in the capability data (CapData00 IGPUMode), only its capability (the value is an integer, read
+         * and set through the game zone): settable (writable) only in the GPU Working Mode Dynamic of the BIOS, not in
+         * Integrated / Dedicated (WQA9 of 16IAX10H by DSMF)
+         */
+        const LegionFirmwareSwitch& iGpuModeCapability() const { return m_igpu_mode; }
+
     private:
         const Limit m_apus_pptp_limit;
         const Limit m_cpu_clp_limit;
@@ -168,6 +176,7 @@ public:
         const LegionFirmwareSwitch m_instant_boot_usb_power_delivery;
         const LegionFirmwareSwitch m_flip_to_start;
         const LegionFirmwareSwitch m_over_drive;
+        const LegionFirmwareSwitch m_igpu_mode;
     };
 
     using View = Other;

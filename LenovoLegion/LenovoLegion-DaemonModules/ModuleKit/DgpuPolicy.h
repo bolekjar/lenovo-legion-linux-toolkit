@@ -17,11 +17,12 @@
  *    powered down at that moment),
  *  - released (the NVIDIA services stopped, NVML closed, the dGPU removed by the daemon when no process holds it):
  *    iGPU only and Auto on the battery.
- * The module using it adds the drivers SysFsDriverLegionGameZone and (released) SysFsDriverPowerSuplyBattery0; the
- * rule reads nothing itself, it asks their views (ModulesDesign.md 2.7).
+ * The module using it adds the drivers SysFsDriverLegionGameZone and (released) SysFsDriverPowerSuplyBattery0, for
+ * absence() also SysFsDriverLegionOther; the rule reads nothing itself, it asks their views (ModulesDesign.md 2.7).
  */
 #include "SysFsDriverManager.h"
 #include "Drivers/SysFsDriverLegionGameZone.h"
+#include "Drivers/SysFsDriverLegionOther.h"
 #include "Drivers/SysFsDriverPowerSuplyBattery0.h"
 
 #include <optional>
@@ -80,6 +81,72 @@ inline bool released(int mode,std::optional<bool> acOnline)
 inline bool released(const SysFsDriverManager& drivers)
 {
     return released(iGpuMode(drivers),acOnline(drivers));
+}
+
+/*
+ * The dGPU of the firmware (the game zone knows it) not on the PCI bus:
+ *  - BIOS_INTEGRATED: switched off in the BIOS (GPU Working Mode: Integrated). The capability data of the iGPU mode
+ *    (CapData00 IGPUMode) has the set bit only in Dynamic (16IAX10H: 7 in Dynamic, 1 in Integrated / Dedicated, the
+ *    dGPU on the bus in Dedicated); without it (an older driver) the id of the dGPU without the subsystem
+ *    ("...&SUBSYS_FFFFFFFF", 16IAX10H) tells it, a dGPU removed in iGPU only keeps its subsystem.
+ *  - NOT_BACK: Dynamic and not released (Default, Auto on the adapter), so expected on the bus. The firmware does not
+ *    power it in Default while a display is connected to its port (HDMI, 16IAX10H: HTPL has no power on for an external
+ *    display in Default, the EC keeps the dGPU unplugged also over a power off); disconnected, the firmware brings it
+ *    back at once. Also for a moment after the switch to Default, until the firmware or the rescan brought it back.
+ *  - NONE: on the bus, released (iGPU only, Auto on the battery: removed on purpose) or no dGPU of the firmware.
+ */
+enum class Absence {
+    NONE,
+    BIOS_INTEGRATED,
+    NOT_BACK
+};
+
+// By the views: the other mode (the capability data) may be missing, released by DgpuPolicy::released
+inline Absence absence(const SysFsDriverLegionGameZone::GameZone& gameZone,const SysFsDriverLegionOther::Other* other,bool released)
+{
+    if(!gameZone.dgpu().known() || gameZone.dgpu().present())
+    {
+        return Absence::NONE;
+    }
+
+    std::optional<bool> dynamic;
+
+    if(other != nullptr && other->iGpuModeCapability().exists())
+    {
+        try {
+            dynamic = other->iGpuModeCapability().writable();
+        }
+        catch(const std::exception&)
+        {
+            // not readable: the hardware ID tells it
+        }
+    }
+
+    if(!dynamic.has_value())
+    {
+        dynamic = !gameZone.dgpu().withoutSubsystem();
+    }
+
+    if(!*dynamic)
+    {
+        return Absence::BIOS_INTEGRATED;
+    }
+
+    return released ? Absence::NONE : Absence::NOT_BACK;
+}
+
+inline Absence absence(const SysFsDriverManager& drivers)
+{
+    const auto gameZone = drivers.find<SysFsDriverLegionGameZone>();
+
+    if(!gameZone)
+    {
+        return Absence::NONE;
+    }
+
+    const auto other = drivers.find<SysFsDriverLegionOther>();
+
+    return absence(*gameZone,other ? &*other : nullptr,released(drivers));
 }
 
 }

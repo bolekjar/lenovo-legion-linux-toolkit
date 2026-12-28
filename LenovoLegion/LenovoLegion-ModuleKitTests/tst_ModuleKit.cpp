@@ -419,6 +419,74 @@ private slots:
         QCOMPARE(gameZone.dgpu().address(),PciAddress::parse("0000:02:00.0"));
     }
 
+    /*
+     * The dGPU missing from the PCI bus (DgpuPolicy::absence): BIOS Integrated by the capability data of the iGPU mode
+     * (16IAX10H: 7 in Dynamic, 1 in Integrated / Dedicated), the hardware ID without the subsystem only without it; not
+     * back in Dynamic while not released (a display on the HDMI port in Default)
+     */
+    void dgpuAbsence()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "absence";
+
+        SysFsDriver::DescriptorType zone;
+
+        zone["dgpu_hwid"] = root / "gpu" / "dgpu_hwid";
+
+        SysFsDriver::DescriptorType capability;
+
+        for(const char* key : { "igpu_modecurrent_value", "igpu_modedefault_value", "igpu_modesupported" })
+        {
+            capability[key] = root / key;
+        }
+
+        writeFile(root / "igpu_modecurrent_value","0\n");
+        writeFile(root / "igpu_modedefault_value","0\n");
+
+        const auto absence = [&](const char* hwid,const char* supported,bool onBus,bool released) {
+            writeFile(root / "gpu" / "dgpu_hwid",QByteArray(hwid) + "\n");
+
+            SysFsDriver::DescriptorType gameZone = zone;
+
+            if(onBus)
+            {
+                gameZone["dgpu_device"] = m_device;
+            }
+
+            if(supported == nullptr)
+            {
+                return DgpuPolicy::absence(SysFsDriverLegionGameZone::GameZone(gameZone),nullptr,released);
+            }
+
+            writeFile(root / "igpu_modesupported",QByteArray(supported) + "\n");
+
+            const SysFsDriverLegionOther::Other other(capability);
+
+            return DgpuPolicy::absence(SysFsDriverLegionGameZone::GameZone(gameZone),&other,released);
+        };
+
+        const char* const full = "PCI\\VEN_10DE&DEV_2C58&SUBSYS_801017AA";
+        const char* const none = "PCI\\VEN_10DE&DEV_2C58&SUBSYS_FFFFFFFF";
+
+        // On the bus: nothing to tell
+        QCOMPARE(absence(full,"7",true,false),DgpuPolicy::Absence::NONE);
+        QCOMPARE(absence(full,"1",true,false),DgpuPolicy::Absence::NONE);    // Dedicated
+
+        // Dynamic: removed on purpose (iGPU only, Auto on the battery) or not back (Default with HDMI)
+        QCOMPARE(absence(full,"7",false,true),DgpuPolicy::Absence::NONE);
+        QCOMPARE(absence(full,"7",false,false),DgpuPolicy::Absence::NOT_BACK);
+
+        // Integrated: the capability tells it, also with the subsystem
+        QCOMPARE(absence(full,"1",false,false),DgpuPolicy::Absence::BIOS_INTEGRATED);
+        QCOMPARE(absence(none,"1",false,true),DgpuPolicy::Absence::BIOS_INTEGRATED);
+
+        // Without the capability data: the subsystem
+        QCOMPARE(absence(none,nullptr,false,false),DgpuPolicy::Absence::BIOS_INTEGRATED);
+        QCOMPARE(absence(full,nullptr,false,false),DgpuPolicy::Absence::NOT_BACK);
+
+        // No dGPU of the firmware
+        QCOMPARE(DgpuPolicy::absence(SysFsDriverLegionGameZone::GameZone(SysFsDriver::DescriptorType{}),nullptr,false),DgpuPolicy::Absence::NONE);
+    }
+
     void legionOther()
     {
         const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "other";
