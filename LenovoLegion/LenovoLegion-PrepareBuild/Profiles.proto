@@ -101,8 +101,8 @@ message Automation
     optional string active_app          = 10;   // read only: the application of the rule which applies now ("cs2", "Steam game ...")
     repeated string running    = 11;   // read only: executable names of the running processes of the users (to choose)
 
-    // A USB-C charger connected without the adapter (Battery.usb_c_online, ac_online false): the firmware is in the
-    // battery mode (16IAX10H), so the profile is one usable on the battery; empty = the battery rules (as before)
+    // USB-C power without the full adapter (Battery.power_source USB_C: a charger, a dock): the firmware runs in the
+    // battery mode, so the profile is one usable on the battery; empty = the battery rules
     optional string on_usb_c            = 12;
 }
 

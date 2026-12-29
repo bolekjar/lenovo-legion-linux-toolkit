@@ -82,7 +82,7 @@ public:
     {
         ProviderModule::init();
 
-        m_acOnline = DgpuPolicy::acOnline(drivers());
+        m_fullAdapter = DgpuPolicy::fullAdapter(drivers());
     }
 
     void clean() override
@@ -124,16 +124,17 @@ protected:
         else if(event.m_driverName == SysFsDriverPowerSuplyBattery0::DRIVER_NAME)
         {
             /*
-             * The battery reports its changes too: only the adapter connected (offline -> online)
+             * The battery reports its changes too: only the full power adapter connected (PowerSource: the firmware gives
+             * the GPU its power on it, not on USB-C or a low wattage adapter)
              */
-            const std::optional<bool> online = DgpuPolicy::acOnline(drivers());
+            const bool online = DgpuPolicy::fullAdapter(drivers());
 
-            if(online.has_value() && *online && m_acOnline.has_value() && !*m_acOnline)
+            if(online && m_fullAdapter.has_value() && !*m_fullAdapter)
             {
                 schedulePowerdRestart("power adapter connected");
             }
 
-            m_acOnline = online;
+            m_fullAdapter = online;
         }
     }
 
@@ -240,7 +241,7 @@ private:
 
 private:
 
-    std::optional<bool>             m_acOnline;
+    std::optional<bool>             m_fullAdapter;      // on the full power adapter (PowerSource)
     std::optional<Module::TimerId>  m_powerdRestart;
     std::optional<Module::TimerId>  m_probe;
     DataProviderNvidiaNvml*         m_provider  = nullptr;   // owned by ProviderModule

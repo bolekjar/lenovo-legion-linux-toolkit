@@ -295,14 +295,19 @@ confirmation and keeps its description
 CPU and GPU settings where the hardware offers them; power limits, the fan curve and the voltage offsets stay (except \
 *Defaults*). *Gaming* switches the GPU Working Mode to Dedicated, it takes effect after a restart. Save the result as your own \
 profile to tune it.
-- **Automatic Switching** loads a saved profile when the power source changes: on the charger, on a USB-C charger \
-(the notebooks charging by USB-C; the firmware is in the battery mode then, so a profile usable on the battery, \
-without one the battery rules), on the battery and when the battery is at or below a level. The daemon does it also without the GUI and when the notebook starts; a \
-profile you load yourself stays until the next change. The cards show which rule loads the profile.
-- **Applications** take precedence over the power source while they run: an application by its name (`*` allowed), \
+- **Automatic Switching** loads a saved profile when the power source changes: on the full power adapter, on USB-C \
+power (a charger, a dock; the firmware runs in the battery mode then, so a profile usable on the battery, without one \
+the battery rules), on the battery (also a low wattage adapter, the firmware runs in the battery mode) and when the \
+battery is at or below a level (on the battery, and on USB-C or a low wattage adapter while the battery discharges; \
+never on the full adapter). The daemon does it also without the GUI and when the notebook starts; a profile you load \
+yourself stays until the next change. All rules can be set at any time, the one which applies now is marked ● now; \
+the cards show which rule loads the profile. Performance, Extreme and Custom need the full power adapter: without it \
+the firmware sets Balanced, so they are grayed and not loaded.
+
+- **Applications** take precedence over the power source (not over the low battery) while they run: an application by its name (`*` allowed), \
 any Steam game, any Wine / Proton application or any game with GameMode, the first matching rule of the list. When \
 it exits (after 5 s) the power rule applies again, without it the state before the application. A profile which \
-needs the charger is used only on the charger. A rule can be added from the running applications.
+needs the full power adapter is used only on it. A rule can be added from the running applications.
 - The cards of the saved profiles show the time of the save and what the profile contains, the newest first; hover \
 a part (Power profile, CPU frequency, …) to see its saved values
 - **⚠ Not fully compatible** on a card: some settings of the profile can not be set now, the same as its load \

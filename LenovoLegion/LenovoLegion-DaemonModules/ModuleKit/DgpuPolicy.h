@@ -16,7 +16,8 @@
  *  - kept powered (power/control "on"): iGPU only and Auto, also on the adapter (its disconnect would eject a dGPU
  *    powered down at that moment),
  *  - released (the NVIDIA services stopped, NVML closed, the dGPU removed by the daemon when no process holds it):
- *    iGPU only and Auto on the battery.
+ *    iGPU only and Auto without the full power adapter (PowerSource: the firmware ejects it in Auto when ACTY() is not
+ *    the full adapter, HTPL; also on USB-C and a low wattage adapter).
  * The module using it adds the drivers SysFsDriverLegionGameZone and (released) SysFsDriverPowerSuplyBattery0, for
  * absence() also SysFsDriverLegionOther; the rule reads nothing itself, it asks their views (ModulesDesign.md 2.7).
  */
@@ -24,6 +25,7 @@
 #include "Drivers/SysFsDriverLegionGameZone.h"
 #include "Drivers/SysFsDriverLegionOther.h"
 #include "Drivers/SysFsDriverPowerSuplyBattery0.h"
+#include "PowerSource.h"
 
 #include <optional>
 
@@ -51,13 +53,12 @@ inline int iGpuMode(const SysFsDriverManager& drivers)
 }
 
 /*
- * The power adapter is connected (the view of the battery), empty when it is not known (no adapter of type Mains)
+ * On the full power adapter (PowerSource): the firmware keeps the dGPU in Auto only then; nothing known is the full
+ * adapter (the firmware decides by the adapter of the EC)
  */
-inline std::optional<bool> acOnline(const SysFsDriverManager& drivers)
+inline bool fullAdapter(const SysFsDriverManager& drivers)
 {
-    const auto battery = drivers.find<SysFsDriverPowerSuplyBattery0>();
-
-    return battery ? battery->acOnline() : std::nullopt;
+    return PowerSource::fullAdapter(drivers);
 }
 
 inline bool keptPowered(int mode)
@@ -70,17 +71,14 @@ inline bool keptPowered(const SysFsDriverManager& drivers)
     return keptPowered(iGpuMode(drivers));
 }
 
-/*
- * Auto with the adapter not known is not released (the firmware decides by the adapter of the EC)
- */
-inline bool released(int mode,std::optional<bool> acOnline)
+inline bool released(int mode,bool fullAdapter)
 {
-    return mode == IGPU_MODE_IGPUONLY || (mode == IGPU_MODE_AUTO && acOnline.has_value() && !*acOnline);
+    return mode == IGPU_MODE_IGPUONLY || (mode == IGPU_MODE_AUTO && !fullAdapter);
 }
 
 inline bool released(const SysFsDriverManager& drivers)
 {
-    return released(iGpuMode(drivers),acOnline(drivers));
+    return released(iGpuMode(drivers),fullAdapter(drivers));
 }
 
 /*

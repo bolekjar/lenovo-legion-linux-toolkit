@@ -26,8 +26,8 @@ QString toQString(std::string_view value)
 }
 
 /*
- * The saved power mode of the profile needs the charger (Performance, Extreme, Custom, the same as the PowerProfile
- * module): such a profile is not used on the battery
+ * The saved power mode of the profile needs the full power adapter (Performance, Extreme, Custom, the same as the
+ * PowerProfile module: the firmware sets Balanced without it): such a profile is used by the adapter rule only
  */
 bool needsCharger(const QString& profile)
 {
@@ -116,7 +116,7 @@ QByteArray DataProviderAutomation::deserializeAndSetData(const QByteArray& data)
     const auto battery = [](const std::string& rule,const std::string& name) {
         if(!name.empty() && needsCharger(QString::fromStdString(name)))
         {
-            LOG_W(QString("Automation: profile \"").append(QString::fromStdString(name)).append("\" for ").append(QString::fromStdString(rule)).append(" needs the charger (its power mode), skipped"));
+            LOG_W(QString("Automation: profile \"").append(QString::fromStdString(name)).append("\" for ").append(QString::fromStdString(rule)).append(" needs the full power adapter (its power mode), skipped"));
             return false;
         }
 
@@ -265,7 +265,15 @@ QString DataProviderAutomation::currentRule() const
     const QString power = powerRule();
 
     /*
-     * An application rule with a usable profile: not missing, on the battery not one which needs the charger
+     * The low battery takes precedence over the applications (a protective rule)
+     */
+    if(power == "low_battery")
+    {
+        return power;
+    }
+
+    /*
+     * An application rule with a usable profile: not missing, without the full power adapter not one which needs it
      */
     if(m_app.rule >= 0 && m_app.rule < m_rules.apps_size())
     {
@@ -301,28 +309,43 @@ QString DataProviderAutomation::powerRule() const
         return {};
     }
 
-    if(battery.ac_online())
+    /*
+     * The power source of the daemon (PowerSource, the same as the firmware decides it); an older Battery module
+     * without it: the adapter of type Mains
+     */
+    using Battery = legion::messages::Battery;
+
+    const Battery::PowerSource source = battery.has_power_source() && battery.power_source() != Battery::POWER_SOURCE_UNKNOWN
+                                        ? battery.power_source()
+                                        : battery.ac_online() ? Battery::POWER_SOURCE_FULL_ADAPTER : Battery::POWER_SOURCE_BATTERY;
+
+    /*
+     * The full power adapter: the adapter rule, no low battery
+     */
+    if(source == Battery::POWER_SOURCE_FULL_ADAPTER)
     {
         return "ac";
     }
 
     /*
-     * A USB-C charger without the adapter: its own rule when it has a profile (the firmware is in the battery mode,
-     * 16IAX10H), otherwise the battery rules as before
+     * The low battery rule only with its profile, the level 0 (not set) is the default: on the battery, on USB-C and on a
+     * low wattage adapter while the battery discharges (a charger which does not cover the power)
      */
-    if(battery.usb_c_online() && !m_rules.on_usb_c().empty())
+    const uint32_t lowBattery = m_rules.low_battery_percent() > 0 ? m_rules.low_battery_percent() : LOW_BATTERY_DEFAULT;
+    const bool     draining   = source == Battery::POWER_SOURCE_BATTERY || battery.baterry_status() == "Discharging";
+
+    if(!m_rules.on_low_battery().empty() && battery.capacity() <= lowBattery && draining)
     {
-        return "usb_c";
+        return "low_battery";
     }
 
     /*
-     * The low battery rule only with its profile, the level 0 (not set) is the default
+     * USB-C power: its own rule when it has a profile; without it, and a low wattage adapter, the battery rules (the
+     * firmware runs in the battery mode)
      */
-    const uint32_t lowBattery = m_rules.low_battery_percent() > 0 ? m_rules.low_battery_percent() : LOW_BATTERY_DEFAULT;
-
-    if(!m_rules.on_low_battery().empty() && battery.capacity() <= lowBattery)
+    if(source == Battery::POWER_SOURCE_USB_C && !m_rules.on_usb_c().empty())
     {
-        return "low_battery";
+        return "usb_c";
     }
 
     return "battery";
@@ -435,11 +458,11 @@ void DataProviderAutomation::apply()
      */
     const bool    stillRuns   = leaving && m_app.rule >= 0;
     const bool    backOnAc    = application && (previous == "battery" || previous == "low_battery" || previous == "usb_c") && powerRule() == "ac";
-    const QString reason  = backOnAc    ? QString("charger connected, ").append(m_app.application).append(" runs")
+    const QString reason  = backOnAc    ? QString("power adapter connected, ").append(m_app.application).append(" runs")
                           : application ? QString(m_app.application).append(" started")
-                          : stillRuns   ? QString("on the battery, the profile of ").append(previousApp).append(" needs the charger")
+                          : stillRuns   ? QString("without the full power adapter, the profile of ").append(previousApp).append(" needs it")
                           : leaving     ? QString(previousApp).append(" exited")
-                          : rule == "ac" ? QString("charger connected") : rule == "usb_c" ? QString("USB-C charger connected")
+                          : rule == "ac" ? QString("power adapter connected") : rule == "usb_c" ? QString("USB-C power connected")
                           : rule == "battery" ? QString("on the battery") : QString("low battery");
 
     const bool snapshot = DaemonSettingsManager::getInstance().profileExists(SNAPSHOT_PROFILE);
@@ -493,7 +516,7 @@ void DataProviderAutomation::apply()
      */
     if(!application && rule != "ac" && profile != SNAPSHOT_PROFILE && needsCharger(profile))
     {
-        LOG_W(QString("Automation: profile \"").append(profile).append("\" for ").append(rule).append(" needs the charger (its power mode), skipped"));
+        LOG_W(QString("Automation: profile \"").append(profile).append("\" for ").append(rule).append(" needs the full power adapter (its power mode), skipped"));
         return;
     }
 

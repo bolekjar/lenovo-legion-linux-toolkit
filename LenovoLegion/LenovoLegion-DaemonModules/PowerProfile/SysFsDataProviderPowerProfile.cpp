@@ -10,6 +10,7 @@
 #include <Drivers/SysFsDriverLegionGameZone.h>
 #include <Drivers/SysFsDriverLegionOther.h>
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
+#include <PowerSource.h>
 
 #include <PowerProfile.pb.h>
 
@@ -202,12 +203,11 @@ std::vector<legion::messages::PowerProfile::Profiles> SysFsDataProviderPowerProf
 bool SysFsDataProviderPowerProfile::onBattery() const
 {
     /*
-     * Only a disconnected adapter (a low wattage one counts as connected, the same as Lenovo Legion Toolkit). Without
-     * the AC power_supply (unknown state) nothing is blocked.
+     * Without the full power adapter (PowerSource: also on USB-C and a low wattage adapter): the firmware sets Balanced
+     * instead of Performance, Extreme and Custom then (SetSmartFanMode, ACTY() not the full adapter). Nothing known
+     * (no power supplies, no firmware) blocks nothing.
      */
-    const auto battery = m_sysFsDriverManager->find<SysFsDriverPowerSuplyBattery0>();
-
-    return battery && battery->acOnline() == std::optional<bool>(false);
+    return !PowerSource::fullAdapter(*m_sysFsDriverManager);
 }
 
 void SysFsDataProviderPowerProfile::settable(legion::messages::PowerProfile &profile, Origin origin) const
@@ -236,7 +236,7 @@ void SysFsDataProviderPowerProfile::settable(legion::messages::PowerProfile &pro
 
         if(std::find(profiles.begin(),profiles.end(),profile.current_value()) != profiles.end())
         {
-            skipField(origin,QString("power profile=").append(QString::number(profile.current_value())),"requires the power adapter");
+            skipField(origin,QString("power profile=").append(QString::number(profile.current_value())),"requires the full power adapter");
             profile.clear_current_value();
         }
     }

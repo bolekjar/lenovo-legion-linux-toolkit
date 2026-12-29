@@ -15,6 +15,7 @@
 
 
 #include <KitLog.h>
+#include <PowerSource.h>
 
 #include <optional>
 
@@ -114,6 +115,20 @@ QByteArray SysFsDataProviderBattery::serializeAndGetData()
         else
         {
             battery.set_power_adapter(legion::messages::Battery::POWER_ADAPTER_CONNECTED);
+        }
+    }
+
+    /*
+     * The power source (PowerSource), with the battery only
+     */
+    if(battery.supported())
+    {
+        switch(PowerSource::state(*m_sysFsDriverManager))
+        {
+        case PowerSource::State::FULL_ADAPTER: battery.set_power_source(legion::messages::Battery::POWER_SOURCE_FULL_ADAPTER); break;
+        case PowerSource::State::USB_C:        battery.set_power_source(legion::messages::Battery::POWER_SOURCE_USB_C);        break;
+        case PowerSource::State::LOW_WATTAGE:  battery.set_power_source(legion::messages::Battery::POWER_SOURCE_LOW_WATTAGE);  break;
+        case PowerSource::State::BATTERY:      battery.set_power_source(legion::messages::Battery::POWER_SOURCE_BATTERY);      break;
         }
     }
 

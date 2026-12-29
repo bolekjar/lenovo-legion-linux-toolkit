@@ -46,4 +46,18 @@ message Battery
     // one. On 16IAX10H the firmware is then in the battery mode and ac_online is false (the automation has a rule of its
     // own for it)
     optional bool            usb_c_online              = 18;
+
+    // The power source as the firmware decides it (PowerSource of the daemon): the full adapter by the firmware
+    // (IsACFitForOC, GetPowerChargeMode; without them the adapter of type Mains), USB-C power (a charger, a dock), a
+    // low wattage adapter (Mains without the full adapter), the battery. The firmware runs in the battery mode in all
+    // but FULL_ADAPTER (no Performance, Extreme, Custom)
+    enum PowerSource {
+        POWER_SOURCE_UNKNOWN      = 0;
+        POWER_SOURCE_FULL_ADAPTER = 1;
+        POWER_SOURCE_USB_C        = 2;
+        POWER_SOURCE_LOW_WATTAGE  = 3;
+        POWER_SOURCE_BATTERY      = 4;
+    }
+
+    optional PowerSource     power_source              = 19;
 }

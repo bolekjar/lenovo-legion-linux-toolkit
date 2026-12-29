@@ -22,8 +22,15 @@ namespace LenovoLegionDaemon {
 class DataProviderManager;
 
 /*
- * Automatic switching of the saved profiles (DataType AUTOMATION): a profile for the charger, the battery and the low
- * battery (5 - 50 %, only with its own profile). The rule of the power source is evaluated
+ * Automatic switching of the saved profiles (DataType AUTOMATION): a profile for the full power adapter, USB-C power,
+ * the battery and the low battery (5 - 50 %, only with its own profile). The rule of the power source follows
+ * Battery.power_source (PowerSource of the modules, the same as the firmware decides it):
+ *  - the full adapter: "ac" (never the low battery),
+ *  - the low battery: on the battery, and on USB-C or a low wattage adapter while the battery discharges; it takes
+ *    precedence over the applications,
+ *  - USB-C power: "usb_c" with its profile, otherwise the battery rules,
+ *  - a low wattage adapter and the battery: "battery" (the firmware runs in the battery mode).
+ * The rule is evaluated
  *  - after the battery notifications of the Battery module (power supply changed, adapter connected),
  *  - every CHECK_INTERVAL (the charge falls slowly, an event after a resume may be missing),
  *  - at the start of the daemon after the saved settings (start()).
@@ -32,7 +39,7 @@ class DataProviderManager;
  * skipped. The loaded profile is told to the clients by the notification PROFILE_LOADED_AUTOMATICALLY.
  *
  * The rules of the applications (AutomationProcesses, every APP_SCAN_MS) take precedence over the power source: the first
- * rule of the list with a matching process; a profile which needs the charger is not used on the battery. After the last
+ * rule of the list with a matching process; a profile which needs the full power adapter is used only on it. After the last
  * matching process exits (APP_EXIT_MS) the power rule applies again; without its profile the state before the
  * application, saved as the internal profile SNAPSHOT_PROFILE, is loaded.
  */

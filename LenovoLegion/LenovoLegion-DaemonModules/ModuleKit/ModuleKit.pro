@@ -44,6 +44,7 @@ HEADERS += \
     LimitFields.h \
     OtherLimits.h \
     DgpuPolicy.h \
+    PowerSource.h \
     FileIO.h \
     PciAddress.h \
     LimitSteps.h \

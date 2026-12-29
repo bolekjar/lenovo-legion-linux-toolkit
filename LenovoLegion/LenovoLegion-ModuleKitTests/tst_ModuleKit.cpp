@@ -9,6 +9,7 @@
  * The views of the drivers of ModuleKit on fake files of the kernel (ModulesDesign.md 2.7): no hardware, no daemon
  */
 #include <DgpuPolicy.h>
+#include <PowerSource.h>
 #include <FileIO.h>
 #include <OtherLimits.h>
 #include <CpuGpuLimits.h>
@@ -319,7 +320,7 @@ private slots:
 
         gameZone.igpuMode().set(1);
         QCOMPARE(readFile(root / "igpu_mode" / "current_value"),QByteArray("1"));
-        QVERIFY(DgpuPolicy::released(DgpuPolicy::iGpuMode(gameZone),std::nullopt));
+        QVERIFY(DgpuPolicy::released(DgpuPolicy::iGpuMode(gameZone),true));     // iGPU only: also on the full adapter
     }
 
     void gameZoneAttributes()
@@ -1370,10 +1371,10 @@ private slots:
         writeFile(online,"0\n");
         QCOMPARE(SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).acOnline(),std::optional<bool>(false));
 
-        // Auto: released on the battery only, not with the adapter unknown
+        // Auto: released without the full power adapter only (PowerSource)
         QVERIFY(DgpuPolicy::released(DgpuPolicy::IGPU_MODE_AUTO,false));
         QVERIFY(!DgpuPolicy::released(DgpuPolicy::IGPU_MODE_AUTO,true));
-        QVERIFY(!DgpuPolicy::released(DgpuPolicy::IGPU_MODE_AUTO,std::nullopt));
+        QVERIFY(DgpuPolicy::released(DgpuPolicy::IGPU_MODE_IGPUONLY,true));
         QVERIFY(DgpuPolicy::keptPowered(DgpuPolicy::IGPU_MODE_AUTO));
         QVERIFY(!DgpuPolicy::keptPowered(DgpuPolicy::IGPU_MODE_DEFAULT));
 
@@ -1395,6 +1396,44 @@ private slots:
 
         // The adapter is not changed by them (the firmware: battery mode on USB-C)
         QCOMPARE(SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).acOnline(),std::optional<bool>(false));
+    }
+
+    /*
+     * The power source (PowerSource::state): the full adapter by the firmware (ac_fit, without it the charge mode),
+     * USB-C, a low wattage adapter (Mains without the full adapter), the battery; without the firmware Mains is the
+     * full adapter, nothing known is not a limit (the combinations K1 - K11 of the design)
+     */
+    void powerSource()
+    {
+        using PowerSource::State;
+        using PowerSource::state;
+
+        const std::optional<bool> none;
+        const std::optional<int>  noMode;
+
+        // With the firmware (ac_fit, charge mode the same)
+        QCOMPARE(state(false,2,false,false),State::BATTERY);        // K1
+        QCOMPARE(state(false,2,false,true), State::USB_C);          // K2 USB-C, the charger does not cover the power
+        QCOMPARE(state(false,2,true, true), State::USB_C);          // K3 USB-C with ADP0 online (16IAX10H)
+        QCOMPARE(state(false,2,true, false),State::LOW_WATTAGE);    // K4 a weaker barrel adapter
+        QCOMPARE(state(true, 1,true, false),State::FULL_ADAPTER);   // K5
+        QCOMPARE(state(true, 1,true, true), State::FULL_ADAPTER);   // K6 full adapter and USB-C
+        QCOMPARE(state(true, 1,false,none), State::FULL_ADAPTER);   // K7 the firmware is trusted
+        QCOMPARE(state(false,2,false,none), State::BATTERY);        // no USB-C power port
+
+        // One of the firmware values only, a contradiction takes ac_fit
+        QCOMPARE(state(none, 1,true, false),State::FULL_ADAPTER);
+        QCOMPARE(state(none, 2,true, false),State::LOW_WATTAGE);
+        QCOMPARE(state(true, noMode,true,false),State::FULL_ADAPTER);
+        QCOMPARE(state(true, 2,true, false),State::FULL_ADAPTER);
+        QCOMPARE(state(false,1,true, false),State::LOW_WATTAGE);
+
+        // Without the firmware (no Lenovo driver)
+        QCOMPARE(state(none,noMode,false,false),State::BATTERY);    // K8
+        QCOMPARE(state(none,noMode,false,true), State::USB_C);      // K9
+        QCOMPARE(state(none,noMode,true, false),State::FULL_ADAPTER); // K10 as before
+        QCOMPARE(state(none,noMode,true, true), State::USB_C);      // K11
+        QCOMPARE(state(none,noMode,none,none),  State::FULL_ADAPTER); // nothing known: not a limit
     }
 
     void batteryValues()

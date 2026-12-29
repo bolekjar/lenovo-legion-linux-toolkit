@@ -78,10 +78,18 @@ SettingsPage {
 
     readonly property bool automationOn: automation.value("enabled", automation.revision) === true
 
-    // The notebook charges by USB-C (the daemon reports usb_c_online only with a USB-C charger port)
+    // The notebook takes power by USB-C (the daemon reports usb_c_online only with a USB-C power port): the rule of USB-C
+    // is shown always, without it with a note
     DataSource { id: battery; dataType: "BATTERY" }
 
     readonly property bool hasUsbC: battery.value("usb_c_online", battery.revision) !== undefined
+
+    // The rule which applies now (Automation.active_rule: "ac", "usb_c", "battery", "low_battery", "app:<index>")
+    readonly property string activeRule: String(automation.value("active_rule", automation.revision) ?? "")
+
+    function nowMark(rule) {
+        return automationOn && activeRule === rule ? "  ● now" : ""
+    }
 
     // Level of the low battery rule, 0 (not set) is the default 20 % of the daemon
     readonly property int lowBatteryPercent: (automation.value("low_battery_percent", automation.revision) ?? 0) > 0
@@ -91,14 +99,15 @@ SettingsPage {
         return String(automation.value(rule, automation.revision) ?? "")
     }
 
-    // Power modes which need the charger (Performance, Extreme, Custom, the same as the daemon): on the battery they are
-    // skipped together with the custom settings (power limits, fan curve)
+    // Power modes which need the full power adapter (Performance, Extreme, Custom, the same as the daemon): without it
+    // (the battery, USB-C, a low wattage adapter: the firmware sets Balanced) they are skipped together with the custom
+    // settings (power limits, fan curve)
     readonly property var chargerModes: ({ 3: "Performance", 224: "Extreme", 255: "Custom" })
 
-    // Profiles usable on the battery: their power mode does not need the charger (the daemon refuses the others)
+    // Profiles usable without the full power adapter: their power mode does not need it (the daemon refuses the others)
     readonly property var batteryNames: list.filter(profile => chargerModes[profile.powerProfile] === undefined).map(profile => profile.name)
 
-    // Warning for a battery rule whose profile needs the charger (saved again with such a mode later), "" otherwise
+    // Warning for a rule without the full adapter whose profile needs it (saved again with such a mode later), "" otherwise
     function batteryWarning(rule) {
         const name    = automationProfile(rule)
         const profile = list.find(item => item.name === name)
@@ -106,7 +115,7 @@ SettingsPage {
         if (profile === undefined || chargerModes[profile.powerProfile] === undefined)
             return ""
 
-        return "⚠ '" + name + "' uses the " + chargerModes[profile.powerProfile] + " mode, which needs the charger: it is not loaded on the battery. "
+        return "⚠ '" + name + "' uses the " + chargerModes[profile.powerProfile] + " mode, which needs the full power adapter: it is not loaded without it. "
              + "Choose another profile."
     }
 
@@ -202,11 +211,11 @@ SettingsPage {
         const other   = items.some(item => !item.includes("charger") && !item.includes("power adapter"))
 
         return settingsTip(items, "⚠ Not settable now",
-                           (charger && !other ? "These settings need the charger."
-                            : charger ? "Some settings need the charger, the others are not supported by the hardware or the BIOS now."
+                           (charger && !other ? "These settings need the full power adapter."
+                            : charger ? "Some settings need the full power adapter, the others are not supported by the hardware or the BIOS now."
                             : "The hardware or the BIOS changed since the profile was saved.") + " The rest of the profile is applied.",
-                           charger && !other ? "Connect the charger to apply the whole profile."
-                           : charger ? "Connect the charger; for the rest save the profile again (✎, then Save) to keep only what this hardware supports now."
+                           charger && !other ? "Connect the full power adapter to apply the whole profile."
+                           : charger ? "Connect the full power adapter; for the rest save the profile again (✎, then Save) to keep only what this hardware supports now."
                            : "Save the profile again (✎, then Save) to keep only what this hardware supports now.")
     }
 
@@ -217,7 +226,7 @@ SettingsPage {
         const badges = []
 
         if (automationProfile("on_ac") === name)
-            badges.push("⚡ On the charger")
+            badges.push("⚡ On the adapter")
         if (automationProfile("on_usb_c") === name)
             badges.push("🔌 On USB-C")
         if (automationProfile("on_battery") === name)
@@ -447,11 +456,11 @@ SettingsPage {
 
                 const values = presetValues(change)
 
-                // A power mode which needs the charger is not set on the battery
+                // A power mode which needs the full power adapter is not set without it
                 if (source === powerProfile && values["current_value"] !== undefined
                     && source.repeatedValues("ac_required_profiles", source.revision).includes(values["current_value"])) {
                     delete values["current_value"]
-                    skipped.push("the power mode needs the charger")
+                    skipped.push("the power mode needs the full power adapter")
                 }
 
                 if (Object.keys(values).length > 0)
@@ -633,7 +642,8 @@ SettingsPage {
         }
     }
 
-    // Automatic switching: a saved profile for the charger, the battery and the low battery, applied by the daemon
+    // Automatic switching: a saved profile for the full power adapter, USB-C power, the battery and the low battery,
+    // applied by the daemon; all rules shown always (they can be set in any state), the one which applies now marked
     Section {
         title: "Automatic Switching"
         source: automation
@@ -665,25 +675,42 @@ SettingsPage {
             columnSpacing: 12
             rowSpacing: 6
 
-            Label { text: "⚡ On the charger" }
-            RuleCombo { rule: "on_ac"; emptyText: "— nothing —"; source: automation; names: page.list.map(profile => profile.name) }
-            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_ac", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
-
-            // A USB-C charger without the adapter: the firmware is in the battery mode, so a profile usable on the battery
             Label {
-                visible: page.hasUsbC
-                text: "🔌 On a USB-C charger"
+                text: "⚡ On the power adapter" + page.nowMark("ac")
 
                 ThemedToolTip {
                     visible: parent.hovered
                     delay: 500
-                    text: "A USB-C charger without the power adapter. The firmware is in the battery mode then (the performance is limited, no Custom mode), so only the profiles usable on the battery. Without a profile the battery rules apply."
+                    text: "The full power adapter: the firmware allows Performance, Extreme and Custom. A low wattage adapter uses the battery rules (the firmware runs in the battery mode then)."
                 }
             }
-            RuleCombo { visible: page.hasUsbC; rule: "on_usb_c"; emptyText: "— the battery rules —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
-            IncompatibleMark { visible: page.hasUsbC; Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_usb_c", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
+            RuleCombo { rule: "on_ac"; emptyText: "— nothing —"; source: automation; names: page.list.map(profile => profile.name) }
+            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_ac", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
 
-            Label { text: "🔋 On the battery" }
+            // USB-C power without the full adapter: the firmware runs in the battery mode, so a profile usable on the battery
+            Label {
+                text: "🔌 On USB-C power" + page.nowMark("usb_c") + (page.hasUsbC ? "" : "  (no USB-C power found)")
+                color: page.hasUsbC ? theme.text : theme.disabledText
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: "A USB-C charger, dock or monitor with USB-C power, without the full power adapter. The firmware runs in the battery mode then (the performance is limited, no Performance, Extreme or Custom), so only the profiles usable on the battery. Without a profile the battery rules apply."
+                          + (page.hasUsbC ? "" : "\n\nThis notebook does not report USB-C power now (no USB-C power port found), the rule may never apply.")
+                }
+            }
+            RuleCombo { rule: "on_usb_c"; emptyText: "— the battery rules —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
+            IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_usb_c", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
+
+            Label {
+                text: "🔋 On the battery" + page.nowMark("battery")
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: "On the battery and on a low wattage adapter (the firmware runs in the battery mode); also on USB-C power without its own profile."
+                }
+            }
             RuleCombo { rule: "on_battery"; emptyText: "— nothing —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
             IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_battery", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
 
@@ -701,17 +728,17 @@ SettingsPage {
                     ThemedToolTip {
                         visible: parent.hovered
                         delay: 500
-                        text: "Level of the low battery, 5 - 50 %. The rule works only with its own profile, without it the battery profile stays."
+                        text: "Level of the low battery, 5 - 50 %. The rule works only with its own profile, without it the battery profile stays. It applies on the battery and, while the battery discharges, on USB-C power and a low wattage adapter, never on the full power adapter; it takes precedence over the applications."
                     }
                 }
 
-                Label { text: "%" }
+                Label { text: "%" + page.nowMark("low_battery") }
             }
             RuleCombo { rule: "on_low_battery"; emptyText: "— nothing —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
             IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_low_battery", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
         }
 
-        // Rules of the applications: they take precedence over the power source
+        // Rules of the applications: they take precedence over the power source, not over the low battery
         RowLayout {
             Layout.fillWidth: true
             Layout.topMargin: 10
@@ -724,7 +751,7 @@ SettingsPage {
 
             Label {
                 Layout.fillWidth: true
-                text: "take precedence over the power source while they run; afterwards the power rule (or the state before) applies again"
+                text: "take precedence over the power source while they run (not over the low battery); afterwards the power rule (or the state before) applies again"
                 color: theme.disabledText
                 font.pixelSize: theme.fontPixelSize - 1
                 elide: Text.ElideRight

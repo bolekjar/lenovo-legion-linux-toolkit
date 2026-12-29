@@ -16,7 +16,7 @@
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 #include <Drivers/SysFsDriverPowerProfilesDaemon.h>
 
-#include <DgpuPolicy.h>
+#include <PowerSource.h>
 #include <KitLog.h>
 
 #include <PowerProfile.pb.h>
@@ -72,7 +72,7 @@ public:
         ProviderModule::init();
 
         m_lastSeen = m_powerProfile->currentMode();
-        m_acOnline = DgpuPolicy::acOnline(drivers());
+        m_fullAdapter = PowerSource::fullAdapter(drivers());
 
         if(const auto ppd = drivers().find<SysFsDriverPowerProfilesDaemon>())
         {
@@ -119,15 +119,27 @@ protected:
             {
                 scheduleExternalCheck();
             }
+            else if(eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_POWER_CHARGE_MODE)
+            {
+                powerSourceChanged();   // the full adapter of the firmware
+            }
         }
         else if(event.m_driverName == SysFsDriverPowerSuplyBattery0::DRIVER_NAME)
         {
-            // The battery reports its changes too: only the power adapter connected / disconnected
-            if(const std::optional<bool> online = DgpuPolicy::acOnline(drivers()); online != m_acOnline)
-            {
-                m_acOnline = online;
-                m_acChange = std::chrono::steady_clock::now();
-            }
+            powerSourceChanged();
+        }
+    }
+
+    /*
+     * The full power adapter connected / disconnected (PowerSource; the battery reports its changes too): the firmware
+     * changes the power mode itself then
+     */
+    void powerSourceChanged()
+    {
+        if(const bool online = PowerSource::fullAdapter(drivers()); online != m_fullAdapter)
+        {
+            m_fullAdapter = online;
+            m_acChange = std::chrono::steady_clock::now();
         }
     }
 
@@ -275,7 +287,7 @@ private:
     std::optional<ThermalMode>           m_lastSeen;     // the power mode at the last thermal mode event
     std::optional<std::chrono::steady_clock::time_point> m_keyChange;   // the last smart fan mode event (Fn+Q)
     std::optional<std::chrono::steady_clock::time_point> m_acChange;    // the last change of the power adapter
-    std::optional<bool>             m_acOnline;
+    std::optional<bool>             m_fullAdapter;      // on the full power adapter (PowerSource)
 };
 
 }

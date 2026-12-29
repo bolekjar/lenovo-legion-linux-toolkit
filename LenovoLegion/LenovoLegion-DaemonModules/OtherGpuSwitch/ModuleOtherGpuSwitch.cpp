@@ -110,7 +110,7 @@ public:
     {
         ProviderModule::init();
 
-        m_acOnline = DgpuPolicy::acOnline(drivers());
+        m_fullAdapter = DgpuPolicy::fullAdapter(drivers());
         m_released = DgpuPolicy::released(drivers());
 
         if(m_released)
@@ -192,24 +192,24 @@ protected:
         }
 
         /*
-         * The power adapter: Auto released on the battery, not on the adapter (the firmware plugs the dGPU in again on
-         * the adapter, notified)
+         * The full power adapter: Auto released without it (battery, USB-C, a low wattage adapter), not on it (the
+         * firmware plugs the dGPU in again on the full adapter, notified)
          */
         if(event.m_driverName == SysFsDriverPowerSuplyBattery0::DRIVER_NAME)
         {
-            const std::optional<bool> online = DgpuPolicy::acOnline(drivers());
+            const bool online = DgpuPolicy::fullAdapter(drivers());
 
-            if(online.has_value() && m_acOnline.has_value() && *online != *m_acOnline)
+            if(m_fullAdapter.has_value() && online != *m_fullAdapter)
             {
-                updateRelease(*online ? "power adapter connected" : "power adapter disconnected",false);
+                updateRelease(online ? "power adapter connected" : "power adapter disconnected",false);
 
-                if(*online)
+                if(online)
                 {
                     scheduleNotify("power adapter connected",1,false);
                 }
             }
 
-            m_acOnline = online;
+            m_fullAdapter = online;
         }
     }
 
@@ -324,7 +324,7 @@ private:
             return false;
         }
 
-        const bool released = DgpuPolicy::released(mode,DgpuPolicy::acOnline(drivers()));
+        const bool released = DgpuPolicy::released(mode,DgpuPolicy::fullAdapter(drivers()));
 
         if(const auto pm = drivers().find<SysFsDriverGPURuntimePM>())
         {
@@ -645,7 +645,7 @@ private:
         }
 
         // Released without the dGPU: nothing to tell (the firmware would be asked for the dGPU)
-        if(!present && DgpuPolicy::released(mode,DgpuPolicy::acOnline(drivers())))
+        if(!present && DgpuPolicy::released(mode,DgpuPolicy::fullAdapter(drivers())))
         {
             return;
         }
@@ -666,7 +666,7 @@ private:
         }
     }
 
-    std::optional<bool>             m_acOnline;
+    std::optional<bool>             m_fullAdapter;      // on the full power adapter (PowerSource)
     std::optional<Module::TimerId>  m_notify;
     std::optional<Module::TimerId>  m_checks;
     std::optional<Module::TimerId>  m_servicesStart;

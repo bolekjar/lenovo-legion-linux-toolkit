@@ -51,9 +51,14 @@ Section {
         return null
     }
 
-    // On the battery the profiles which need the power adapter (Performance, Custom, Extreme) are grayed, the daemon
-    // does not set them
+    // Without the full power adapter (the battery, USB-C, a low wattage adapter) the profiles which need it
+    // (Performance, Custom, Extreme) are grayed: the firmware would set Balanced, the daemon does not set them
     readonly property var        acRequired: power.repeatedValues("ac_required_profiles", power.revision)
+
+    // The power source (Battery.power_source: 2 USB-C, 3 low wattage adapter), the title of the grayed profiles
+    DataSource { id: battery; dataType: "BATTERY" }
+
+    readonly property int        powerSource: Number(battery.value("power_source", battery.revision) ?? 0)
 
     function profileColor(choice) {
         return choice !== null && choice.color !== undefined ? choice.color : theme.accent
@@ -133,7 +138,7 @@ Section {
             ThemedToolTip {
                 visible: card.needsAc && cardHover.hovered
                 delay: 500
-                text: "Needs the power adapter"
+                text: "Needs the full power adapter"
             }
 
             onClicked: if (!selected) panel.profile.value = modelData.value
@@ -194,7 +199,7 @@ Section {
         }
     }
 
-    // Grayed profiles: unplugged power adapter, in the style of a not available group (Section): icon in a circle,
+    // Grayed profiles: no full power adapter, in the style of a not available group (Section): icon in a circle,
     // title and the reason
     RowLayout {
         Layout.fillWidth: true
@@ -227,14 +232,16 @@ Section {
 
             Label {
                 Layout.fillWidth: true
-                text: "On battery"
+                text: panel.powerSource === 2 ? "On USB-C power" : panel.powerSource === 3 ? "Low wattage adapter" : "On battery"
                 font.bold: true
                 color: theme.text
             }
 
             Label {
                 Layout.fillWidth: true
-                text: "Grayed profiles need the power adapter"
+                text: panel.powerSource === 2 || panel.powerSource === 3
+                      ? "Grayed profiles need the full power adapter: the firmware runs in the battery mode now"
+                      : "Grayed profiles need the full power adapter"
                 color: theme.disabledText
                 wrapMode: Text.Wrap
             }

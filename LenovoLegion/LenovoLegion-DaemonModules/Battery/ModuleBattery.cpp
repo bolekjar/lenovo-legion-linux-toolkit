@@ -75,9 +75,11 @@ protected:
     {
         const bool powerSupply = event.m_driverName == SysFsDriverPowerSuplyBattery0::DRIVER_NAME &&
                                  event.m_action == SysFsDriver::SubsystemEvent::Action::CHANGED;
+        // The firmware: AC / PD and its charge mode (the full adapter, PowerSource)
         const bool acPd        = event.m_driverName == SysFsDriverLegionEvents::DRIVER_NAME &&
                                  event.m_action == SysFsDriver::SubsystemEvent::Action::CHANGED &&
-                                 eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_AC_PD;
+                                 (eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_AC_PD ||
+                                  eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_POWER_CHARGE_MODE);
 
         if(!powerSupply && !acPd)
         {
