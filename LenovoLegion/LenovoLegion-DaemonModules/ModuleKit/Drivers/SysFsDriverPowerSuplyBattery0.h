@@ -8,6 +8,7 @@
 #pragma once
 
 #include <optional>
+#include <vector>
 
 #include "../SysFsDriver.h"
 
@@ -21,8 +22,9 @@ public:
 
     /*
      * The view of the driver (ModulesDesign.md 2.7): the battery (BAT0, BAT1, ...: its status always, the other values
-     * only when the battery reports them) and the AC adapter (power_supply of type Mains). A value which the battery
-     * does not report or which can not be read is empty.
+     * only when the battery reports them), the AC adapter (power_supply of type Mains) and the USB-C chargers (power
+     * supplies of type USB of the system: ucsi-source-psy-*, the USB-C ports by UCSI). A value which the battery does
+     * not report or which can not be read is empty.
      */
     class PowerSuplyBattery0 {
     public:
@@ -46,7 +48,18 @@ public:
             m_manufacturer(descriptor.value("manufacturer")),
             m_modelName(descriptor.value("model_name")),
             m_acOnline(descriptor.value("ac_online"))
-        {}
+        {
+            for(auto it = descriptor.cbegin(); it != descriptor.cend(); ++it)
+            {
+                if(it.key().startsWith(USB_ONLINE))
+                {
+                    m_usbOnline.push_back(it.value());
+                }
+            }
+        }
+
+        // Prefix of the keys of the USB-C chargers in the descriptor (one per power supply)
+        static constexpr const char* USB_ONLINE = "usb_online/";
 
         // "Charging", "Discharging", "Full", "Not charging", ...; throws when it can not be read
         QString status() const;
@@ -74,6 +87,12 @@ public:
         // The power adapter is connected, empty without an adapter of type Mains or when it can not be read
         std::optional<bool> acOnline() const;
 
+        /*
+         * A USB-C charger is connected (any of them online), empty without one. Measured on 16IAX10H with a USB-C PD
+         * charger: the adapter of type Mains is offline and the firmware is in the battery mode (POWER_CHARGE_MODE_BATTERY)
+         */
+        std::optional<bool> usbChargerOnline() const;
+
     private:
 
         std::optional<quint64> energy(const std::filesystem::path& energy,const std::filesystem::path& charge) const;
@@ -96,6 +115,7 @@ public:
         const std::filesystem::path m_manufacturer;
         const std::filesystem::path m_modelName;
         const std::filesystem::path m_acOnline;
+        std::vector<std::filesystem::path> m_usbOnline;
     };
 
     using View = PowerSuplyBattery0;
@@ -131,6 +151,11 @@ private:
      * Name of the AC adapter (power_supply of type Mains), empty without one
      */
     QString m_adapterName;
+
+    /*
+     * Names of the USB-C chargers (power supplies of type USB, not of a device)
+     */
+    QStringList m_usbNames;
 
     /*
      * Name of the battery of the notebook (power_supply of type Battery, BAT0, BAT1, ...), empty without one

@@ -125,6 +125,7 @@ QByteArray DataProviderAutomation::deserializeAndSetData(const QByteArray& data)
 
     if(automation.has_on_battery() && battery("on_battery",std::string(automation.on_battery())))                 m_rules.set_on_battery(automation.on_battery());
     if(automation.has_on_low_battery() && battery("on_low_battery",std::string(automation.on_low_battery())))     m_rules.set_on_low_battery(automation.on_low_battery());
+    if(automation.has_on_usb_c() && battery("on_usb_c",std::string(automation.on_usb_c())))                       m_rules.set_on_usb_c(automation.on_usb_c());
 
     /*
      * The rules of the applications as a whole (the GUI sends the list), also an empty one
@@ -150,9 +151,9 @@ QByteArray DataProviderAutomation::deserializeAndSetData(const QByteArray& data)
 
     SettingsAutomation().save(m_rules);
 
-    LOG_D(QString("Automation: enabled=%1 ac=\"%2\" battery=\"%3\" low=%4 % \"%5\" applications=%6")
+    LOG_D(QString("Automation: enabled=%1 ac=\"%2\" usb-c=\"%3\" battery=\"%4\" low=%5 % \"%6\" applications=%7")
               .arg(m_rules.enabled())
-              .arg(toQString(m_rules.on_ac()),toQString(m_rules.on_battery()))
+              .arg(toQString(m_rules.on_ac()),toQString(m_rules.on_usb_c()),toQString(m_rules.on_battery()))
               .arg(m_rules.low_battery_percent())
               .arg(toQString(m_rules.on_low_battery()))
               .arg(m_rules.apps_size()));
@@ -185,6 +186,7 @@ void DataProviderAutomation::profileDeleted(const QString &name)
     if(m_rules.on_ac() == profile)          { m_rules.clear_on_ac();          changed = true; }
     if(m_rules.on_battery() == profile)     { m_rules.clear_on_battery();     changed = true; }
     if(m_rules.on_low_battery() == profile) { m_rules.clear_on_low_battery(); changed = true; }
+    if(m_rules.on_usb_c() == profile)       { m_rules.clear_on_usb_c();       changed = true; }
 
     for(int i = m_rules.apps_size() - 1; i >= 0; --i)
     {
@@ -302,6 +304,15 @@ QString DataProviderAutomation::powerRule() const
     }
 
     /*
+     * A USB-C charger without the adapter: its own rule when it has a profile (the firmware is in the battery mode,
+     * 16IAX10H), otherwise the battery rules as before
+     */
+    if(battery.usb_c_online() && !m_rules.on_usb_c().empty())
+    {
+        return "usb_c";
+    }
+
+    /*
      * The low battery rule only with its profile, the level 0 (not set) is the default
      */
     const uint32_t lowBattery = m_rules.low_battery_percent() > 0 ? m_rules.low_battery_percent() : LOW_BATTERY_DEFAULT;
@@ -324,6 +335,7 @@ QString DataProviderAutomation::profileOf(const QString &rule) const
     }
 
     if(rule == "ac")          return toQString(m_rules.on_ac());
+    if(rule == "usb_c")       return toQString(m_rules.on_usb_c());
     if(rule == "battery")     return toQString(m_rules.on_battery());
 
     /*
@@ -419,12 +431,13 @@ void DataProviderAutomation::apply()
      * An application rule also changes with the power source: the application runs on, its profile needs the charger
      */
     const bool    stillRuns   = leaving && m_app.rule >= 0;
-    const bool    backOnAc    = application && (previous == "battery" || previous == "low_battery") && powerRule() == "ac";
+    const bool    backOnAc    = application && (previous == "battery" || previous == "low_battery" || previous == "usb_c") && powerRule() == "ac";
     const QString reason  = backOnAc    ? QString("charger connected, ").append(m_app.application).append(" runs")
                           : application ? QString(m_app.application).append(" started")
                           : stillRuns   ? QString("on the battery, the profile of ").append(previousApp).append(" needs the charger")
                           : leaving     ? QString(previousApp).append(" exited")
-                          : rule == "ac" ? QString("charger connected") : rule == "battery" ? QString("on the battery") : QString("low battery");
+                          : rule == "ac" ? QString("charger connected") : rule == "usb_c" ? QString("USB-C charger connected")
+                          : rule == "battery" ? QString("on the battery") : QString("low battery");
 
     const bool snapshot = DaemonSettingsManager::getInstance().profileExists(SNAPSHOT_PROFILE);
 

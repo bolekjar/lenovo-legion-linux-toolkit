@@ -91,12 +91,12 @@ public:
 private:
 
     /*
-     * The rule which applies now: "app:<index>", "ac", "battery", "low_battery", "" without the data of the battery
+     * The rule which applies now: "app:<index>", "ac", "usb_c", "battery", "low_battery", "" without the data of the battery
      */
     QString currentRule() const;
 
     /*
-     * The rule of the power source: "ac", "battery", "low_battery", "" without the data of the battery
+     * The rule of the power source: "ac", "usb_c", "battery", "low_battery", "" without the data of the battery
      */
     QString powerRule() const;
 

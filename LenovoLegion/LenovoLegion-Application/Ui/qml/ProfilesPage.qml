@@ -44,7 +44,7 @@ SettingsPage {
         ["FanOptionData", "Fan"], ["CPUsControlData", "CPU threads"], ["CPUSMTData", "SMT"], ["CPUFrequencyData", "CPU frequency"],
         ["CPUPStateData", "P-State"], ["CPUAmdPStateData", "AMD P-State"], ["CPUUncoreData", "Uncore"], ["CPUTccData", "TCC offset"],
         ["IntelMSRData", "CPU voltage"], ["NvidiaNvmlData", "NVIDIA GPU"], ["IGPUFrequencyData", "iGPU"], ["PCIeASPMData", "PCIe ASPM"],
-        ["OtherData", "Device"], ["RGB4ZoneData", "Keyboard"], ["PowerStatisticsData", "Statistics"], ["HWMonData", "HW monitor"]
+        ["OtherData", "Device"], ["RGB4ZoneData", "Keyboard"], ["RGBControllerData", "RGB keyboard"], ["PowerStatisticsData", "Statistics"], ["HWMonData", "HW monitor"]
     ]
 
     // Chips of a saved profile: the label of the group and the saved values in the tool tip (title, "Label: value" lines)
@@ -77,6 +77,11 @@ SettingsPage {
     }
 
     readonly property bool automationOn: automation.value("enabled", automation.revision) === true
+
+    // The notebook charges by USB-C (the daemon reports usb_c_online only with a USB-C charger port)
+    DataSource { id: battery; dataType: "BATTERY" }
+
+    readonly property bool hasUsbC: battery.value("usb_c_online", battery.revision) !== undefined
 
     // Level of the low battery rule, 0 (not set) is the default 20 % of the daemon
     readonly property int lowBatteryPercent: (automation.value("low_battery_percent", automation.revision) ?? 0) > 0
@@ -213,6 +218,8 @@ SettingsPage {
 
         if (automationProfile("on_ac") === name)
             badges.push("⚡ On the charger")
+        if (automationProfile("on_usb_c") === name)
+            badges.push("🔌 On USB-C")
         if (automationProfile("on_battery") === name)
             badges.push("🔋 On the battery")
         if (automationProfile("on_low_battery") === name)
@@ -662,6 +669,20 @@ SettingsPage {
             RuleCombo { rule: "on_ac"; emptyText: "— nothing —"; source: automation; names: page.list.map(profile => profile.name) }
             IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_ac", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
 
+            // A USB-C charger without the adapter: the firmware is in the battery mode, so a profile usable on the battery
+            Label {
+                visible: page.hasUsbC
+                text: "🔌 On a USB-C charger"
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: "A USB-C charger without the power adapter. The firmware is in the battery mode then (the performance is limited, no Custom mode), so only the profiles usable on the battery. Without a profile the battery rules apply."
+                }
+            }
+            RuleCombo { visible: page.hasUsbC; rule: "on_usb_c"; emptyText: "— the battery rules —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
+            IncompatibleMark { visible: page.hasUsbC; Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_usb_c", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
+
             Label { text: "🔋 On the battery" }
             RuleCombo { rule: "on_battery"; emptyText: "— nothing —"; source: automation; names: page.batteryNames; allNames: page.list.map(profile => profile.name) }
             IncompatibleMark { Layout.fillWidth: true; items: page.incompatibleOf(String(automation.value("on_battery", automation.revision) ?? "")); tip: page.incompatibleTip(items) }
@@ -824,7 +845,7 @@ SettingsPage {
 
         // Profiles of the battery rules which need the charger
         Repeater {
-            model: page.automationOn ? ["on_battery", "on_low_battery"].map(rule => page.batteryWarning(rule)).filter(text => text.length > 0) : []
+            model: page.automationOn ? ["on_usb_c", "on_battery", "on_low_battery"].map(rule => page.batteryWarning(rule)).filter(text => text.length > 0) : []
 
             delegate: Label {
                 required property string modelData

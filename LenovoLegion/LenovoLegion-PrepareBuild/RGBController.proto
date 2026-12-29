@@ -138,13 +138,15 @@ message RGBControllerResponse
     repeated RGBController.LED                leds                  = 2;
     repeated RGBController.Zone               zones                 = 3;
     repeated RGBController.Mode               modes                 = 4;
-             optional RGBController.Profile            profile               = 5;
-             optional RGBController.Britness           britness              = 6;
+             // Labels: the saved settings shown with a profile of the toolkit (the active keyboard profile, the
+             // brightness, the logo)
+             optional RGBController.Profile            profile               = 5 [(legion.ui.field) = { label: "Keyboard profile" }];
+             optional RGBController.Britness           britness              = 6 [(legion.ui.field) = { label: "Brightness" }];
     repeated RGBController.LedGroupEffect     led_group_effects     = 7;
     repeated uint32                           colors                = 8;
              optional uint32                           max_effects           = 9;
              optional RGBController.DeviceTypeInfo     device_info           = 10;
-             optional RGBController.LogoStatus         logo_status           = 11;
+             optional RGBController.LogoStatus         logo_status           = 11 [(legion.ui.field) = { label: "Logo" }];
 
              // Bytes of the effects the keyboard keeps (with REQUEST_MAX_EFFECTS): header 7, an effect 16 + 3 per
              // color + 2 per LED code; the keyboard silently drops the rest. 0 = not known (not measured for the model)

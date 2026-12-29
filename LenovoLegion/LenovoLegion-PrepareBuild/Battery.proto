@@ -41,4 +41,9 @@ message Battery
     }
 
     optional PowerAdapter    power_adapter             = 17;
+
+    // A USB-C charger connected (a power supply of type USB of the system online: ucsi-source-psy-*), not set without
+    // one. On 16IAX10H the firmware is then in the battery mode and ac_online is false (the automation has a rule of its
+    // own for it)
+    optional bool            usb_c_online              = 18;
 }

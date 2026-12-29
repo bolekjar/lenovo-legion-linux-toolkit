@@ -159,7 +159,8 @@ Intel P-State) are replaced by AMD P-State. Other notebooks of Gen 7 with the ol
 The toolbar at the top opens the pages:
 
 - **Home** – hardware monitor, power profiles and all hardware settings in tabs
-- **Profiles** – named profiles of the whole configuration, saved by the daemon
+- **Profiles** – named profiles of the whole configuration, saved by the daemon (the per-key RGB keyboard with its \
+active keyboard profile, brightness and logo: the effects stay in the profiles of the keyboard)
 - **Keyboard** – RGB keyboard: effects, colors, brightness and logo
 - **Settings** – the application and the daemon
 - **Information** – the machine, processor, graphics and BIOS
@@ -294,8 +295,9 @@ confirmation and keeps its description
 CPU and GPU settings where the hardware offers them; power limits, the fan curve and the voltage offsets stay (except \
 *Defaults*). *Gaming* switches the GPU Working Mode to Dedicated, it takes effect after a restart. Save the result as your own \
 profile to tune it.
-- **Automatic Switching** loads a saved profile when the power source changes: on the charger, on the battery and \
-when the battery is at or below a level. The daemon does it also without the GUI and when the notebook starts; a \
+- **Automatic Switching** loads a saved profile when the power source changes: on the charger, on a USB-C charger \
+(the notebooks charging by USB-C; the firmware is in the battery mode then, so a profile usable on the battery, \
+without one the battery rules), on the battery and when the battery is at or below a level. The daemon does it also without the GUI and when the notebook starts; a \
 profile you load yourself stays until the next change. The cards show which rule loads the profile.
 - **Applications** take precedence over the power source while they run: an application by its name (`*` allowed), \
 any Steam game, any Wine / Proton application or any game with GameMode, the first matching rule of the list. When \

@@ -67,6 +67,12 @@ public:
     virtual QByteArray serializeAndGetData()                                                       override;
     virtual QByteArray deserializeAndSetData(const QByteArray&)                                    override;
 
+    /*
+     * The parts of a set request the keyboard takes (RGBControllerSetRequest): the flags from the parts given, a
+     * profile or a brightness out of the range of the keyboard and the logo of a keyboard without it removed
+     */
+    virtual QByteArray settableData(const QByteArray& data,Origin origin)                          override;
+
     virtual void init() override;
     virtual void clean() override;
 

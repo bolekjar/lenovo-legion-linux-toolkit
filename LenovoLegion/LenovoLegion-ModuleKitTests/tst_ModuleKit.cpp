@@ -1376,6 +1376,25 @@ private slots:
         QVERIFY(!DgpuPolicy::released(DgpuPolicy::IGPU_MODE_AUTO,std::nullopt));
         QVERIFY(DgpuPolicy::keptPowered(DgpuPolicy::IGPU_MODE_AUTO));
         QVERIFY(!DgpuPolicy::keptPowered(DgpuPolicy::IGPU_MODE_DEFAULT));
+
+        // USB-C chargers (16IAX10H: two ports by UCSI): connected when any of them is online, empty without them
+        QVERIFY(!SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).usbChargerOnline().has_value());
+
+        const std::filesystem::path port1 = std::filesystem::path(m_dir.path().toStdString()) / "ucsi-source-psy-USBC000:001" / "online";
+        const std::filesystem::path port2 = std::filesystem::path(m_dir.path().toStdString()) / "ucsi-source-psy-USBC000:002" / "online";
+
+        descriptor[QString(SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::USB_ONLINE).append("ucsi-source-psy-USBC000:001")] = port1;
+        descriptor[QString(SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::USB_ONLINE).append("ucsi-source-psy-USBC000:002")] = port2;
+
+        writeFile(port1,"0\n");
+        writeFile(port2,"0\n");
+        QCOMPARE(SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).usbChargerOnline(),std::optional<bool>(false));
+
+        writeFile(port2,"1\n");
+        QCOMPARE(SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).usbChargerOnline(),std::optional<bool>(true));
+
+        // The adapter is not changed by them (the firmware: battery mode on USB-C)
+        QCOMPARE(SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0(descriptor).acOnline(),std::optional<bool>(false));
     }
 
     void batteryValues()

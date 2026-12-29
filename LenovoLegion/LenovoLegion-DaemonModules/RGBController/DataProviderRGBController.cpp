@@ -11,6 +11,7 @@
 #include <Drivers/SysFsDriverLegionEvents.h>
 
 #include <KitLog.h>
+#include <KitMessage.h>
 
 #include <RGBController.pb.h>
 #include <Notification.pb.h>
@@ -249,6 +250,82 @@ constexpr unsigned short LENOVO_USAGE_PER_KEY = 0x07;
         return byteArray;
     }
 
+    QByteArray DataProviderRGBController::settableData(const QByteArray& data,Origin origin)
+    {
+        using Request = legion::messages::RGBControllerSetRequest;
+
+        Request rgbController;
+
+        if(!rgbController.ParseFromArray(data.data(), data.size()))
+        {
+            THROW_EXCEPTION(exception_T, DataProvider::ERROR_CODES::INVALID_DATA, "Parse of data message error !");
+        }
+
+        /*
+         * Without the flags (a client of D-Bus, the command line tool, the saved settings: only the fields to change)
+         * the parts given
+         */
+        if(rgbController.set_request_flags() == Request::SET_REQUEST_NONE)
+        {
+            uint32_t flags = Request::SET_REQUEST_NONE;
+
+            if(rgbController.has_profile())               flags |= Request::SET_REQUEST_PROFILE;
+            if(rgbController.has_britness())              flags |= Request::SET_REQUEST_BRITNESS;
+            if(rgbController.led_group_effects_size() > 0) flags |= Request::SET_REQUEST_LED_GROUP_EFFECTS;
+            if(rgbController.has_logo_status())           flags |= Request::SET_REQUEST_LOGO_STATUS;
+
+            rgbController.set_set_request_flags(flags);
+        }
+
+        // No keyboard (another notebook, a saved profile of the keyboard): nothing can be set
+        if(m_rgbController == nullptr)
+        {
+            if(rgbController.set_request_flags() != Request::SET_REQUEST_NONE)
+            {
+                skipField(origin,"RGB keyboard","no per-key RGB keyboard found");
+            }
+
+            return serializeMessage(Request());
+        }
+
+        /*
+         * A profile or a brightness out of its range is skipped (reported to the client, the summary of the saved
+         * settings or of a profile check), the other parts are kept
+         */
+        if(rgbController.set_request_flags() & Request::SET_REQUEST_PROFILE)
+        {
+            const auto profiles = m_rgbController->GetProfiles();
+
+            if(rgbController.profile().current() < profiles.min || rgbController.profile().current() > profiles.max)
+            {
+                skipField(origin,QString("RGB keyboard profile=").append(QString::number(rgbController.profile().current())),
+                          QString("range <%1,%2>").arg(profiles.min).arg(profiles.max));
+                rgbController.set_set_request_flags(rgbController.set_request_flags() & ~static_cast<uint32_t>(Request::SET_REQUEST_PROFILE));
+            }
+        }
+
+        if(rgbController.set_request_flags() & Request::SET_REQUEST_BRITNESS)
+        {
+            const auto brightnesses = m_rgbController->GetBrightness();
+
+            if(rgbController.britness().current() < brightnesses.min || rgbController.britness().current() > brightnesses.max)
+            {
+                skipField(origin,QString("RGB keyboard brightness=").append(QString::number(rgbController.britness().current())),
+                          QString("range <%1,%2>").arg(brightnesses.min).arg(brightnesses.max));
+                rgbController.set_set_request_flags(rgbController.set_request_flags() & ~static_cast<uint32_t>(Request::SET_REQUEST_BRITNESS));
+            }
+        }
+
+        // The logo of a keyboard without it: not settable
+        if((rgbController.set_request_flags() & Request::SET_REQUEST_LOGO_STATUS) && !m_rgbController->HasLogo())
+        {
+            skipField(origin,"RGB keyboard logo","the keyboard has no logo light");
+            rgbController.set_set_request_flags(rgbController.set_request_flags() & ~static_cast<uint32_t>(Request::SET_REQUEST_LOGO_STATUS));
+        }
+
+        return serializeMessage(rgbController);
+    }
+
     QByteArray DataProviderRGBController::deserializeAndSetData(const QByteArray& data)
     {
         legion::messages::RGBControllerSetRequest rgbController;
@@ -266,52 +343,7 @@ constexpr unsigned short LENOVO_USAGE_PER_KEY = 0x07;
             return {};
         }
 
-        /*
-         * Without the flags (a client of D-Bus, the command line tool: only the fields to change) the parts given
-         */
-        if(rgbController.set_request_flags() == legion::messages::RGBControllerSetRequest::SET_REQUEST_NONE)
-        {
-            using Request = legion::messages::RGBControllerSetRequest;
-
-            uint32_t flags = Request::SET_REQUEST_NONE;
-
-            if(rgbController.has_profile())               flags |= Request::SET_REQUEST_PROFILE;
-            if(rgbController.has_britness())              flags |= Request::SET_REQUEST_BRITNESS;
-            if(rgbController.led_group_effects_size() > 0) flags |= Request::SET_REQUEST_LED_GROUP_EFFECTS;
-            if(rgbController.has_logo_status())           flags |= Request::SET_REQUEST_LOGO_STATUS;
-
-            rgbController.set_set_request_flags(flags);
-        }
-
-        /*
-         * Validate the request before anything is applied to the device: a profile or a brightness out of its range
-         * is skipped (reported to the client, the summary of the saved settings), the other parts are applied
-         */
-        using Request = legion::messages::RGBControllerSetRequest;
-
-        if(rgbController.set_request_flags() & Request::SET_REQUEST_PROFILE)
-        {
-            const auto profiles = m_rgbController->GetProfiles();
-
-            if(rgbController.profile().current() < profiles.min || rgbController.profile().current() > profiles.max)
-            {
-                skipField(Origin::REQUEST,QString("RGB keyboard profile=").append(QString::number(rgbController.profile().current())),
-                          QString("range <%1,%2>").arg(profiles.min).arg(profiles.max));
-                rgbController.set_set_request_flags(rgbController.set_request_flags() & ~static_cast<uint32_t>(Request::SET_REQUEST_PROFILE));
-            }
-        }
-
-        if(rgbController.set_request_flags() & Request::SET_REQUEST_BRITNESS)
-        {
-            const auto brightnesses = m_rgbController->GetBrightness();
-
-            if(rgbController.britness().current() < brightnesses.min || rgbController.britness().current() > brightnesses.max)
-            {
-                skipField(Origin::REQUEST,QString("RGB keyboard brightness=").append(QString::number(rgbController.britness().current())),
-                          QString("range <%1,%2>").arg(brightnesses.min).arg(brightnesses.max));
-                rgbController.set_set_request_flags(rgbController.set_request_flags() & ~static_cast<uint32_t>(Request::SET_REQUEST_BRITNESS));
-            }
-        }
+        rgbController = parseMessage<legion::messages::RGBControllerSetRequest>(settableData(data,Origin::REQUEST));
 
         /*
          * Apply profile: always written, the cached value may be old (profile switched by the keyboard)

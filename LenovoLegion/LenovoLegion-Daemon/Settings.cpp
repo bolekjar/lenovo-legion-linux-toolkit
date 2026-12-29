@@ -86,6 +86,7 @@ void SettingsAutomation::load(legion::messages::Automation &automation)
     automation.set_on_battery(m_settings.value("on_battery").toString().toStdString());
     automation.set_low_battery_percent(m_settings.value("low_battery_percent",0).toUInt());
     automation.set_on_low_battery(m_settings.value("on_low_battery").toString().toStdString());
+    automation.set_on_usb_c(m_settings.value("on_usb_c").toString().toStdString());
 
     const int apps = m_settings.beginReadArray("apps");
 
@@ -110,6 +111,7 @@ void SettingsAutomation::save(const legion::messages::Automation &automation)
     m_settings.setValue("on_battery",QString::fromStdString(std::string(automation.on_battery())));
     m_settings.setValue("low_battery_percent",automation.low_battery_percent());
     m_settings.setValue("on_low_battery",QString::fromStdString(std::string(automation.on_low_battery())));
+    m_settings.setValue("on_usb_c",QString::fromStdString(std::string(automation.on_usb_c())));
 
     m_settings.remove("apps");
     m_settings.beginWriteArray("apps",automation.apps_size());

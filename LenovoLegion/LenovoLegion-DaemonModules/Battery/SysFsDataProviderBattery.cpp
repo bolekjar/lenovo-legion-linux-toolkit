@@ -50,6 +50,7 @@ QByteArray SysFsDataProviderBattery::serializeAndGetData()
         if(const auto value = view.manufacturer())     battery.set_manufacturer(value->toStdString());
         if(const auto value = view.modelName())        battery.set_model_name(value->toStdString());
         if(const auto value = view.acOnline())         battery.set_ac_online(*value);
+        if(const auto value = view.usbChargerOnline()) battery.set_usb_c_online(*value);
         if(const auto value = view.energyNow())        battery.set_energy_now(*value);
         if(const auto value = view.energyFull())       battery.set_energy_full(*value);
         if(const auto value = view.energyFullDesign()) battery.set_energy_full_design(*value);

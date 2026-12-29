@@ -97,6 +97,27 @@ void SysFsDriverPowerSuplyBattery0::init()
             }
         }
     }
+
+    /*
+     * USB-C chargers: the power supplies of type USB of the system (not the battery of a device, scope Device)
+     */
+    m_usbNames.clear();
+
+    if(!m_descriptor.isEmpty())
+    {
+        for(const auto& supply : supplies)
+        {
+            if(Module::SysFs::readOptional(supply / "type") == QString("USB") && Module::SysFs::readOptional(supply / "scope") != QString("Device") &&
+               std::filesystem::exists(supply / "online"))
+            {
+                const QString name = QString::fromStdString(supply.filename().string());
+
+                m_usbNames.append(name);
+                m_descriptor[QString(PowerSuplyBattery0::USB_ONLINE).append(name)] = supply / "online";
+                LOG_D(QString("Found USB-C charger: ") + name);
+            }
+        }
+    }
 }
 
 void SysFsDriverPowerSuplyBattery0::handleKernelEvent(const KernelEvent::Event &event)
@@ -112,7 +133,7 @@ void SysFsDriverPowerSuplyBattery0::handleKernelEvent(const KernelEvent::Event &
     /*
      * AC adapter plugged / unplugged: the same notification as a change of the battery
      */
-    if(!m_adapterName.isEmpty() && event.m_sysName == m_adapterName && event.m_action == "change")
+    if(((!m_adapterName.isEmpty() && event.m_sysName == m_adapterName) || m_usbNames.contains(event.m_sysName)) && event.m_action == "change")
     {
         emit kernelEvent({
             .m_driverName = DRIVER_NAME,
@@ -233,6 +254,21 @@ std::optional<bool> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::acOnline(
     const auto online = batteryNumber(m_acOnline);
 
     return online ? std::optional<bool>(*online != 0) : std::nullopt;
+}
+
+std::optional<bool> SysFsDriverPowerSuplyBattery0::PowerSuplyBattery0::usbChargerOnline() const
+{
+    std::optional<bool> result;
+
+    for(const auto& path : m_usbOnline)
+    {
+        if(const auto online = batteryNumber(path))
+        {
+            result = result.value_or(false) || *online != 0;
+        }
+    }
+
+    return result;
 }
 
 }
