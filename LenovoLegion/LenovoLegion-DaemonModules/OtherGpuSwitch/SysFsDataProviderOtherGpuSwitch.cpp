@@ -51,7 +51,7 @@ QByteArray SysFsDataProviderOtherGpuSwitch::serializeAndGetData()
             /*
              * Modes shown, in the order of the radio buttons. The dGPU switched off in the BIOS: the firmware reads
              * Hybrid (G-Sync off, iGPU mode default), the mode is Integrated Only (BIOS); only dGPU only can be set
-             * (known with both parts only). Not back on the bus (a display on the HDMI port in Default): the modes
+             * (known with both parts only). Not back on the bus (a display on an output of the dGPU in Default): the modes
              * stay settable.
              */
             const DgpuPolicy::Absence absence = DgpuPolicy::absence(*m_sysFsDriverManager);

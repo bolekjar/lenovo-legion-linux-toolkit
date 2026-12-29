@@ -281,7 +281,7 @@ SettingsPage {
                         { value: 2, text: "Auto – the discrete GPU off on the battery",
                           tooltip: "On the battery the discrete GPU is switched off: the daemon removes it from the system as soon as no program holds it, the charger brings it back. On the charger it is used on demand, but it stays powered also when no application uses it (the firmware would remove a powered down GPU when the charger is disconnected, which the NVIDIA driver blocks); Default powers it down when idle." },
                         { value: 1, text: "iGPU – the discrete GPU off",
-                          tooltip: "The discrete GPU is switched off: the daemon removes it from the system as soon as no program holds it, at the latest at the next start of the system (before the graphical session opens it). Applications use the integrated GPU only; Default or Auto brings it back at once. Disconnect a display from the HDMI port before switching back to Default: the firmware does not switch the discrete GPU on in Default while a display is connected there." }
+                          tooltip: "The discrete GPU is switched off: the daemon removes it from the system as soon as no program holds it, at the latest at the next start of the system (before the graphical session opens it). Applications use the integrated GPU only; Default or Auto brings it back at once. Disconnect the displays from the outputs of the discrete GPU (HDMI, on many notebooks also USB-C / DisplayPort) before switching back to Default: the firmware does not switch the discrete GPU on in Default while a display is connected there." }
                     ]
 
                     delegate: ThemedRadioButton {
@@ -359,7 +359,8 @@ SettingsPage {
 
         // The discrete GPU did not come back to the PCI bus although it is expected there (dgpu_not_back: Default, Auto on
         // the charger; the daemon scanned the bus again): the firmware does not switch it on in Default while a display is
-        // connected to the HDMI port (wired to the discrete GPU); disconnected, the firmware brings it back at once
+        // connected to an output wired to the discrete GPU (HDMI, often also USB-C / DisplayPort); disconnected, the
+        // firmware brings it back at once
         Rectangle {
             id: dgpuNotBack
 
@@ -392,9 +393,10 @@ SettingsPage {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: "If a display is connected to the HDMI port, disconnect it: the firmware does not switch the "
-                        + "discrete GPU on in Default while a display is connected there (also not after a restart). Once "
-                        + "it is disconnected the GPU comes back at once; then connect the display again."
+                    text: "If a display is connected to an output of the discrete GPU (HDMI, on many notebooks also "
+                        + "USB-C / DisplayPort), disconnect it: the firmware does not switch the discrete GPU on in Default "
+                        + "while a display is connected there (also not after a restart). Once it is disconnected the GPU "
+                        + "comes back at once; then connect the display again."
                 }
             }
         }
