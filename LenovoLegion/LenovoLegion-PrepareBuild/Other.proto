@@ -92,7 +92,8 @@ message GpuSwitchValue
 
     // Read only: the dGPU did not come back to the PCI bus although it is expected there (Dynamic of the BIOS, Default or
     // Auto on the adapter; the PCI bus scanned again): the firmware does not power it in Default while a display is
-    // connected to its port (HDMI, 16IAX10H), disconnected the firmware brings it back at once
+    // connected to an output wired to it (HDMI, often also USB-C / DisplayPort; 16IAX10H), disconnected the firmware
+    // brings it back at once
     optional bool              dgpu_not_back    = 8 [(legion.ui.field) = { widget: HIDDEN }];
 }
 

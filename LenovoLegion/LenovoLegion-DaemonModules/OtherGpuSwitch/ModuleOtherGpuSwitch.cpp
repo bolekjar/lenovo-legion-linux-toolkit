@@ -51,7 +51,8 @@ namespace LenovoLegionDaemon::Kit {
  * scanned again (the dGPU is back), the services are started again (when enabled) SERVICES_DELAY after the dGPU is on
  * the PCI bus: systemd starts them only at the boot (no udev rule), without the dGPU they fail (StartLimitBurst of
  * nvidia-powerd, reset first). Still not on the bus NOT_BACK_DELAY after the rescan (DgpuPolicy::Absence::NOT_BACK: the
- * firmware does not power it in Default while a display is connected to the HDMI port) the user is told (dgpu_not_back)
+ * firmware does not power it in Default while a display is connected to an output wired to it: HDMI, often also
+ * USB-C / DisplayPort) the user is told (dgpu_not_back)
  * until it is back; the firmware brings it back itself once the display is disconnected.
  */
 class ModuleOtherGpuSwitch : public ProviderModule
@@ -496,9 +497,9 @@ private:
 
             if(DgpuPolicy::absence(drivers()) == DgpuPolicy::Absence::NOT_BACK && !m_notBack)
             {
-                LOG_W("The dGPU did not come back to the PCI bus: the firmware does not switch it on while a display is "
-                      "connected to the HDMI port (wired to the dGPU) in Default; disconnect the display, the firmware "
-                      "brings the dGPU back at once");
+                LOG_W("The dGPU did not come back to the PCI bus: the firmware does not switch it on in Default while "
+                      "a display is connected to an output wired to the dGPU (HDMI, often also USB-C / DisplayPort); "
+                      "disconnect the display, the firmware brings the dGPU back at once");
                 setNotBack(true);
             }
         });
