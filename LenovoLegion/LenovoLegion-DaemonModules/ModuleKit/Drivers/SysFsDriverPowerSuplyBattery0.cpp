@@ -145,6 +145,32 @@ void SysFsDriverPowerSuplyBattery0::handleKernelEvent(const KernelEvent::Event &
     }
 
     /*
+     * A USB-C charger added or removed: found again. The kernel registers the power supplies of UCSI later than the
+     * battery, also after the start of the daemon (16IAX10H: about 1 s after it); changed, the automation evaluates its
+     * rules again
+     */
+    const auto usbCharger = [this](const QString& name) {
+        const std::filesystem::path supply = std::filesystem::path(m_path) / name.toStdString();
+
+        return Module::SysFs::readOptional(supply / "type") == QString("USB") && Module::SysFs::readOptional(supply / "scope") != QString("Device");
+    };
+
+    if((event.m_action == "add" && !m_usbNames.contains(event.m_sysName) && usbCharger(event.m_sysName)) ||
+       (event.m_action == "remove" && m_usbNames.contains(event.m_sysName)))
+    {
+        init();
+        validate();
+
+        emit kernelEvent({
+            .m_driverName = DRIVER_NAME,
+            .m_action = SubsystemEvent::Action::CHANGED,
+            .m_DriverSpecificEventType = "changed",
+            .m_DriverSpecificEventValue = {}
+        });
+        return;
+    }
+
+    /*
      * The battery (removed, added: found again), the first battery when none was found yet
      */
     if(event.m_sysName == m_batteryName || (m_batteryName.isEmpty() && event.m_sysName.startsWith("BAT")))

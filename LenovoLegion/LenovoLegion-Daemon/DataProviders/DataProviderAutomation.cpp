@@ -159,17 +159,20 @@ QByteArray DataProviderAutomation::deserializeAndSetData(const QByteArray& data)
               .arg(m_rules.apps_size()));
 
     /*
-     * New rules: the rule of the current state is applied when the automation was switched on or the profile of the
-     * current state changed (a change of another rule, e.g. the battery one on the charger, loads nothing)
+     * New rules: the rule of the current state is applied when the automation was switched on, the profile of the
+     * current state changed or another rule applies now (a profile for USB-C set while it is connected: the battery
+     * rule before); a change of another rule, e.g. the battery one on the charger, loads nothing
      */
-    if(m_rules.enabled() && (!wasEnabled || profileOf(rule) != wasProfile))
+    const QString now = currentRule();
+
+    if(m_rules.enabled() && (!wasEnabled || now != rule || profileOf(now) != wasProfile))
     {
         m_appliedRule.clear();
         evaluate();
     }
     else if(m_rules.enabled() && m_appliedRule.isEmpty())
     {
-        m_appliedRule = rule;
+        m_appliedRule = now;
     }
 
     return serializeAndGetData();
