@@ -76,6 +76,9 @@ HEADERS +=  \
         Modules/ModuleLoader.h \
         Modules/ModuleSettingsStorage.h
 
+# Daemon module API (SDK) headers in the code model of the daemon (the SDK project is TEMPLATE = aux, not compiled)
+HEADERS += $$files($$PWD/../LenovoLegion-DaemonSDK/*.h)
+
 # Daemon module API (SDK) and messages used by modules,
 # hardware is handled by modules (.so) loaded at runtime from modules/ (LenovoLegion-DaemonModules)
 INCLUDEPATH += $$PWD/../LenovoLegion-DaemonSDK \
