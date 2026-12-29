@@ -38,6 +38,37 @@ public:
         setProvider(std::move(provider));
     }
 
+    /*
+     * The USB-C chargers scanned again START_RESCAN after the start: the kernel registers the power supplies of UCSI
+     * during the start of the daemon (16IAX10H), without an event of them later a connected one would stay unknown
+     */
+    void init() override
+    {
+        ProviderModule::init();
+
+        m_rescan = host().addTimer(START_RESCAN,[this] {
+            if(m_rescan.has_value())
+            {
+                host().removeTimer(*m_rescan);
+                m_rescan.reset();
+            }
+
+            drivers().refreshDriver(SysFsDriverPowerSuplyBattery0::DRIVER_NAME);
+            notify(notification(legion::messages::Notification::POWER_SUPPLY_BATTERY0_CHANGE));
+        });
+    }
+
+    void clean() override
+    {
+        if(m_rescan.has_value())
+        {
+            host().removeTimer(*m_rescan);
+            m_rescan.reset();
+        }
+
+        ProviderModule::clean();
+    }
+
 protected:
 
     std::optional<legion::messages::Notification> notificationFor(const SysFsDriver::SubsystemEvent& event) override
@@ -68,6 +99,9 @@ protected:
 
 private:
 
+    static constexpr std::chrono::milliseconds START_RESCAN{5000};
+
+    std::optional<Module::TimerId>          m_rescan;
     SysFsDataProviderBattery*               m_battery     = nullptr;   // owned by the module (setProvider)
     legion::messages::Battery::PowerAdapter m_lastAdapter = legion::messages::Battery::POWER_ADAPTER_UNKNOWN;
 };

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0
 // Battery in the status bar of the window (Shell.qml): icon with the charge level (red / orange when low, green when
 // charging, plug on AC), charge in %, state with the time to full / left; on hover a card with the details (energy,
-// health, power, voltage, cycles, power source, model). Data of BATTERY, read again every refreshInterval ms and on
-// the notifications of the daemon (battery change, AC adapter plugged / unplugged).
+// health, power, voltage, cycles, power source, model). A USB-C charger (without the adapter) is shown by the plug and
+// in the state: the firmware is in the battery mode then (16IAX10H), the battery may still discharge. Data of BATTERY,
+// read again every refreshInterval ms and on the notifications of the daemon (battery change, AC adapter or USB-C
+// charger plugged / unplugged).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -41,6 +43,8 @@ Item {
     readonly property bool   acOnline:    value("ac_online") === true || (value("charge_mode_supported") === true && number("current_charge_mode_value") === 1)
     // Power adapter which can not supply the full power (POWER_ADAPTER_CONNECTED_LOW_WATTAGE, e.g. USB-C)
     readonly property bool   lowWattage:  number("power_adapter") === 3
+    // A USB-C charger connected without the adapter (usb_c_online of the daemon)
+    readonly property bool   usbC:        !acOnline && value("usb_c_online") === true
 
     readonly property real energyNow:    number("energy_now") / 1e6           // Wh
     readonly property real energyFull:   number("energy_full") / 1e6
@@ -62,7 +66,7 @@ Item {
     }
 
     // A low wattage power adapter is shown with the state (status bar and the tool tip)
-    readonly property string stateText: (acOnline && lowWattage ? "Low wattage adapter, " : "") + baseStateText
+    readonly property string stateText: (acOnline && lowWattage ? "Low wattage adapter, " : usbC ? "USB-C charger, " : "") + baseStateText
 
     readonly property string baseStateText: !supported ? "No battery"
         : iconState === "charging" ? (hours >= 0 ? "Charging, " + duration(hours) + " to full" : "Charging")
@@ -199,10 +203,10 @@ Item {
             }
         }
 
-        // Plugged in without charging: plug
+        // Plugged in without charging, or a USB-C charger (also while the battery discharges): plug
         TintedIcon {
             Layout.alignment: Qt.AlignVCenter
-            visible: indicator.iconState === "plugged"
+            visible: indicator.iconState === "plugged" || indicator.usbC
             Layout.preferredWidth: 14
             Layout.preferredHeight: 14
             source: "qrc:/ui/icons/plug.svg"
@@ -303,7 +307,8 @@ Item {
                 Repeater {
                     model: [
                         { label: "Status",       value: indicator.status },
-                        { label: "Power source", value: indicator.acOnline ? (indicator.lowWattage ? "AC adapter (low wattage, the performance is limited)" : "AC adapter") : "Battery" },
+                        { label: "Power source", value: indicator.acOnline ? (indicator.lowWattage ? "AC adapter (low wattage, the performance is limited)" : "AC adapter")
+                                                     : indicator.usbC ? "USB-C charger (the firmware runs in the battery mode, the performance is limited)" : "Battery" },
                         { label: "Energy",       value: indicator.energyFull > 0 ? indicator.energyNow.toFixed(1) + " Wh of " + indicator.energyFull.toFixed(1) + " Wh" : "" },
                         { label: "Health",       value: indicator.health.length > 0 ? indicator.health + " (design " + indicator.energyDesign.toFixed(1) + " Wh)" : "" },
                         { label: "Power",        value: indicator.power > 0 ? indicator.power.toFixed(1) + " W" + (indicator.charging ? " in" : indicator.discharging ? " out" : "") : "" },
