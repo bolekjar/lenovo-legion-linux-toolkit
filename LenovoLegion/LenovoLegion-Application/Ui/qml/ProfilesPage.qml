@@ -47,16 +47,14 @@ SettingsPage {
         ["OtherData", "Device"], ["RGB4ZoneData", "Keyboard"], ["RGBControllerData", "RGB keyboard"], ["PowerStatisticsData", "Statistics"], ["HWMonData", "HW monitor"]
     ]
 
-    // Chips of a saved profile: the label of the group and the saved values in the tool tip (title, "Label: value" lines)
+    // Chips of a saved profile: the label of the group and the saved values in the tool tip (title, "Label: value" lines);
+    // a group without a saved value to show (nothing of it is applied) has no chip
     function contentChips(groups, saved) {
         const ordered = contentLabels.filter(entry => groups.includes(entry[0]))
                         .concat(groups.filter(group => !contentLabels.some(entry => entry[0] === group)).map(group => [group, group]))
 
-        return ordered.map(entry => {
-            const lines = saved[entry[0]] ?? []
-
-            return { text: entry[1], details: lines.length > 0 ? entry[1] + "\n" + lines.join("\n") : "" }
-        })
+        return ordered.filter(entry => (saved[entry[0]] ?? []).length > 0)
+                      .map(entry => ({ text: entry[1], details: entry[1] + "\n" + saved[entry[0]].join("\n") }))
     }
 
     // Data of the presets (other data types than the profiles of the daemon)
