@@ -552,6 +552,10 @@ SettingsPage {
         target: profiles
 
         function onMessageChanged() {
+            // The list of the daemon: the commands of the profiles which do not exist any more removed
+            if (profiles.available && profiles.revision >= 0)
+                appSettings.pruneProfileCommands(page.list.map(profile => profile.name))
+
             if (page.loadedProfile.length === 0)
                 return
 
@@ -694,9 +698,10 @@ SettingsPage {
                 maximumLength: 1000
             }
 
+            // Only for a saved profile (a new one gets its command with Save)
             ThemedButton {
                 text: "Set"
-                enabled: page.enteredName.length > 0 && commandField.text.trim() !== appSettings.profileCommand(page.enteredName).trim()
+                enabled: page.nameExists && commandField.text.trim() !== appSettings.profileCommand(page.enteredName).trim()
                 onClicked: {
                     appSettings.setProfileCommand(page.enteredName, commandField.text)
                     notifications.notify("Profiles", commandField.text.trim().length > 0 ? "Command of '" + page.enteredName + "' set"
@@ -706,7 +711,7 @@ SettingsPage {
                 ThemedToolTip {
                     visible: parent.hovered
                     delay: 500
-                    text: "Sets only the command of the named profile, its saved settings stay. An empty command removes it."
+                    text: "Sets only the command of the named saved profile, its saved settings stay. An empty command removes it. A new profile gets its command with Save."
                 }
             }
 

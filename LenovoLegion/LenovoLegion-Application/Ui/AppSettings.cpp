@@ -206,6 +206,36 @@ void AppSettings::runProfileCommand(const QString &profile, const QString &comma
     });
 }
 
+void AppSettings::pruneProfileCommands(const QStringList &profiles)
+{
+    QSettings settings(profileCommands(),QSettings::IniFormat);
+
+    settings.beginGroup("Commands");
+
+    const QStringList keys = settings.childKeys();
+    bool              removed = false;
+
+    for(const QString& key : keys)
+    {
+        const QString profile = QUrl::fromPercentEncoding(key.toLatin1());
+
+        if(!profiles.contains(profile))
+        {
+            LOG_I(QString("The command of the profile ").append(profile).append(" removed, the profile does not exist any more"));
+            settings.remove(key);
+            removed = true;
+        }
+    }
+
+    settings.endGroup();
+
+    if(removed)
+    {
+        settings.sync();
+        emit changed();
+    }
+}
+
 bool AppSettings::desktopNotifications() const
 {
     if(!QFileInfo::exists(agentOverride()))

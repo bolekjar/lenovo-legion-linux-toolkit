@@ -77,6 +77,12 @@ public:
     Q_INVOKABLE void    runProfileCommand(const QString& profile,const QString& command);
 
     /*
+     * The commands of the profiles which do not exist any more removed (deleted by D-Bus, the command line tool, another
+     * user): a new profile of the same name would take the old command otherwise. Only with the list of the daemon.
+     */
+    Q_INVOKABLE void    pruneProfileCommands(const QStringList& profiles);
+
+    /*
      * Starts the agent of the user now (the status bar, desktop notifications switched on); it exits itself when it is
      * switched off or runs already (its name on the session bus)
      */
