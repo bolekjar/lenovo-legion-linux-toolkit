@@ -219,6 +219,30 @@ SettingsPage {
                            : "Save the profile again (✎, then Save) to keep only what this hardware supports now.")
     }
 
+    // The commands of the user changed (Set, Save, Delete: AppSettings.changed): the chips of the cards again
+    property int commandsRevision: 0
+
+    Connections {
+        target: appSettings
+
+        function onChanged() { page.commandsRevision++ }
+        function onAgentRunningChanged() { page.commandsRevision++ }
+    }
+
+    // Chip of the command of the user (not a part of the profile of the daemon: another user has his own), grayed
+    // while the agent does not run
+    function commandChips(name, revision) {
+        const command = appSettings.profileCommand(name).trim()
+
+        if (command.length === 0)
+            return []
+
+        return [{ text: "▶ My command", own: true, dim: !appSettings.agentRunning,
+                  details: "Run in my session after loading (by the agent):\n" + command
+                           + "\n\nYour command, kept in your settings, not in the profile of the daemon."
+                           + (appSettings.agentRunning ? "" : "\n\n⚠ The agent is not running, the command does not run.") }]
+    }
+
     function automationBadges(name) {
         if (!automationOn)
             return []
@@ -1134,7 +1158,7 @@ SettingsPage {
                     skippedTip: page.settingsTip(modelData.skipped, "⚠ Partly applied at the last load",
                                                  "These settings could not be set at that moment (e.g. on the battery or with some threads switched off). The rest of the profile was applied.",
                                                  "Load the profile again when the condition is gone, or save it again (✎, then Save) to keep the current settings.")
-                    chips: page.contentChips(modelData.contents, modelData.saved)
+                    chips: page.contentChips(modelData.contents, modelData.saved).concat(page.commandChips(modelData.name, page.commandsRevision))
                     accent: theme.accent
                     onLoadClicked: page.load(modelData.name)
                     onEditClicked: page.edit(modelData)
@@ -1395,7 +1419,8 @@ SettingsPage {
                 Repeater {
                     model: card.chips
 
-                    // A chip is a text (presets) or { text, details } (saved profiles: the saved values in the tool tip)
+                    // A chip is a text (presets) or { text, details } (saved profiles: the saved values in the tool tip); the
+                    // command of the user (own) in a color of its own, grayed (dim) while the agent does not run
                     delegate: Rectangle {
                         id: chip
 
@@ -1403,13 +1428,16 @@ SettingsPage {
 
                         readonly property string text:    typeof modelData === "string" ? modelData : modelData.text
                         readonly property string details: typeof modelData === "string" ? "" : modelData.details
+                        readonly property bool   own:     typeof modelData !== "string" && modelData.own === true
+                        readonly property color  tint:    own ? "#58a6ff" : card.accent
 
                         implicitWidth: chipText.implicitWidth + 14
                         implicitHeight: chipText.implicitHeight + 6
                         radius: height / 2
-                        color: Qt.rgba(card.accent.r, card.accent.g, card.accent.b, 0.14)
+                        opacity: typeof modelData !== "string" && modelData.dim === true ? 0.5 : 1
+                        color: Qt.rgba(chip.tint.r, chip.tint.g, chip.tint.b, 0.14)
                         border.width: 1
-                        border.color: Qt.rgba(card.accent.r, card.accent.g, card.accent.b, 0.45)
+                        border.color: Qt.rgba(chip.tint.r, chip.tint.g, chip.tint.b, 0.45)
 
                         HoverHandler {
                             id: chipHover
