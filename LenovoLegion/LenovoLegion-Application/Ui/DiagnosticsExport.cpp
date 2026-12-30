@@ -30,6 +30,9 @@
 #include <QUrl>
 #include <QtConcurrent>
 
+#include <algorithm>
+#include <iterator>
+
 namespace LenovoLegionGui {
 
 namespace {
@@ -127,6 +130,78 @@ QByteArray cpufreq()
         }
 
         text.append('\n');
+    }
+
+    return text;
+}
+
+/*
+ * The CPU as the kernel identifies it: the first CPU of /proc/cpuinfo (family, model, stepping, microcode: the CPU
+ * tables of legion_intel_msr match them, the brand string does not tell them) and the number of the CPUs
+ */
+QByteArray cpuInfo()
+{
+    QByteArray first;
+    int        cpus = 0;
+
+    for(const QByteArray& line : readAll("/proc/cpuinfo").split('\n'))
+    {
+        if(line.startsWith("processor"))
+        {
+            ++cpus;
+        }
+
+        if(cpus == 1)
+        {
+            first.append(line).append('\n');
+        }
+    }
+
+    return QByteArray("CPUs: ").append(QByteArray::number(cpus)).append("\n\n").append(first);
+}
+
+/*
+ * The parameters of the kernel modules of the toolkit (e.g. allow_unverified) and their lines in /etc/modprobe.d
+ */
+QByteArray moduleParameters()
+{
+    static constexpr const char* MODULES[] = { "lenovo_legion", "legion_intel_msr" };
+
+    QByteArray text;
+
+    for(const char* module : MODULES)
+    {
+        const QDir parameters(QString("/sys/module/").append(module).append("/parameters"));
+
+        text.append("### ").append(module).append('\n');
+
+        if(!parameters.exists())
+        {
+            text.append("not loaded\n\n");
+            continue;
+        }
+
+        for(const QString& parameter : parameters.entryList(QDir::Files,QDir::Name))
+        {
+            text.append(parameter.toUtf8()).append('=').append(readAll(parameters.filePath(parameter)).trimmed()).append('\n');
+        }
+
+        text.append('\n');
+    }
+
+    text.append("### /etc/modprobe.d\n");
+
+    const QDir modprobe("/etc/modprobe.d");
+
+    for(const QString& file : modprobe.entryList({ "*.conf" },QDir::Files,QDir::Name))
+    {
+        for(const QByteArray& line : readAll(modprobe.filePath(file)).split('\n'))
+        {
+            if(!line.trimmed().startsWith('#') && std::any_of(std::begin(MODULES),std::end(MODULES),[&line](const char* module) { return line.contains(module); }))
+            {
+                text.append(file.toUtf8()).append(": ").append(line.trimmed()).append('\n');
+            }
+        }
     }
 
     return text;
@@ -253,6 +328,8 @@ DiagnosticsExport::Result DiagnosticsExport::run(const QString &archive, bool in
     add("system/system.txt",commands({ { "uname", { "-a" } }, { "cat", { "/etc/os-release" } }, { "lsmod", {} }, { "lspci", { "-nnk" } },
                                        { "dkms", { "status" } }, { "modinfo", { "-F", "version", "lenovo_legion" } },
                                        { "systemctl", { "is-active", "lenovo-legion-daemon.service", "nvidia-powerd.service" } } }));
+    add("system/cpu.txt",cpuInfo());
+    add("system/module-parameters.txt",moduleParameters());
     add("system/cpufreq.txt",cpufreq());
     add("system/power-supplies.txt",powerSupplies());
 

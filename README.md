@@ -226,7 +226,7 @@ loads the module but does not support a feature simply does not show it.
 Did it work on your notebook? Please open an issue with the output of
 `cat /sys/class/dmi/id/product_family /sys/class/dmi/id/product_name` so that the model can be added to the list.
 For a bug attach the archive of **About → Export Diagnostics…** (logs, settings, the state of all settings, the data
-the kernel module read from the firmware, dmesg, the journal; the serial numbers and the host name are masked), for a new model with **Include firmware tables** (the
+the kernel module read from the firmware, the CPU model and microcode, the parameters of the kernel modules, dmesg, the journal; the serial numbers and the host name are masked), for a new model with **Include firmware tables** (the
 ACPI tables and the WMI descriptions of the BIOS, never the tables with the Windows license).
 
 ## Requirements
