@@ -96,6 +96,23 @@ void AgentApplication::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T>)
     }
 
     /*
+     * RunCommand for the GUI on the session bus of the user. One agent per user: a second one does not get the name and
+     * exits (the notifications and the commands would run twice)
+     */
+    if(!QDBusConnection::sessionBus().registerService(AGENT_SERVICE))
+    {
+        LOG_I(QString("The name ").append(AGENT_SERVICE).append(" on the session bus is taken, another agent runs: exiting (")
+                  .append(QDBusConnection::sessionBus().lastError().message()).append(')'));
+        QTimer::singleShot(0,this,[] { QCoreApplication::exit(0); });
+        return;
+    }
+
+    if(!QDBusConnection::sessionBus().registerObject(AGENT_PATH,this,QDBusConnection::ExportScriptableSlots))
+    {
+        LOG_W(QString("The agent can not be registered on the session bus: ").append(QDBusConnection::sessionBus().lastError().message()));
+    }
+
+    /*
      * The signal of the daemon: also when the daemon starts later or restarts (the match follows the name)
      */
     if(!QDBusConnection::systemBus().connect(SERVICE,PATH,INTERFACE,"Event",this,SLOT(daemonEvent(QString,QString,QString,QString))))
@@ -107,19 +124,6 @@ void AgentApplication::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T>)
                                              SLOT(daemonEventAction(QString,QString,QString,QString,QString,QString))))
     {
         LOG_W(QString("The signal EventAction of the daemon can not be received: ").append(QDBusConnection::systemBus().lastError().message()));
-    }
-
-    /*
-     * RunCommand for the GUI on the session bus of the user (one agent per user: a second one does not get the name)
-     */
-    if(!QDBusConnection::sessionBus().registerService(AGENT_SERVICE))
-    {
-        LOG_W(QString("The name ").append(AGENT_SERVICE).append(" on the session bus is taken (another agent runs?): ")
-                  .append(QDBusConnection::sessionBus().lastError().message()));
-    }
-    else if(!QDBusConnection::sessionBus().registerObject(AGENT_PATH,this,QDBusConnection::ExportScriptableSlots))
-    {
-        LOG_W(QString("The agent can not be registered on the session bus: ").append(QDBusConnection::sessionBus().lastError().message()));
     }
 
     /*

@@ -231,7 +231,7 @@ void AppSettings::setDesktopNotifications(bool value)
          * The system entry applies again; the agent is started now (otherwise at the next login)
          */
         QFile::remove(agentOverride());
-        QProcess::startDetached(QDir(QCoreApplication::applicationDirPath()).filePath("LenovoLegion-Agent"),{});
+        startAgent();
     }
     else
     {
@@ -300,6 +300,11 @@ void AppSettings::setTheme(int value)
     {
         ApplicationSettings::instance()->saveStylesheetTheme(static_cast<ApplicationSettings::ThemeType>(value));
     }
+}
+
+void AppSettings::startAgent()
+{
+    QProcess::startDetached(QDir(QCoreApplication::applicationDirPath()).filePath("LenovoLegion-Agent"),{});
 }
 
 void AppSettings::resetToDefaults()

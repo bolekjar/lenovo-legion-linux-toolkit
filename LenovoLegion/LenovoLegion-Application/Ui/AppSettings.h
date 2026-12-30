@@ -76,6 +76,12 @@ public:
     Q_INVOKABLE void    setProfileCommand(const QString& profile,const QString& command);
     Q_INVOKABLE void    runProfileCommand(const QString& profile,const QString& command);
 
+    /*
+     * Starts the agent of the user now (the status bar, desktop notifications switched on); it exits itself when it is
+     * switched off or runs already (its name on the session bus)
+     */
+    Q_INVOKABLE void startAgent();
+
     Q_INVOKABLE void resetToDefaults();
     Q_INVOKABLE void reconnectDaemon();
 

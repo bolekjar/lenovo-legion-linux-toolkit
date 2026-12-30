@@ -133,6 +133,10 @@ SettingsPage {
                   : !modulesCheck.available ? "The daemon does not report its modules (older version of the daemon)."
                   : page.brokenModules.map(module => module.name + (module.state === 1 ? " failed: " : " not loaded: ") + module.error).join("\n")
                     + "\nDetails are in the log of the daemon." },
+        { name: "Notification agent", ok: appSettings.agentRunning, required: false,
+          okText: "Running: the desktop notifications and the commands of the profiles",
+          failText: !appSettings.desktopNotifications ? "Switched off in Settings (desktop notifications): no desktop notifications, the commands of the profiles do not run."
+                  : "Not running. Start it from the status bar or log in again (it starts at the login, /etc/xdg/autostart/lenovo-legion-agent.desktop)." },
         { name: "Versions", ok: page.daemonConnected && !versionCheck.mismatch, required: false,
           okText: "The application, the daemon and the kernel modules are of one release",
           failText: !page.daemonConnected ? "Unknown, the daemon is not connected." : versionCheck.text }

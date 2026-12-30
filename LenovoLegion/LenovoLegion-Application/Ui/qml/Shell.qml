@@ -461,6 +461,65 @@ Control {
                     }
                 }
 
+                // The agent of the user (desktop notifications, the commands of the profiles): optional, so gray when it
+                // does not run; Start when it is on but not running, Settings when the user switched it off
+                Row {
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 8
+
+                    readonly property bool switchedOff: !appSettings.desktopNotifications
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 10
+                        height: 10
+                        radius: 5
+                        color: appSettings.agentRunning ? "#3fb950" : theme.disabledText
+                    }
+
+                    Label {
+                        id: agentLabel
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: appSettings.agentRunning ? "Agent running" : parent.switchedOff ? "Agent off" : "Agent not running"
+                        color: theme.text
+
+                        HoverHandler { id: agentHover }
+
+                        ThemedToolTip {
+                            visible: agentHover.hovered
+                            delay: 500
+                            text: "The agent shows the desktop notifications and runs the commands of the profiles in your session."
+                                  + (appSettings.agentRunning ? "" : parent.parent.switchedOff ? "\nSwitched off in Settings (desktop notifications)."
+                                                                                              : "\nIt starts at the login; Start runs it now.")
+                        }
+                    }
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !appSettings.agentRunning
+                        text: parent.switchedOff ? "Settings" : "Start"
+                        font.bold: true
+                        font.underline: agentLinkHover.hovered
+                        color: theme.accentHover
+
+                        HoverHandler {
+                            id: agentLinkHover
+
+                            cursorShape: Qt.PointingHandCursor
+                        }
+
+                        TapHandler {
+                            onTapped: {
+                                if (parent.parent.switchedOff)
+                                    shell.currentPage = shell.pages.findIndex(page => page.name === "Settings")
+                                else
+                                    appSettings.startAgent()
+                            }
+                        }
+                    }
+                }
+
                 // Another release of the daemon or of a kernel module: the system was not restarted after an update
                 Row {
                     Layout.alignment: Qt.AlignVCenter
