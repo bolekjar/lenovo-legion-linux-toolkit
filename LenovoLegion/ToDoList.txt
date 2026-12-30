@@ -126,3 +126,16 @@
      charger, another RGB profile each; the automation knows only AC / battery today (a condition "AC by USB-C" would be new).
    - The refresh rate belongs to the compositor (kscreen-doctor on KDE), not to the toolkit: at most an optional user command
      run by the automation on AC / battery (to be decided, the daemon runs as root, the command needs the session of the user).
+23) Known firmware bug, not worked around (decided 2026-12-30, reported in kernel Bug 221142,
+   https://bugzilla.kernel.org/show_bug.cgi?id=221142): on Legion Pro 7 16IAX10H (83F5, BIOS Q7CN83WW, EC 1.80) the UCSI
+   connector 2 (\_SB.UBTC.CR02, typec port1) has no USB port bound. Booted with a USB-C charger connected, the firmware
+   reports a PD partner on it too (online=1, Charging 3.25 A, PD revision 0.0) and never notifies its removal: after the
+   unplug only connector 1 goes offline, ucsi-source-psy-USBC000:002 stays online until a restart (also UPower says
+   on-battery: no). A reload of ucsi_acpi clears it (GET_CONNECTOR_STATUS is correct, only the notification is missing);
+   the ucsi core of the kernel behaves as specified. Booted without USB-C everything is correct.
+   Impact on the toolkit: only the automation rule for USB-C power (with a profile) and the text of the battery icon;
+   the full adapter (Performance / Custom / Extreme, GPU Auto) comes from the firmware (ac_fit) and is not affected.
+   Told in the help (Automatic Switching). Possible later, if the firmware or the kernel is not fixed: a quirk for 83F5
+   ignoring the UCSI connector without a bound USB port (ucsi-source-psy-USBC000:00N -> typec port(N-1), no usb2/usb3/
+   usb4 port link); not a general rule (a power-only USB-C port may have no USB port either). The daemon must not
+   reload ucsi_acpi itself.

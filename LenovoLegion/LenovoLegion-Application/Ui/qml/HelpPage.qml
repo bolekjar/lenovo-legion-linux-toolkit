@@ -302,7 +302,10 @@ battery is at or below a level (on the battery, and on USB-C or a low wattage ad
 never on the full adapter). The daemon does it also without the GUI and when the notebook starts; a profile you load \
 yourself stays until the next change. All rules can be set at any time, the one which applies now is marked ● now; \
 the cards show which rule loads the profile. Performance, Extreme and Custom need the full power adapter: without it \
-the firmware sets Balanced, so they are grayed and not loaded.
+the firmware sets Balanced, so they are grayed and not loaded. Known firmware bug of the Legion Pro 7 16IAX10H: \
+started with a USB-C charger connected, the firmware keeps reporting the USB-C power after the charger is unplugged \
+(a second UCSI connector without a port, also the desktop stays on AC), so the USB-C rule stays until a restart \
+or `sudo modprobe -r ucsi_acpi && sudo modprobe ucsi_acpi`; plugged in after the start it works.
 
 - **Applications** take precedence over the power source (not over the low battery) while they run: an application by its name (`*` allowed), \
 any Steam game, any Wine / Proton application or any game with GameMode, the first matching rule of the list. When \
