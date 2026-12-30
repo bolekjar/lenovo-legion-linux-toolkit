@@ -496,8 +496,10 @@ SettingsPage {
         const name = enteredName, description = descriptionField.text.trim()
         const run = () => {
             if (command("SAVE", name, description, "Profile '" + name + "' saved")) {
+                appSettings.setProfileCommand(name, commandField.text)
                 nameField.text = ""
                 descriptionField.text = ""
+                commandField.text = ""
             }
         }
 
@@ -543,14 +545,17 @@ SettingsPage {
     function remove(name) {
         confirm.ask("Delete Profile", "Delete profile '" + name + "'? This cannot be undone.", "Delete", true, () => {
             // The daemon removes the profile from the rules of the automatic switching too
-            if (command("DELETE", name, "", "Profile '" + name + "' deleted"))
+            if (command("DELETE", name, "", "Profile '" + name + "' deleted")) {
                 automation.reload()
+                appSettings.setProfileCommand(name, "")   // the command of the user goes with it
+            }
         })
     }
 
     function edit(profile) {
         nameField.text = profile.name
         descriptionField.text = profile.description
+        commandField.text = appSettings.profileCommand(profile.name)
         nameField.forceActiveFocus()
     }
 
@@ -577,11 +582,13 @@ SettingsPage {
                 maximumLength: 64
                 onAccepted: if (page.enteredName.length > 0) page.save()
 
-                // Name of an existing profile: its description (not lost by overwriting)
+                // Name of an existing profile: its description and command (not lost by overwriting)
                 onTextChanged: {
                     const profile = page.list.find(item => item.name === text.trim())
                     if (profile !== undefined && descriptionField.text.length === 0)
                         descriptionField.text = profile.description
+                    if (profile !== undefined && commandField.text.length === 0)
+                        commandField.text = appSettings.profileCommand(profile.name)
                 }
             }
 
@@ -609,10 +616,11 @@ SettingsPage {
 
             ThemedButton {
                 text: "Clear"
-                visible: nameField.text.length > 0 || descriptionField.text.length > 0
+                visible: nameField.text.length > 0 || descriptionField.text.length > 0 || commandField.text.length > 0
                 onClicked: {
                     nameField.text = ""
                     descriptionField.text = ""
+                    commandField.text = ""
                 }
             }
 
@@ -630,6 +638,85 @@ SettingsPage {
                     text: "Saves the current settings of the hardware: power profile, power limits, fan curve, CPU and GPU settings.\nThe daemon applies the profiles, they work without this application too."
                 }
             }
+        }
+
+        // A command of the user after the profile is loaded (the agent runs it in the session, e.g. the refresh rate of the
+        // display); kept by the GUI in the settings of the user, not in the profile of the daemon. Set changes only the
+        // command of the named profile (the saved settings stay), Save sets it with the profile.
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Label {
+                text: "Command"
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: "Run in my session after the profile is loaded (by the automation, this page, D-Bus or the command line tool), also once after the login for the active profile. "
+                          + "It runs as you by /bin/sh -c; LEGION_PROFILE and LEGION_REASON tell the profile and why. Kept in your settings, not in the profile of the daemon.\n\n"
+                          + "Examples, the refresh rate of the display:\n"
+                          + "KDE: kscreen-doctor output.eDP-1.mode.2560x1600@60\n"
+                          + "Hyprland: hyprctl keyword monitor eDP-1,2560x1600@60,auto,1\n"
+                          + "GNOME: gnome-randr modify eDP-1 --rate 60 (an extra tool)"
+                }
+            }
+
+            ThemedTextField {
+                id: commandField
+
+                Layout.fillWidth: true
+                placeholderText: "Optional, run in my session after loading, e.g. kscreen-doctor output.eDP-1.mode.2560x1600@60"
+                maximumLength: 1000
+            }
+
+            ThemedButton {
+                text: "Set"
+                enabled: page.enteredName.length > 0 && commandField.text.trim() !== appSettings.profileCommand(page.enteredName).trim()
+                onClicked: {
+                    appSettings.setProfileCommand(page.enteredName, commandField.text)
+                    notifications.notify("Profiles", commandField.text.trim().length > 0 ? "Command of '" + page.enteredName + "' set"
+                                                                                          : "Command of '" + page.enteredName + "' removed", "success")
+                }
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: "Sets only the command of the named profile, its saved settings stay. An empty command removes it."
+                }
+            }
+
+            // Run by the agent: the same code and environment as after a load of the profile
+            ThemedButton {
+                text: "Run now"
+                enabled: commandField.text.trim().length > 0 && appSettings.agentRunning
+                onClicked: appSettings.runProfileCommand(page.enteredName, commandField.text)
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: "The agent runs the command now, the same as after a load of the profile; a failure is a desktop notification."
+                }
+            }
+        }
+
+        Connections {
+            target: appSettings
+
+            function onProfileCommandStarted(profile, error) {
+                notifications.notify("Profiles", error.length === 0 ? "Command started by the agent" : "Command not started: " + error,
+                                     error.length === 0 ? "success" : "warning")
+            }
+        }
+
+        // The agent runs the commands: not running, they do not run
+        Label {
+            Layout.fillWidth: true
+            visible: commandField.text.trim().length > 0 && !appSettings.agentRunning
+            text: "⚠ The agent is not running" + (appSettings.desktopNotifications ? "" : " (switched off: Settings, desktop notifications)")
+                  + ": the commands do not run after a profile is loaded."
+            color: theme.modified
+            wrapMode: Text.Wrap
         }
 
         // Existing name: the profile is overwritten

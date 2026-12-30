@@ -1,7 +1,7 @@
 TEMPLATE = app
 TARGET = $${APPLICATION_NAME}
 
-QT       += core gui widgets network qml quick quickwidgets quickcontrols2 concurrent
+QT       += core gui widgets network qml quick quickwidgets quickcontrols2 concurrent dbus
 
 CONFIG += c++20 link_pkgconfig
 PKGCONFIG += protobuf

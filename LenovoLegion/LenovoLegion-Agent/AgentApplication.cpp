@@ -31,6 +31,8 @@
 #include <QJsonArray>
 #include <QFileInfo>
 #include <QSettings>
+#include <QProcessEnvironment>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QVariantMap>
@@ -103,6 +105,34 @@ void AgentApplication::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T>)
     {
         LOG_W(QString("The signal EventAction of the daemon can not be received: ").append(QDBusConnection::systemBus().lastError().message()));
     }
+
+    /*
+     * RunCommand for the GUI on the session bus of the user (one agent per user: a second one does not get the name)
+     */
+    if(!QDBusConnection::sessionBus().registerService(AGENT_SERVICE))
+    {
+        LOG_W(QString("The name ").append(AGENT_SERVICE).append(" on the session bus is taken (another agent runs?): ")
+                  .append(QDBusConnection::sessionBus().lastError().message()));
+    }
+    else if(!QDBusConnection::sessionBus().registerObject(AGENT_PATH,this,QDBusConnection::ExportScriptableSlots))
+    {
+        LOG_W(QString("The agent can not be registered on the session bus: ").append(QDBusConnection::sessionBus().lastError().message()));
+    }
+
+    /*
+     * A profile loaded: its command (also when the daemon starts later or restarts)
+     */
+    if(!QDBusConnection::systemBus().connect(SERVICE,PATH,PROFILES,"ProfileLoaded",this,SLOT(profileLoaded(QString,QString,QStringList))))
+    {
+        LOG_W(QString("The signal ProfileLoaded of the daemon can not be received: ").append(QDBusConnection::systemBus().lastError().message()));
+    }
+
+    QTimer::singleShot(LOGIN_COMMAND_MS,this,[this] {
+        if(QDBusConnection::systemBus().interface()->isServiceRegistered(SERVICE))
+        {
+            runLoginCommand();
+        }
+    });
 
     /*
      * The daemon not running: its name on the system bus, the state of the service by systemd; at the login after
@@ -225,6 +255,132 @@ void AgentApplication::actionInvoked(uint id, const QString &key)
     runAction(it.value());
 }
 
+QString AgentApplication::profileCommand(const QString &name)
+{
+    const QSettings settings(QDir(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)).filePath(PROFILE_COMMANDS),QSettings::IniFormat);
+
+    // The name percent encoded (the same as the GUI): "/" would be a group of QSettings
+    return settings.value(QString("Commands/").append(QString::fromLatin1(QUrl::toPercentEncoding(name)))).toString().trimmed();
+}
+
+void AgentApplication::profileLoaded(const QString &name, const QString &reason, const QStringList &)
+{
+    runProfileCommand(name,reason);
+}
+
+void AgentApplication::runLoginCommand()
+{
+    if(m_loginCommandDone)
+    {
+        return;
+    }
+
+    m_loginCommandDone = true;
+
+    QDBusMessage get = QDBusMessage::createMethodCall(SERVICE,PATH,"org.freedesktop.DBus.Properties","Get");
+
+    get << QString(PROFILES) << QString("ActiveProfile");
+
+    const QDBusReply<QDBusVariant> active = QDBusConnection::systemBus().call(get);
+
+    if(!active.isValid())
+    {
+        LOG_W(QString("The active profile of the daemon can not be read: ").append(active.error().message()));
+        return;
+    }
+
+    const QString name = active.value().variant().toString();
+
+    if(!name.isEmpty())
+    {
+        runProfileCommand(name,"login");
+    }
+}
+
+void AgentApplication::runProfileCommand(const QString &name, const QString &reason)
+{
+    if(const QString command = profileCommand(name); !command.isEmpty())
+    {
+        runCommand(name,reason,command);
+    }
+}
+
+QString AgentApplication::RunCommand(const QString &profile, const QString &command)
+{
+    return runCommand(profile,"run now",command.trimmed());
+}
+
+QString AgentApplication::runCommand(const QString &name, const QString &reason, const QString &command)
+{
+    if(command.isEmpty())
+    {
+        return "the command is empty";
+    }
+
+    if(m_commands.contains(name))
+    {
+        LOG_W(QString("The command of the profile ").append(name).append(" still runs, not started again"));
+        return "the command of the profile still runs";
+    }
+
+    auto* process = new QProcess(this);
+
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("LEGION_PROFILE",name);
+    environment.insert("LEGION_REASON",reason);
+    process->setProcessEnvironment(environment);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+
+    m_commands.insert(name,process);
+
+    const auto failed = [this,name](const QString& text) {
+        LOG_W(QString("The command of the profile ").append(name).append(" failed: ").append(text));
+
+        if(categoryEnabled("profile-command"))
+        {
+            showNotification("warning",QString("Command of the profile ").append(name).append(" failed"),text,"event/profile-command",10000);
+        }
+    };
+
+    connect(process,&QProcess::finished,this,[this,name,process,failed](int code,QProcess::ExitStatus status) {
+        const QString output = QString::fromUtf8(process->readAll()).trimmed();
+        const QString last   = output.section('\n',-1);
+
+        if(status != QProcess::NormalExit || code != 0)
+        {
+            failed(QString(status != QProcess::NormalExit ? "it crashed" : QString("exit %1").arg(code)).append(last.isEmpty() ? QString() : QString(": ").append(last)));
+        }
+        else
+        {
+            LOG_I(QString("The command of the profile ").append(name).append(" ended"));
+        }
+
+        m_commands.remove(name);
+        process->deleteLater();
+    });
+
+    connect(process,&QProcess::errorOccurred,this,[this,name,process,failed](QProcess::ProcessError error) {
+        if(error != QProcess::FailedToStart)
+        {
+            return;
+        }
+
+        failed(process->errorString());
+        m_commands.remove(name);
+        process->deleteLater();
+    });
+
+    QTimer::singleShot(COMMAND_LONG_MS,process,[name] {
+        LOG_W(QString("The command of the profile ").append(name).append(" still runs after %1 s").arg(COMMAND_LONG_MS / 1000));
+    });
+
+    LOG_I(QString("Running the command of the profile ").append(name).append(" (").append(reason).append("): ").append(command));
+
+    process->start("/bin/sh",{ "-c", command });
+
+    return {};
+}
+
 void AgentApplication::runAction(const QString &action)
 {
     if(!action.startsWith("power-profile:"))
@@ -269,6 +425,9 @@ void AgentApplication::daemonRegistered()
     m_daemonCheck.stop();
 
     checkVersions();
+
+    // The daemon started after the login: the command of its active profile once
+    runLoginCommand();
 
     if(m_daemonDown)
     {

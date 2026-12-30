@@ -634,6 +634,7 @@ SettingsPage {
                     { category: "key-lock",   title: "Touchpad and Windows key",  description: "Their keys enabled or disabled them." },
                     { category: "logo",       title: "Logo light",                description: "The key of the logo light." },
                     { category: "profile",    title: "Automatic profiles",        description: "A profile loaded by the automatic switching." },
+                    { category: "profile-command", title: "Profile commands failed", description: "The command of a profile (Profiles, Command) did not start or ended with an error." },
                     { category: "adapter",    title: "Low wattage power adapter", description: "The performance of the notebook is limited." },
                     { category: "charger",    title: "Power adapter",             description: "Connected or disconnected (the desktop usually tells it itself)." }
                 ]

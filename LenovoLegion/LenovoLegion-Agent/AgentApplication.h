@@ -16,6 +16,7 @@
 #include <QTimer>
 
 class QDBusServiceWatcher;
+class QProcess;
 class QDBusError;
 
 namespace LenovoLegionAgent {
@@ -35,6 +36,14 @@ namespace LenovoLegionAgent {
  * user switches it off by the standard override ~/.config/autostart/lenovo-legion-agent.desktop with Hidden=true (the
  * switch in the Settings of the GUI): the agent then exits / shows nothing.
  *
+ * Commands of the profiles: after a profile is loaded (the signal ProfileLoaded of the daemon: the automation, the GUI,
+ * D-Bus, the command line tool) the agent runs the command the user set for it (PROFILE_COMMANDS of the user, never
+ * of the daemon: another user of the group legion can not set it), e.g. the refresh rate of the display
+ * (kscreen-doctor, hyprctl). It runs in the session of the user by /bin/sh -c without waiting; the name of the profile
+ * and the reason are only in the environment (LEGION_PROFILE, LEGION_REASON), never in the command. A failure is told
+ * (category profile-command); a command of the profile still running is not started again (never killed). After the
+ * login the command of the active profile runs once (the daemon loaded it before the session).
+ *
  * It also tells when the daemon is not running: its name left the system bus and did not come back in DAEMON_RESTART_MS
  * (a restart), the service is not active by systemd (stopped, failed). The notification stays until the daemon runs
  * again, then "runs again" replaces it. Checked also after DAEMON_START_MS at the login, together with the releases of the
@@ -49,6 +58,7 @@ class AgentApplication : public QCoreApplication,
                          public bj::framework::ApplicationInterface
 {
     Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface","io.github.bolekjar.LenovoLegion.Agent")
 
 public:
 
@@ -63,6 +73,21 @@ public:
     static constexpr const char* const PATH      = "/io/github/bolekjar/LenovoLegion";
     static constexpr const char* const INTERFACE = "io.github.bolekjar.LenovoLegion.Notifications";
     static constexpr const char* const POWER     = "io.github.bolekjar.LenovoLegion.Power";
+    static constexpr const char* const PROFILES  = "io.github.bolekjar.LenovoLegion.Profiles";
+
+    /*
+     * Commands of the profiles of the user: [Commands] <percent encoded profile name>=<command>, written by the GUI
+     * (AppSettings::profileCommand)
+     */
+    static constexpr const char* const PROFILE_COMMANDS   = "LenovoLegion/profile-commands.conf";
+    static constexpr int               LOGIN_COMMAND_MS   = 3000;    // the command of the active profile after the login
+
+    /*
+     * The agent on the session bus of the user (one agent per user): RunCommand of the GUI (Run now)
+     */
+    static constexpr const char* const AGENT_SERVICE = "io.github.bolekjar.LenovoLegion.Agent";
+    static constexpr const char* const AGENT_PATH    = "/io/github/bolekjar/LenovoLegion/Agent";
+    static constexpr int               COMMAND_LONG_MS    = 30000;   // a command still running is logged
     static constexpr int               ACTION_TIMEOUT_MS = 15000;   // a notification with a button
 
     static constexpr const char* const AUTOSTART = "lenovo-legion-agent.desktop";
@@ -109,6 +134,15 @@ private:
 
     void signalEventHandler(int signal) noexcept;
 
+public slots:
+
+    /*
+     * D-Bus (session bus, AGENT_SERVICE): runs the command now as after a load of the profile (the button Run now of
+     * the GUI, also a command not set yet; LEGION_REASON "run now"), the result as then (a failure is a notification).
+     * Empty when it started, otherwise why not (an empty command, the command of the profile still runs).
+     */
+    Q_SCRIPTABLE QString RunCommand(const QString& profile,const QString& command);
+
 private slots:
 
     /*
@@ -125,6 +159,11 @@ private slots:
      * Signal ActionInvoked of the notification server: the button of a notification with an action
      */
     void actionInvoked(uint id,const QString& key);
+
+    /*
+     * Signal ProfileLoaded of the daemon: the command of the profile
+     */
+    void profileLoaded(const QString& name,const QString& reason,const QStringList& skipped);
 
     void daemonUnregistered();
     void daemonRegistered();
@@ -172,6 +211,26 @@ private:
                           const QString& action = {},const QString& label = {});
 
     /*
+     * The command of the profile (PROFILE_COMMANDS), empty without one
+     */
+    static QString profileCommand(const QString& name);
+
+    /*
+     * Runs the command of the profile (PROFILE_COMMANDS), nothing without one
+     */
+    void runProfileCommand(const QString& name,const QString& reason);
+
+    /*
+     * Runs a command for the profile: empty when it started, otherwise why not (empty, it still runs)
+     */
+    QString runCommand(const QString& name,const QString& reason,const QString& command);
+
+    /*
+     * Once after the login, when the daemon runs: the command of its active profile
+     */
+    void runLoginCommand();
+
+    /*
      * The action of a button: "power-profile:<name>" sets the power profile (Power.SetPowerProfile of the daemon)
      */
     void runAction(const QString& action);
@@ -205,6 +264,8 @@ private:
     QTimer                m_daemonCheck;
     bool                  m_daemonDown = false;
     bool                  m_versionsTold = false;
+    bool                  m_loginCommandDone = false;
+    QHash<QString,QProcess*> m_commands;   // the running command of a profile
 };
 
 }

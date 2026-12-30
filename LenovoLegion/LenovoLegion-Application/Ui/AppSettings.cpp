@@ -12,14 +12,31 @@
 #include <Core/LoggerHolder.h>
 
 #include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QProcessEnvironment>
+#include <QUrl>
 
 namespace LenovoLegionGui {
+
+namespace {
+
+// The agent of the user on the session bus (AgentApplication::AGENT_SERVICE)
+constexpr const char* AGENT_SERVICE   = "io.github.bolekjar.LenovoLegion.Agent";
+constexpr const char* AGENT_PATH      = "/io/github/bolekjar/LenovoLegion/Agent";
+constexpr const char* AGENT_INTERFACE = "io.github.bolekjar.LenovoLegion.Agent";
+
+}
 
 std::function<void ()> AppSettings::s_reconnect;
 
@@ -31,6 +48,22 @@ AppSettings::AppSettings(QObject *parent) :
      */
     connect(ApplicationSettings::instance(),&ApplicationSettings::settingChanged,this,&AppSettings::changed);
     connect(ApplicationSettings::instance(),&ApplicationSettings::themeChanged,this,&AppSettings::changed);
+
+    /*
+     * The agent on the session bus: started, stopped
+     */
+    auto* agent = new QDBusServiceWatcher(AGENT_SERVICE,QDBusConnection::sessionBus(),
+                                          QDBusServiceWatcher::WatchForRegistration | QDBusServiceWatcher::WatchForUnregistration,this);
+
+    connect(agent,&QDBusServiceWatcher::serviceRegistered,this,&AppSettings::agentRunningChanged);
+    connect(agent,&QDBusServiceWatcher::serviceUnregistered,this,&AppSettings::agentRunningChanged);
+}
+
+bool AppSettings::agentRunning() const
+{
+    const QDBusConnection bus = QDBusConnection::sessionBus();
+
+    return bus.isConnected() && bus.interface()->isServiceRegistered(AGENT_SERVICE);
 }
 
 bool AppSettings::startMinimized() const
@@ -81,6 +114,17 @@ QString agentOverride()
 
 namespace {
 
+QString profileCommands()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)).filePath("LenovoLegion/profile-commands.conf");
+}
+
+// The name of the profile percent encoded (the same as the agent): "/" would be a group of QSettings
+QString profileCommandKey(const QString& profile)
+{
+    return QString("Commands/").append(QString::fromLatin1(QUrl::toPercentEncoding(profile)));
+}
+
 QString notificationSettings()
 {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)).filePath("LenovoLegion/notifications.conf");
@@ -108,6 +152,58 @@ void AppSettings::setNotificationEnabled(const QString &category, bool value)
     settings.sync();
 
     emit changed();
+}
+
+QString AppSettings::profileCommand(const QString &profile) const
+{
+    const QSettings settings(profileCommands(),QSettings::IniFormat);
+
+    return settings.value(profileCommandKey(profile)).toString();
+}
+
+void AppSettings::setProfileCommand(const QString &profile, const QString &command)
+{
+    if(profile.isEmpty() || command.trimmed() == profileCommand(profile).trimmed())
+    {
+        return;
+    }
+
+    QSettings settings(profileCommands(),QSettings::IniFormat);
+
+    if(command.trimmed().isEmpty())
+    {
+        settings.remove(profileCommandKey(profile));
+    }
+    else
+    {
+        settings.setValue(profileCommandKey(profile),command.trimmed());
+    }
+
+    settings.sync();
+
+    emit changed();
+}
+
+void AppSettings::runProfileCommand(const QString &profile, const QString &command)
+{
+    if(!agentRunning())
+    {
+        emit profileCommandStarted(profile,"the agent is not running (Settings, desktop notifications), the commands do not run");
+        return;
+    }
+
+    QDBusMessage call = QDBusMessage::createMethodCall(AGENT_SERVICE,AGENT_PATH,AGENT_INTERFACE,"RunCommand");
+
+    call << profile << command;
+
+    auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call),this);
+
+    connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,profile](QDBusPendingCallWatcher* pending) {
+        const QDBusPendingReply<QString> reply = *pending;
+
+        emit profileCommandStarted(profile,reply.isError() ? reply.error().message() : reply.value());
+        pending->deleteLater();
+    });
 }
 
 bool AppSettings::desktopNotifications() const

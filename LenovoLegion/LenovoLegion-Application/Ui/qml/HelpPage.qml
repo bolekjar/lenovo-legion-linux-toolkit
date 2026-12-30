@@ -307,6 +307,14 @@ started with a USB-C charger connected, the firmware keeps reporting the USB-C p
 (a second UCSI connector without a port, also the desktop stays on AC), so the USB-C rule stays until a restart \
 or `sudo modprobe -r ucsi_acpi && sudo modprobe ucsi_acpi`; plugged in after the start it works.
 
+- **Command** of a profile (optional, in the save form) runs in your session after the profile is loaded (by the \
+automatic switching, this page, D-Bus or the command line tool) and once after the login for the active profile, \
+e.g. the refresh rate of the display (`kscreen-doctor output.eDP-1.mode.2560x1600@60` on KDE, `hyprctl keyword \
+monitor ...` on Hyprland). The agent runs it as you by `/bin/sh -c` (`LEGION_PROFILE` and `LEGION_REASON` tell the \
+profile and why); it is kept in your settings, not in the profile of the daemon, so another user can not set it. \
+**Set** changes only the command, **Run now** lets the agent run it the same way; a failure is a desktop \
+notification. Without the agent running (desktop notifications switched off) the commands do not run.
+
 - **Applications** take precedence over the power source (not over the low battery) while they run: an application by its name (`*` allowed), \
 any Steam game, any Wine / Proton application or any game with GameMode, the first matching rule of the list. When \
 it exits (after 5 s) the power rule applies again, without it the state before the application. A profile which \

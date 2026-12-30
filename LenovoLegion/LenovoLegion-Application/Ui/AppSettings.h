@@ -31,6 +31,9 @@ class AppSettings : public QObject
     // for the user by the standard override ~/.config/autostart/lenovo-legion-agent.desktop (Hidden=true)
     Q_PROPERTY(bool desktopNotifications READ desktopNotifications WRITE setDesktopNotifications NOTIFY changed)
 
+    // The agent of the user runs (its name on the session bus): it runs the commands of the profiles
+    Q_PROPERTY(bool agentRunning READ agentRunning NOTIFY agentRunningChanged)
+
     // ApplicationSettings::ThemeType: 0 no theme, 1 white, 2 gray, 3 dark
     Q_PROPERTY(int  theme          READ theme          WRITE setTheme          NOTIFY changed)
 
@@ -44,6 +47,7 @@ public:
     bool traceLogging() const;
     int  theme() const;
     bool desktopNotifications() const;
+    bool agentRunning() const;
 
     void setStartMinimized(bool value);
     void setMinimizeToTray(bool value);
@@ -60,6 +64,18 @@ public:
     Q_INVOKABLE bool notificationEnabled(const QString& category) const;
     Q_INVOKABLE void setNotificationEnabled(const QString& category,bool value);
 
+    /*
+     * Commands of the profiles of the user, run by the agent after a profile is loaded:
+     * ~/.config/LenovoLegion/profile-commands.conf, [Commands] <percent encoded profile name>=<command>
+     * (AgentApplication::PROFILE_COMMANDS, written only by the GUI, read by the agent before every run); an empty
+     * command removes it. runProfileCommand asks the agent to run a command now (the button "Run now", also before it
+     * is set): the same code and environment as after a load of the profile, the answer by profileCommandStarted
+     * (empty error = started; the result is a notification of the agent as then).
+     */
+    Q_INVOKABLE QString profileCommand(const QString& profile) const;
+    Q_INVOKABLE void    setProfileCommand(const QString& profile,const QString& command);
+    Q_INVOKABLE void    runProfileCommand(const QString& profile,const QString& command);
+
     Q_INVOKABLE void resetToDefaults();
     Q_INVOKABLE void reconnectDaemon();
 
@@ -71,6 +87,8 @@ public:
 signals:
 
     void changed();
+    void agentRunningChanged();
+    void profileCommandStarted(const QString& profile,const QString& error);
 
 private:
 
