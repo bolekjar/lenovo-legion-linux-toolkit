@@ -156,6 +156,9 @@ fn monitor(daemon: &Daemon) -> Result<(), Error> {
         let line = match member.as_str() {
             "Event" => body.deserialize::<(String, String, String, String)>()
                 .map(|(category, kind, title, text)| format!("Event\t{category}\t{kind}\t{title}\t{text}")),
+            // The buttons: the pairs action, label
+            "EventAction" => body.deserialize::<(String, String, String, String, Vec<String>)>()
+                .map(|(category, kind, title, text, actions)| format!("EventAction\t{category}\t{kind}\t{title}\t{text}\t{}", actions.join("; "))),
             "Notify" => continue,   // the same as Event (older clients)
             "ProfileLoaded" => body.deserialize::<(String, String, Vec<String>)>()
                 .map(|(name, reason, skipped)| format!("ProfileLoaded\t{name}\t{reason}\t{}", skipped.join("; "))),

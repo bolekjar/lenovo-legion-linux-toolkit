@@ -39,6 +39,12 @@ namespace LenovoLegionDaemon {
 namespace {
 
 /*
+ * The active profile left by the change of the power mode: POWER_MODE_CHANGED_EXTERNALLY comes EXTERNAL_SETTLE (3 s)
+ * after the change of the power mode (ModulePowerProfile)
+ */
+constexpr std::chrono::milliseconds PROFILE_LEFT_WINDOW{10000};
+
+/*
  * Name of a power profile on D-Bus: the value without its prefix, lower case (POWER_PROFILE_QUIET -> "quiet")
  */
 QString powerProfileName(int value)
@@ -358,16 +364,27 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
     {
         /*
          * Another program set the power mode: told with the previous one offered again (a category of its own: the user
-         * may switch off the short events of Fn+Q and still want this one)
+         * may switch off the short events of Fn+Q and still want this one). The active profile which the change left
+         * is offered first: the mode alone does not bring the rest of the profile back
          */
         const QString current  = powerProfileName(static_cast<int>(notification.power_mode()));
         const QString previous = powerProfileName(static_cast<int>(notification.previous_power_mode()));
+        const QString profile  = DaemonSettingsManager::getInstance().profileLeftByPowerMode(PROFILE_LEFT_WINDOW);
 
         m_powerProfile = powerProfile();
 
-        emit userEventAction("power-mode-external","warning","Power mode changed by another program",
-                             QString("%1 (was %2): not by Lenovo Legion Linux Toolkit or Fn+Q").arg(displayName(current),displayName(previous)),
-                             QString("power-profile:").append(previous),QString("Set %1 again").arg(displayName(previous)));
+        QString     text = QString("%1 (was %2): not by Lenovo Legion Linux Toolkit or Fn+Q").arg(displayName(current),displayName(previous));
+        QStringList actions;
+
+        if(!profile.isEmpty())
+        {
+            text.append(QString(", profile %1 left").arg(profile));
+            actions << QString("profile:").append(profile) << QString("Load %1 again").arg(profile);
+        }
+
+        actions << QString("power-profile:").append(previous) << QString("Set %1 again").arg(displayName(previous));
+
+        emit userEventAction("power-mode-external","warning","Power mode changed by another program",text,actions);
         break;
     }
     case Notification::KEYBOARD_FOUR_ZONE_CHANGED:

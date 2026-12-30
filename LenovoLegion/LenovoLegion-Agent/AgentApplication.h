@@ -24,8 +24,9 @@ namespace LenovoLegionAgent {
 /*
  * Notification agent of a user session: LenovoLegion-Daemon (root, system bus) tells what the user should see by the
  * D-Bus signal io.github.bolekjar.LenovoLegion.Notifications.Event(category, kind, title, text); the agent shows it as a
- * notification of the desktop (org.freedesktop.Notifications on the session bus); EventAction(…, action, label) adds a
- * button (power-mode-external: the previous power mode set again by Power.SetPowerProfile). A notification of the same category
+ * notification of the desktop (org.freedesktop.Notifications on the session bus); EventAction(…, actions) adds the
+ * buttons (power-mode-external: the profile which the change left loaded again by Profiles.Load, the previous power
+ * mode set again by Power.SetPowerProfile). A notification of the same category
  * replaces the previous one while it is shown (several automatic profile loads in a row show the last one; a closed or
  * expired one is not replaced, KDE Plasma would only update it in its history without a popup). The changes made by
  * the keys or the firmware (power mode, keyboard lighting, camera, …) are short and transient (not kept by the
@@ -155,9 +156,9 @@ private slots:
     void daemonEvent(const QString& category,const QString& kind,const QString& title,const QString& text);
 
     /*
-     * Signal EventAction of the daemon: the notification with a button (action "power-profile:<name>")
+     * Signal EventAction of the daemon: the notification with the buttons (actions the pairs action, label)
      */
-    void daemonEventAction(const QString& category,const QString& kind,const QString& title,const QString& text,const QString& action,const QString& label);
+    void daemonEventAction(const QString& category,const QString& kind,const QString& title,const QString& text,const QStringList& actions);
 
     /*
      * Signal ActionInvoked of the notification server: the button of a notification with an action
@@ -209,10 +210,11 @@ private:
 
     /*
      * A notification of the desktop, replaces the previous one of the key; timeout 0 = until it is replaced or closed;
-     * transient: not kept by the notification server (its history)
+     * transient: not kept by the notification server (its history); actions: the pairs action, label of the buttons
+     * (the action is the key of the button)
      */
     void showNotification(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout,bool transient = false,
-                          const QString& action = {},const QString& label = {});
+                          const QStringList& actions = {});
 
     /*
      * The command of the profile (PROFILE_COMMANDS), empty without one
@@ -235,7 +237,8 @@ private:
     void runLoginCommand();
 
     /*
-     * The action of a button: "power-profile:<name>" sets the power profile (Power.SetPowerProfile of the daemon)
+     * The action of a button: "profile:<name>" loads the profile (Profiles.Load of the daemon), "power-profile:<name>"
+     * sets the power profile (Power.SetPowerProfile of the daemon)
      */
     void runAction(const QString& action);
 
@@ -244,7 +247,7 @@ private:
      * transient one: it is out of date then)
      */
     void notificationFailed(const QString& kind,const QString& title,const QString& text,const QString& key,int timeout,bool transient,
-                            const QString& action,const QString& label,const QDBusError& error);
+                            const QStringList& actions,const QDBusError& error);
 
 private:
 
@@ -255,13 +258,12 @@ private:
         QString text;
         int     timeout = 0;
         qint64  since   = 0;   // QDateTime::currentMSecsSinceEpoch
-        QString action;
-        QString label;
+        QStringList actions;
     };
 
 private:
     QHash<QString,uint>    m_ids;     // the last notification of a key
-    QHash<uint,QString>    m_actions; // the action of a shown notification with a button
+    QHash<uint,QStringList> m_actions; // the actions of a shown notification with buttons
     QHash<QString,Pending> m_pending; // waiting for the notification server, the last one of a key
     QDBusServiceWatcher*   m_notificationsWatcher = nullptr;
     QDBusServiceWatcher*  m_daemonWatcher = nullptr;

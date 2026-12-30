@@ -482,6 +482,10 @@ void DaemonSettingsManager::setActiveProfile(const QString &name)
     m_activeProfile = name;
     SettingsProfiles().setActive(name);
 
+    if (!name.isEmpty()) {
+        m_leftByPowerMode.clear();
+    }
+
     if (m_activeChanged) {
         m_activeChanged();
     }
@@ -543,8 +547,23 @@ void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManag
     if (!differencer.Compare(*profile,*current)) {
         LOG_D(QString("DaemonSettingsManager - ").append(module.info().name).append(" does not match the active profile ").append(active)
               .append(": ").append(QString::fromStdString(differences).simplified().left(300)));
+
+        if (module.m_dataType == legion::messages::DataType::POWER_PROFILE && !active.startsWith("__")) {
+            m_leftByPowerMode = active;
+            m_leftAt          = std::chrono::steady_clock::now();
+        }
+
         setActiveProfile({});
     }
+}
+
+QString DaemonSettingsManager::profileLeftByPowerMode(std::chrono::milliseconds within) const
+{
+    if (m_leftByPowerMode.isEmpty() || std::chrono::steady_clock::now() - m_leftAt > within) {
+        return {};
+    }
+
+    return m_leftByPowerMode;
 }
 
 void DaemonSettingsManager::deleteProfile(const QString& name)
@@ -558,6 +577,10 @@ void DaemonSettingsManager::deleteProfile(const QString& name)
     if (name == m_lastProfile) {
         m_lastProfile.clear();
         m_lastSkipped.clear();
+    }
+
+    if (name == m_leftByPowerMode) {
+        m_leftByPowerMode.clear();
     }
 
     if (name == activeProfile()) {

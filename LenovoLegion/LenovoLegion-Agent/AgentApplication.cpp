@@ -37,6 +37,8 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include <algorithm>
+#include <iterator>
 #include <memory>
 
 #include <signal.h>
@@ -121,7 +123,7 @@ void AgentApplication::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T>)
     }
 
     if(!QDBusConnection::systemBus().connect(SERVICE,PATH,INTERFACE,"EventAction",this,
-                                             SLOT(daemonEventAction(QString,QString,QString,QString,QString,QString))))
+                                             SLOT(daemonEventAction(QString,QString,QString,QString,QStringList))))
     {
         LOG_W(QString("The signal EventAction of the daemon can not be received: ").append(QDBusConnection::systemBus().lastError().message()));
     }
@@ -238,7 +240,7 @@ void AgentApplication::daemonEvent(const QString &category, const QString &kind,
 }
 
 void AgentApplication::daemonEventAction(const QString &category, const QString &kind, const QString &title, const QString &text,
-                                         const QString &action, const QString &label)
+                                         const QStringList &actions)
 {
     if(!categoryEnabled(category))
     {
@@ -247,19 +249,20 @@ void AgentApplication::daemonEventAction(const QString &category, const QString 
     }
 
     // Kept (not transient): it may wait for the notification server at the login
-    showNotification(kind,title,text,QString("event/").append(category),ACTION_TIMEOUT_MS,false,action,label);
+    showNotification(kind,title,text,QString("event/").append(category),ACTION_TIMEOUT_MS,false,actions);
 }
 
 void AgentApplication::actionInvoked(uint id, const QString &key)
 {
     const auto it = m_actions.constFind(id);
 
-    if(it == m_actions.cend() || key != "action")
+    // Only an action offered by the notification
+    if(it == m_actions.cend() || !it.value().contains(key))
     {
         return;
     }
 
-    runAction(it.value());
+    runAction(key);
 }
 
 QString AgentApplication::profileCommand(const QString &name)
@@ -438,29 +441,49 @@ QString AgentApplication::runCommand(const QString &name, const QString &reason,
 
 void AgentApplication::runAction(const QString &action)
 {
-    if(!action.startsWith("power-profile:"))
+    /*
+     * The actions of the buttons: the prefix, the method of the daemon called with the rest, the texts
+     */
+    struct Action
+    {
+        const char* prefix;
+        const char* interface;
+        const char* method;
+        const char* log;        // + the name
+        const char* failed;     // the title of the notification of an error
+    };
+
+    static constexpr Action ACTIONS[] = {
+        { "profile:",       PROFILES, "Load",            "Notification: loading the profile ",   "Profile not loaded"   },
+        { "power-profile:", POWER,    "SetPowerProfile", "Notification: setting the power profile ", "Power mode not set" },
+    };
+
+    const auto it = std::find_if(std::begin(ACTIONS),std::end(ACTIONS),[&action](const Action& known) { return action.startsWith(known.prefix); });
+
+    if(it == std::end(ACTIONS))
     {
         LOG_W(QString("Unknown action of a notification: ").append(action));
         return;
     }
 
-    const QString name = action.mid(QString("power-profile:").size());
+    const QString name   = action.mid(QString(it->prefix).size());
+    const QString failed = it->failed;
 
-    LOG_I(QString("Notification: setting the power profile ").append(name));
+    LOG_I(QString(it->log).append(name));
 
-    QDBusMessage message = QDBusMessage::createMethodCall(SERVICE,PATH,POWER,"SetPowerProfile");
+    QDBusMessage message = QDBusMessage::createMethodCall(SERVICE,PATH,it->interface,it->method);
 
     message << name;
 
     auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(message),this);
 
-    connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,name](QDBusPendingCallWatcher* call) {
+    connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,action,failed](QDBusPendingCallWatcher* call) {
         const QDBusPendingReply<> reply = *call;
 
         if(reply.isError())
         {
-            LOG_W(QString("The power profile ").append(name).append(" can not be set: ").append(reply.error().message()));
-            showNotification("warning","Power mode not set",reply.error().message(),"event/power-mode-external",ACTION_TIMEOUT_MS);
+            LOG_W(QString("The action ").append(action).append(" failed: ").append(reply.error().message()));
+            showNotification("warning",failed,reply.error().message(),"event/power-mode-external",ACTION_TIMEOUT_MS);
         }
 
         call->deleteLater();
@@ -632,7 +655,7 @@ QString AgentApplication::daemonUnitState()
 }
 
 void AgentApplication::showNotification(const QString &kind, const QString &title, const QString &text, const QString &key, int timeout, bool transient,
-                                        const QString &action, const QString &label)
+                                        const QStringList &actions)
 {
     /*
      * Switched off while running (the switch in the Settings of the GUI)
@@ -674,31 +697,38 @@ void AgentApplication::showNotification(const QString &kind, const QString &titl
             << icon
             << title
             << text
-            << (action.isEmpty() ? QStringList() : QStringList{ "action", label })
+            << actions
             << hints
             << timeout;
 
     auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message),this);
 
-    connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,kind,title,text,key,timeout,transient,action,label](QDBusPendingCallWatcher* call) {
+    connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,kind,title,text,key,timeout,transient,actions](QDBusPendingCallWatcher* call) {
         const QDBusPendingReply<uint> reply = *call;
 
         if(reply.isError())
         {
-            notificationFailed(kind,title,text,key,timeout,transient,action,label,reply.error());
+            notificationFailed(kind,title,text,key,timeout,transient,actions,reply.error());
         }
         else
         {
             m_ids.insert(key,reply.value());
 
-            // The notification replaced keeps its id: its action is the new one (or none)
-            if(action.isEmpty())
+            // The notification replaced keeps its id: its actions are the new ones (or none)
+            QStringList keys;
+
+            for(qsizetype i = 0; i + 1 < actions.size(); i += 2)
+            {
+                keys << actions.at(i);
+            }
+
+            if(keys.isEmpty())
             {
                 m_actions.remove(reply.value());
             }
             else
             {
-                m_actions.insert(reply.value(),action);
+                m_actions.insert(reply.value(),keys);
             }
         }
 
@@ -721,7 +751,7 @@ void AgentApplication::notificationClosed(uint id, uint reason)
 }
 
 void AgentApplication::notificationFailed(const QString &kind, const QString &title, const QString &text, const QString &key, int timeout, bool transient,
-                                          const QString &action, const QString &label, const QDBusError &error)
+                                          const QStringList &actions, const QDBusError &error)
 {
     if(error.type() != QDBusError::ServiceUnknown || transient)
     {
@@ -734,13 +764,13 @@ void AgentApplication::notificationFailed(const QString &kind, const QString &ti
      */
     if(QDBusConnection::sessionBus().interface()->isServiceRegistered(NOTIFICATIONS))
     {
-        showNotification(kind,title,text,key,timeout,false,action,label);
+        showNotification(kind,title,text,key,timeout,false,actions);
         return;
     }
 
     LOG_I(QString("Notification \"").append(title).append("\" waits for the notification server of the desktop"));
 
-    m_pending.insert(key,{ kind, title, text, timeout, QDateTime::currentMSecsSinceEpoch(), action, label });
+    m_pending.insert(key,{ kind, title, text, timeout, QDateTime::currentMSecsSinceEpoch(), actions });
 }
 
 void AgentApplication::notificationsRegistered()
@@ -756,7 +786,7 @@ void AgentApplication::notificationsRegistered()
             continue;
         }
 
-        showNotification(it->kind,it->title,it->text,it.key(),it->timeout,false,it->action,it->label);
+        showNotification(it->kind,it->title,it->text,it.key(),it->timeout,false,it->actions);
     }
 }
 

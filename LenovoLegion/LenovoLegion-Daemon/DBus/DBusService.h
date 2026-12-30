@@ -26,8 +26,9 @@ class DataProviderManager;
  *  - ...Profiles:      the saved profiles, the active one, Load / Save / Delete, ProfileLoaded, ActiveProfileChanged,
  *  - ...Power:         the power profile (SetPowerProfile), the power source, PowerProfileChanged,
  *  - ...Notifications: Event(category, kind, title, text) – what the user should see, shown by the notification agent;
- *    EventAction(category, kind, title, text, action, label) – the same with a button (action "power-profile:<name>":
- *    the agent sets the power profile by Power.SetPowerProfile)
+ *    EventAction(category, kind, title, text, actions) – the same with buttons, actions the pairs action, label (the
+ *    same as the actions of org.freedesktop.Notifications.Notify, the first one the main one): "profile:<name>" the
+ *    agent loads the profile by Profiles.Load, "power-profile:<name>" sets the power profile by Power.SetPowerProfile
  *                      of the session: a profile loaded automatically, a low wattage power adapter, and the changes
  *                      made by the keys or the firmware (power mode, keyboard lighting, camera, Fn lock, touchpad /
  *                      Windows key, logo light, power adapter); not the changes made by a client (the GUI, D-Bus, a
@@ -117,7 +118,7 @@ signals:
     void powerProfileChanged(const QString& name);
     void notify(const QString& kind,const QString& title,const QString& text);
     void userEvent(const QString& category,const QString& kind,const QString& title,const QString& text);
-    void userEventAction(const QString& category,const QString& kind,const QString& title,const QString& text,const QString& action,const QString& label);
+    void userEventAction(const QString& category,const QString& kind,const QString& title,const QString& text,const QStringList& actions);
     void dataChanged(const QString& type);
 
 private slots:
@@ -255,9 +256,10 @@ signals:
     void Event(const QString& category,const QString& kind,const QString& title,const QString& text);
 
     /*
-     * An event with a button of the notification: action "power-profile:<name>" (Power.SetPowerProfile), label its text
+     * An event with the buttons of the notification: actions the pairs action, label, the first one the main one;
+     * "profile:<name>" (Profiles.Load), "power-profile:<name>" (Power.SetPowerProfile)
      */
-    void EventAction(const QString& category,const QString& kind,const QString& title,const QString& text,const QString& action,const QString& label);
+    void EventAction(const QString& category,const QString& kind,const QString& title,const QString& text,const QStringList& actions);
 };
 
 /*

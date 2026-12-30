@@ -16,6 +16,7 @@
 
 #include <set>
 
+#include <chrono>
 #include <functional>
 #include <utility>
 #include <vector>
@@ -158,6 +159,13 @@ public:
     void moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module);
 
     /*
+     * The active profile cleared by a change of the power mode (moduleChanged of the power profile module) at most
+     * within ago, empty otherwise (none, another profile active since then, deleted): offered again when another
+     * program set the power mode (POWER_MODE_CHANGED_EXTERNALLY is told EXTERNAL_SETTLE after the change)
+     */
+    QString profileLeftByPowerMode(std::chrono::milliseconds within) const;
+
+    /*
      * A request of a client (the GUI, D-Bus) to a module of the Custom mode only (SettingsPolicy::customOnly: the power
      * limits, the fan curve) while another power mode is set: why it is refused, empty when it may be set (also when
      * the power mode is not known)
@@ -207,6 +215,8 @@ private:
                                                        // profile when it was saved
     std::function<void()>            m_activeChanged;
     QString                          m_lastProfile;    // the last loaded profile
+    QString                          m_leftByPowerMode;   // the active profile cleared by a change of the power mode
+    std::chrono::steady_clock::time_point m_leftAt;     // when
     QStringList                      m_lastSkipped;    // its settings not applied
 };
 

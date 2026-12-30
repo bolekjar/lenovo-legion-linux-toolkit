@@ -294,7 +294,9 @@ A profile is a named snapshot of the current hardware configuration (power profi
 and GPU settings). The profiles are saved and applied by the daemon, so they work without the GUI too.
 
 - **Save Current Configuration** saves the current settings under a name; an existing name is overwritten after \
-confirmation and keeps its description
+confirmation and keeps its description. The RGB keyboard is saved as it is now: on the battery the firmware \
+switches its backlight off in Quiet and back on when Quiet is left, so a profile saved then switches the keyboard \
+off; for a lit keyboard in Quiet set the brightness while Quiet runs, then save
 - **Presets** (*Battery Saver*, *Quiet*, *Balanced*, *Performance*, *Gaming*, *Defaults*) set the power mode and the \
 CPU and GPU settings where the hardware offers them; power limits, the fan curve and the voltage offsets stay (except \
 *Defaults*). *Gaming* switches the GPU Working Mode to Dedicated, it takes effect after a restart. Save the result as your own \
@@ -462,8 +464,9 @@ by a long press of the power button); the daemon does not try again.
 **The power mode changes at the login**
 
 - Another program set it, usually the power profiles of the desktop (power-profiles-daemon, e.g. the Omarchy shell at \
-every login and at a change of the charger). The daemon does not change it back; the notification offers the previous \
-mode. Change the setting of that program to keep yours.
+every login and at a change of the charger). The daemon does not change it back; the notification offers to load \
+the profile which the change left again (the mode alone does not bring the rest of the profile back) or to set the \
+previous mode. Change the setting of that program to keep yours.
 
 **E-cores limited to their base frequency after threads were switched on**
 
