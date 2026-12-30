@@ -41,8 +41,10 @@ namespace LenovoLegionAgent {
  * of the daemon: another user of the group legion can not set it), e.g. the refresh rate of the display
  * (kscreen-doctor, hyprctl). It runs in the session of the user by /bin/sh -c without waiting; the name of the profile
  * and the reason are only in the environment (LEGION_PROFILE, LEGION_REASON), never in the command. A failure is told
- * (category profile-command); a command of the profile still running is not started again (never killed). After the
- * login the command of the active profile runs once (the daemon loaded it before the session).
+ * (category profile-command); a command of the profile still running is not started again. A command which does not
+ * end in COMMAND_TIMEOUT_MS is stopped (its own process group: SIGTERM, COMMAND_KILL_MS later SIGKILL; only the
+ * processes the agent started for the user) and told; of its output only the last COMMAND_OUTPUT_MAX bytes are kept.
+ * After the login the command of the active profile runs once (the daemon loaded it before the session).
  *
  * It also tells when the daemon is not running: its name left the system bus and did not come back in DAEMON_RESTART_MS
  * (a restart), the service is not active by systemd (stopped, failed). The notification stays until the daemon runs
@@ -87,7 +89,9 @@ public:
      */
     static constexpr const char* const AGENT_SERVICE = "io.github.bolekjar.LenovoLegion.Agent";
     static constexpr const char* const AGENT_PATH    = "/io/github/bolekjar/LenovoLegion/Agent";
-    static constexpr int               COMMAND_LONG_MS    = 30000;   // a command still running is logged
+    static constexpr int               COMMAND_TIMEOUT_MS = 60000;   // a command still running is stopped (SIGTERM)
+    static constexpr int               COMMAND_KILL_MS    = 5000;    // then SIGKILL
+    static constexpr qsizetype         COMMAND_OUTPUT_MAX = 4096;    // the end of the output kept (the last line told)
     static constexpr int               ACTION_TIMEOUT_MS = 15000;   // a notification with a button
 
     static constexpr const char* const AUTOSTART = "lenovo-legion-agent.desktop";

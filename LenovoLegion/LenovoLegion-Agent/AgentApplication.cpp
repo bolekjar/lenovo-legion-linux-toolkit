@@ -37,7 +37,10 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include <memory>
+
 #include <signal.h>
+#include <unistd.h>
 #include <string.h>
 
 #include <utility>
@@ -331,7 +334,21 @@ QString AgentApplication::runCommand(const QString &name, const QString &reason,
     process->setProcessEnvironment(environment);
     process->setProcessChannelMode(QProcess::MergedChannels);
 
+    // A process group of its own: the timeout stops also the processes the command started
+    process->setChildProcessModifier([] { ::setpgid(0,0); });
+
     m_commands.insert(name,process);
+
+    /*
+     * The state of the run: the end of the output (COMMAND_OUTPUT_MAX), stopped by the timeout
+     */
+    struct Run
+    {
+        QByteArray output;
+        bool       timedOut = false;
+    };
+
+    const auto run = std::make_shared<Run>();
 
     const auto failed = [this,name](const QString& text) {
         LOG_W(QString("The command of the profile ").append(name).append(" failed: ").append(text));
@@ -342,11 +359,25 @@ QString AgentApplication::runCommand(const QString &name, const QString &reason,
         }
     };
 
-    connect(process,&QProcess::finished,this,[this,name,process,failed](int code,QProcess::ExitStatus status) {
-        const QString output = QString::fromUtf8(process->readAll()).trimmed();
-        const QString last   = output.section('\n',-1);
+    connect(process,&QProcess::readyReadStandardOutput,process,[process,run] {
+        run->output.append(process->readAllStandardOutput());
 
-        if(status != QProcess::NormalExit || code != 0)
+        if(run->output.size() > COMMAND_OUTPUT_MAX)
+        {
+            run->output = run->output.right(COMMAND_OUTPUT_MAX);
+        }
+    });
+
+    connect(process,&QProcess::finished,this,[this,name,process,failed,run](int code,QProcess::ExitStatus status) {
+        run->output.append(process->readAllStandardOutput());
+
+        const QString last = QString::fromUtf8(run->output.right(COMMAND_OUTPUT_MAX)).trimmed().section('\n',-1);
+
+        if(run->timedOut)
+        {
+            failed(QString("it did not end in %1 s, stopped").arg(COMMAND_TIMEOUT_MS / 1000).append(last.isEmpty() ? QString() : QString(": ").append(last)));
+        }
+        else if(status != QProcess::NormalExit || code != 0)
         {
             failed(QString(status != QProcess::NormalExit ? "it crashed" : QString("exit %1").arg(code)).append(last.isEmpty() ? QString() : QString(": ").append(last)));
         }
@@ -370,8 +401,28 @@ QString AgentApplication::runCommand(const QString &name, const QString &reason,
         process->deleteLater();
     });
 
-    QTimer::singleShot(COMMAND_LONG_MS,process,[name] {
-        LOG_W(QString("The command of the profile ").append(name).append(" still runs after %1 s").arg(COMMAND_LONG_MS / 1000));
+    /*
+     * Not ended in COMMAND_TIMEOUT_MS: its process group stopped (SIGTERM, then SIGKILL)
+     */
+    QTimer::singleShot(COMMAND_TIMEOUT_MS,process,[name,process,run] {
+        if(process->state() == QProcess::NotRunning)
+        {
+            return;
+        }
+
+        const pid_t group = static_cast<pid_t>(process->processId());
+
+        LOG_W(QString("The command of the profile ").append(name).append(" did not end in %1 s, stopping it").arg(COMMAND_TIMEOUT_MS / 1000));
+
+        run->timedOut = true;
+        ::kill(-group,SIGTERM);
+
+        QTimer::singleShot(COMMAND_KILL_MS,process,[process,group] {
+            if(process->state() != QProcess::NotRunning)
+            {
+                ::kill(-group,SIGKILL);
+            }
+        });
     });
 
     LOG_I(QString("Running the command of the profile ").append(name).append(" (").append(reason).append("): ").append(command));
