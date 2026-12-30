@@ -652,7 +652,12 @@ void AgentApplication::showNotification(const QString &kind, const QString &titl
 
     QVariantMap hints;
 
-    hints.insert("urgency",QVariant::fromValue(static_cast<uchar>(kind == "warning" ? 2 : 1)));
+    /*
+     * Normal urgency also for a warning: a critical one (2) is never expired by the notification servers (mako, swaync,
+     * KDE, quickshell ignore its timeout), so e.g. a profile loaded with a skipped setting stayed shown; a notification
+     * which has to stay uses the timeout 0
+     */
+    hints.insert("urgency",QVariant::fromValue(static_cast<uchar>(1)));
     hints.insert("desktop-entry",QString("LenovoLegion"));
     hints.insert("image-path",icon);
 
