@@ -12,6 +12,9 @@
 #include "DaemonSettingsManager.h"
 #include "Modules/ModuleDataProviderAdapter.h"
 
+#include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
+
+#include <QElapsedTimer>
 #include <QScopeGuard>
 
 #include <ModuleTypes.h>
@@ -138,6 +141,15 @@ void ProtocolProcessor::processRequest(const MessageHeader &header, const QByteA
              * after an error, a part may be set)
              */
             /*
+             * The time of every part of the request in the debug log (the client waits for the response)
+             */
+            QElapsedTimer timer;
+            qint64        checkMs = 0;
+            qint64        setMs   = 0;
+
+            timer.start();
+
+            /*
              * The power limits and the fan curve only in the Custom mode (the same as the saved settings and profiles)
              */
             if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&dataProvider))
@@ -148,16 +160,28 @@ void ProtocolProcessor::processRequest(const MessageHeader &header, const QByteA
                 }
             }
 
-            auto changed = qScopeGuard([this,&dataProvider,&header] {
+            checkMs = timer.restart();
+
+            auto changed = qScopeGuard([this,&dataProvider,&header,&timer,&checkMs,&setMs] {
                 if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&dataProvider))
                 {
                     DaemonSettingsManager::getInstance().moduleChanged(m_dataProviderManager,*module);
                 }
 
                 emit m_dataProviderManager->dataSet(header.m_dataType);
+
+                const qint64 afterMs = timer.elapsed();
+
+                LOG_D(QString("Set %1: %2 ms (custom mode check %3 ms, set %4 ms, active profile and clients %5 ms)")
+                          .arg(QString::fromStdString(std::string(legion::messages::DataType_Name(static_cast<legion::messages::DataType>(header.m_dataType)))))
+                          .arg(checkMs + setMs + afterMs).arg(checkMs).arg(setMs).arg(afterMs));
             });
 
-            sendMessage(MessageHeader::SET_DATA_RESPONSE,header.m_dataType,dataProvider.deserializeAndSetData(data));
+            const QByteArray response = dataProvider.deserializeAndSetData(data);
+
+            setMs = timer.restart();
+
+            sendMessage(MessageHeader::SET_DATA_RESPONSE,header.m_dataType,response);
         }
 
         return;

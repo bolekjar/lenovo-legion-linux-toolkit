@@ -31,6 +31,7 @@
 #include <QDBusConnectionInterface>
 #include <QDBusError>
 #include <QDBusMessage>
+#include <QElapsedTimer>
 
 #include <algorithm>
 
@@ -702,9 +703,15 @@ void DBusService::setJson(const QString &type, const QString &json)
      * The same as a request of the GUI: the module checks the values; the active profile is checked, the clients read
      * the type again. The values the module skipped are the error of the reply (the other ones are set).
      */
+    QElapsedTimer timer;
+
+    timer.start();
+
     const QStringList skipped = DaemonSettingsManager::getInstance().collectSkipped([&] {
         provider->deserializeAndSetData(QByteArray::fromStdString(message->SerializeAsString()));
     });
+
+    const qint64 setMs = timer.restart();
 
     if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(provider))
     {
@@ -712,6 +719,8 @@ void DBusService::setJson(const QString &type, const QString &json)
     }
 
     broadcast(legion::messages::Notification::DATA_CHANGED,provider->m_dataType);
+
+    LOG_D(QString("D-Bus: set %1: %2 ms (set %3 ms, active profile and clients %4 ms)").arg(type).arg(setMs + timer.elapsed()).arg(setMs).arg(timer.elapsed()));
 
     if(!skipped.isEmpty())
     {

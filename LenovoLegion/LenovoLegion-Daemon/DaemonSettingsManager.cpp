@@ -12,6 +12,7 @@
 #include "Modules/ModuleDataProviderAdapter.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QMap>
 #include <QScopeGuard>
 
@@ -150,8 +151,18 @@ QStringList DaemonSettingsManager::applyModuleSettings(DataProviderManager* data
     m_skipped  = QStringList();
     m_applying = true;
 
-    auto summary = qScopeGuard([this,&what] {
+    /*
+     * The time of every module in the debug log (a profile is applied while the client waits)
+     */
+    QElapsedTimer total;
+    QStringList   times;
+
+    total.start();
+
+    auto summary = qScopeGuard([this,&what,&total,&times] {
         m_applying = false;
+
+        LOG_D(QString("%1: applied in %2 ms (%3)").arg(what).arg(total.elapsed()).arg(times.join(", ")));
 
         if (!m_skipped->isEmpty()) {
             QMap<QString,int> modules;
@@ -223,9 +234,15 @@ QStringList DaemonSettingsManager::applyModuleSettings(DataProviderManager* data
         /*
          * A module which failed (an exception, e.g. a value refused by the firmware) is a part not applied too
          */
+        QElapsedTimer timer;
+
+        timer.start();
+
         if (!module->loadSettings(prefix)) {
             m_skipped->append(QString(module->info().name).append(": settings (").append(module->lastSettingsError()).append(')'));
         }
+
+        times.append(QString("%1 %2 ms").arg(module->info().name).arg(timer.elapsed()));
     }
 
     return *m_skipped;
