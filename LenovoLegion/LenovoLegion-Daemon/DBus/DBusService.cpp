@@ -348,14 +348,16 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
     case Notification::THERMAL_MODE_CHANGE:
     {
         /*
-         * Fn+Q or the firmware (e.g. the power adapter); also the event again after a resume (the same mode: nothing)
+         * Fn+Q or the firmware (e.g. the power adapter); also the event again after a resume (the same mode: nothing).
+         * Not told while the daemon applies a profile or the saved settings (the automation, a client, the start): the
+         * event of its own write comes meanwhile, the load of the profile is told
          */
         const QString profile = powerProfile();
         const bool    changed = profile != m_powerProfile;
 
         m_powerProfile = profile;
 
-        if(changed && profile != "unknown" && !recentClientChange())
+        if(changed && profile != "unknown" && !recentClientChange() && !DaemonSettingsManager::getInstance().applying())
         {
             emit userEvent("power-mode","info","Power mode",displayName(profile));
         }
@@ -720,6 +722,9 @@ void DBusService::setJson(const QString &type, const QString &json)
         DaemonSettingsManager::getInstance().clientSet(provider->m_dataType);
     }
 
+    // A change of a client: the event of the firmware of its own write is not told (e.g. the power mode)
+    clientChange();
+
     broadcast(legion::messages::Notification::DATA_CHANGED,provider->m_dataType);
 
     LOG_D(QString("D-Bus: set %1: %2 ms (set %3 ms, active profile and clients %4 ms)").arg(type).arg(setMs + timer.elapsed()).arg(setMs).arg(timer.elapsed()));
@@ -820,6 +825,9 @@ void DBusProfilesAdaptor::Load(const QString &name)
         const std::string data = command.SerializeAsString();
 
         m_service->dataProviderManager()->getDataProvider(legion::messages::DataType::PROFILES).deserializeAndSetData(QByteArray::fromStdString(data));
+
+        // A change of a client: the events of the firmware coming after the load are not told
+        m_service->clientChange();
     }
     catch(...)
     {
