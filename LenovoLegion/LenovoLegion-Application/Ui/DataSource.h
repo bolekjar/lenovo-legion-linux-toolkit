@@ -100,6 +100,13 @@ class DataSource : public QObject
     Q_PROPERTY(bool    writing    READ writing    NOTIFY writingChanged)
 
     /*
+     * A command waiting for the write before it is replaced by a newer one with the same fields (a slider sending while
+     * it is dragged: only the last value is written); not for commands whose same fields mean other actions (PROFILES:
+     * SAVE, DELETE). Its done is not called.
+     */
+    Q_PROPERTY(bool    latestCommandOnly READ latestCommandOnly WRITE setLatestCommandOnly NOTIFY latestCommandOnlyChanged)
+
+    /*
      * Values of the request message sent by GET ((legion.ui.request), e.g. RGB_CONTROLLER: {"request_flags": 4095}),
      * enum values by name or number
      */
@@ -217,6 +224,8 @@ public:
     QString moduleError() const;
     int     revision() const;
     bool    writing() const { return m_writing; }
+    bool    latestCommandOnly() const { return m_latestCommandOnly; }
+    void    setLatestCommandOnly(bool latest);
 
     /*
      * The data read again: at once (the GUI waits) when no write runs, otherwise in the worker thread (the daemon
@@ -349,6 +358,7 @@ signals:
     void messageChanged();
     void lastErrorChanged();
     void writingChanged();
+    void latestCommandOnlyChanged();
     // Every error (also the same text again): apply, command or reload failed. Section shows it for a while.
     void failed(const QString& message);
 
@@ -394,9 +404,10 @@ private:
      */
     struct Write
     {
-        QByteArray data;
-        bool       command = false;
-        QJSValue   done;
+        QByteArray  data;
+        bool        command = false;
+        QJSValue    done;
+        QStringList fields;     // the fields of a command (latestCommandOnly)
     };
 
     static QThreadPool* writePool();
@@ -440,6 +451,7 @@ private:
     QFuture<RequestResult>                       m_request;
     bool                                         m_writing = false;      // see writing
     bool                                         m_applyPending = false; // apply() while a write runs
+    bool                                         m_latestCommandOnly = false;   // see latestCommandOnly
     std::deque<Write>                            m_writes;               // commands while a write runs
     QFuture<RequestResult>                       m_write;                // the write in the worker thread
     QVariantMap                                  m_requestValues;

@@ -806,7 +806,7 @@ void DataSource::apply()
     /*
      * The changes stay shown while they are written (cleared in writeDone)
      */
-    startWrite({ QByteArray(data.data(),static_cast<qsizetype>(data.size())), false, QJSValue() });
+    startWrite({ QByteArray(data.data(),static_cast<qsizetype>(data.size())), false, QJSValue(), {} });
 }
 
 QThreadPool* DataSource::writePool()
@@ -1217,12 +1217,21 @@ bool DataSource::sendCommand(const QVariantMap &values,const QJSValue& done)
         return false;
     }
 
-    Write write { QByteArray(data.data(),static_cast<qsizetype>(data.size())), true, done };
+    QStringList fields = values.keys();
+
+    fields.sort();
+
+    Write write { QByteArray(data.data(),static_cast<qsizetype>(data.size())), true, done, fields };
 
     /*
-     * In the order of the user: after the write which runs now
+     * In the order of the user: after the write which runs now; a newer value of the same fields replaces the waiting
+     * one (latestCommandOnly)
      */
-    if(m_writing)
+    if(m_writing && m_latestCommandOnly && !m_writes.empty() && m_writes.back().fields == write.fields)
+    {
+        m_writes.back() = std::move(write);
+    }
+    else if(m_writing)
     {
         m_writes.push_back(std::move(write));
     }
@@ -1232,6 +1241,15 @@ bool DataSource::sendCommand(const QVariantMap &values,const QJSValue& done)
     }
 
     return true;
+}
+
+void DataSource::setLatestCommandOnly(bool latest)
+{
+    if(latest != m_latestCommandOnly)
+    {
+        m_latestCommandOnly = latest;
+        emit latestCommandOnlyChanged();
+    }
 }
 
 void DataSource::reloadAllSources()

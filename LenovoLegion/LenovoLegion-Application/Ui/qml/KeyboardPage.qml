@@ -26,6 +26,7 @@ SettingsPage {
 
         dataType: "RGB_CONTROLLER"
         request: ({ "request_flags": page.requestAll })
+        latestCommandOnly: true     // the brightness slider while it is dragged: only the last value is written
     }
 
     // Colors of all LEDs, read periodically in the worker thread (effects animate them)
@@ -771,8 +772,27 @@ SettingsPage {
                 stepSize: 1
                 snapMode: Slider.SnapAlways
                 value: rgb.value("britness.current", rgb.revision)
+
+                // The level sent last while it is dragged: a move within the same level sends nothing
+                property int sent: -1
+
                 onMoved: {
-                    page.send(page.setBrightness, { "britness.current": Math.round(value) })
+                    const level = Math.round(value)
+
+                    if (level !== sent) {
+                        sent = level
+                        page.send(page.setBrightness, { "britness.current": level })
+                    }
+
+                    // The keys: the value of the daemon at once; dragging: the slider stays where it is until released
+                    if (!pressed)
+                        rebind()
+                }
+
+                onPressedChanged: if (!pressed) rebind()
+
+                function rebind() {
+                    sent = -1
                     value = Qt.binding(() => rgb.value("britness.current", rgb.revision))
                 }
             }
