@@ -159,8 +159,9 @@ QString statusReason(std::string_view status)
 }
 
 /*
- * Offset read back from MSR is not exact (1/1024 V units), e.g. -49804 uV for -50 mV.
- * Round away from zero to whole mV (value in uV) before saving.
+ * Offset read back from MSR is not exact (1/1024 V units, the kernel module truncates both ways), e.g. -49804 uV for
+ * -50 mV. Rounded away from zero to whole mV (value in uV): the state shows the offset set, the saved settings and a
+ * profile compare equal to it, and the state written back is the same offset (not 1 mV less every time).
  */
 qint32 roundToMillivolts(qint32 offsetUv)
 {
@@ -364,15 +365,7 @@ public:
         /*
          * Device not available or plane not settable -> nothing is saved, saved settings stay unchanged
          */
-        CpuIntelMSR message = readState();
-
-        for(const auto& plane : PLANES)
-        {
-            if((message.*plane.m_has)() && (message.*plane.m_settings)().has_offset())
-            {
-                (message.*plane.m_mutable)()->set_offset(roundToMillivolts((message.*plane.m_settings)().offset()));
-            }
-        }
+        CpuIntelMSR message = readState();     // whole mV
 
         settable(message,Origin::STATE);
 
@@ -433,7 +426,7 @@ private:
             // limits in uV: min_value is the maximal undervolt (negative), max_value the maximal overvolt
             settings->set_max_overvolt(static_cast<quint32>(std::max(0,device.maxValue())));
             settings->set_max_undervolt(static_cast<quint32>(std::max(0,-device.minValue())));
-            settings->set_offset(device.offset());
+            settings->set_offset(roundToMillivolts(device.offset()));
             settings->set_supported(device.supported());
 
             // OC lock of the CPU or a write the CPU ignored

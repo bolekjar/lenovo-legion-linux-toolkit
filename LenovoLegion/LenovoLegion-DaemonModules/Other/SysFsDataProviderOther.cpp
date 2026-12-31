@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <optional>
 #include <stdexcept>
+#include <vector>
 
 
 #include <KitLog.h>
@@ -365,8 +366,31 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
 
     settable(otherSettingsMsg,Origin::REQUEST);
 
-    m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionEvents::DRIVER_NAME,true);
-    auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionEvents::DRIVER_NAME,false); });
+    /*
+     * The own uevents of all the drivers written blocked until one wait for them at the end (a wait after every driver
+     * made the set ~100 ms long); the drivers which are not there are not blocked
+     */
+    const auto features = other();
+    const auto lights   = lighting();
+    const auto vpcs     = vpc();
+
+    std::vector<QString> blocked { SysFsDriverLegionEvents::DRIVER_NAME };
+
+    if(features) blocked.push_back(SysFsDriverLegionOther::DRIVER_NAME);
+    if(lights)   blocked.push_back(SysFsDriverLegionLighting::DRIVER_NAME);
+    if(vpcs)     blocked.push_back(SysFsDriverLegionVpc::DRIVER_NAME);
+
+    for(const QString& driver : blocked)
+    {
+        m_sysFsDriverManager->blockKernelEvent(driver,true);
+    }
+
+    auto cleanup = qScopeGuard([this,&blocked] {
+        for(const QString& driver : blocked)
+        {
+            m_sysFsDriverManager->blockKernelEvent(driver,false);
+        }
+    });
 
     /*
      * A feature refused by the firmware does not stop the others
@@ -385,23 +409,15 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
         LOG_D(QString("Setting disable win key to: ").append(QString::number(otherSettingsMsg.win_key().current())));
     }
 
-    // Legion WMI other mode (settable() removed the fields without the driver or support), own uevents blocked
-    if(const auto features = other())
+    // Legion WMI other mode (settable() removed the fields without the driver or support)
+    if(features)
     {
-        m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,true);
-        auto cleanupOther =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionOther::DRIVER_NAME,false); });
-
         writeSwitches(batch,*features,OTHER_SWITCHES,otherSettingsMsg,false);
-
-        m_sysFsDriverManager->processAllUdevEvents(100);
     }
 
-    // Lights of the firmware (settable() removed the fields without the driver or the light), own uevents blocked
-    if(const auto lights = lighting())
+    // Lights of the firmware (settable() removed the fields without the driver or the light)
+    if(lights)
     {
-        m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionLighting::DRIVER_NAME,true);
-        auto cleanupLighting =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionLighting::DRIVER_NAME,false); });
-
         writeSwitches(batch,*lights,LIGHT_SWITCHES,otherSettingsMsg,false);
 
         if(otherSettingsMsg.has_keyboard_backlight() && otherSettingsMsg.keyboard_backlight().has_current())
@@ -411,41 +427,30 @@ QByteArray SysFsDataProviderOther::deserializeAndSetData(const QByteArray &data)
             batch.run("keyboard backlight",[&lights,level] { lights->keyboardBacklight().setLevel(level); });
             LOG_D(QString("Setting the keyboard backlight to: ").append(QString::number(level)));
         }
-
-        m_sysFsDriverManager->processAllUdevEvents(100);
     }
 
-    // ACPI device VPC2004 (settable() removed the fields without the driver or support), own uevents blocked
-    if(const auto features = vpc())
-    {
-        m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionVpc::DRIVER_NAME,true);
-        auto cleanupVpc =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverLegionVpc::DRIVER_NAME,false); });
-
-        /*
-         * The kernel verifies the write: a write ignored by the firmware (e.g. camera power reported by the firmware but
-         * not controlled by it) marks the feature as not supported
-         */
-        const QStringList ignored = writeSwitches(batch,*features,VPC_SWITCHES,otherSettingsMsg,true);
-
-        m_sysFsDriverManager->processAllUdevEvents(100);
-
-        batch.finish();
-
-        /*
-         * The client gets the error (notification in the GUI), it reads the data again and does not show the option
-         */
-        if(!ignored.isEmpty())
-        {
-            THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,
-                            QString("Not applied\n- ").append(ignored.join(": ignored by the firmware\n- ")).append(": ignored by the firmware")
-                            .append("\nThe firmware of this notebook does not support ").append(ignored.size() == 1 ? "it" : "them")
-                            .append(", the option is removed.").toStdString());
-        }
-    }
+    /*
+     * ACPI device VPC2004 (settable() removed the fields without the driver or support). The kernel verifies the write:
+     * a write ignored by the firmware (e.g. camera power reported by the firmware but not controlled by it) marks the
+     * feature as not supported
+     */
+    const QStringList ignored = vpcs ? writeSwitches(batch,*vpcs,VPC_SWITCHES,otherSettingsMsg,true) : QStringList();
 
     m_sysFsDriverManager->processAllUdevEvents(100);
 
     batch.finish();
+
+    /*
+     * The client gets the error (notification in the GUI), it reads the data again and does not show the option
+     */
+    if(!ignored.isEmpty())
+    {
+        THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,
+                        QString("Not applied\n- ").append(ignored.join(": ignored by the firmware\n- ")).append(": ignored by the firmware")
+                        .append("\nThe firmware of this notebook does not support ").append(ignored.size() == 1 ? "it" : "them")
+                        .append(", the option is removed.").toStdString());
+    }
+
     return {};
 }
 
