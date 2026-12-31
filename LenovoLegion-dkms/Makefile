@@ -19,7 +19,7 @@ DKMS_DIR := /usr/src/LenovoLegion-$(VERSION)
 # kernel 6.13 only, the minimal supported kernel is 6.12
 obj-m := lenovo_legion.o
 lenovo_legion-y := legion-dkms.o legion-firmware-attributes-class.o \
-					  legion-wmi-helpers.o legion-wmi-events.o legion-wmi-gamezone.o legion-wmi-gamezone-sysfs.o legion-wmi-capdata01.o legion-wmi-ddata.o legion-wmi-other.o \
+					  legion-wmi-helpers.o legion-wmi-events.o legion-wmi-gamezone.o legion-wmi-gamezone-sysfs.o legion-wmi-gamezone-owner.o legion-wmi-capdata01.o legion-wmi-ddata.o legion-wmi-other.o \
 					  legion-wmi-other-sysfs.o legion-hwmon.o legion-wmi-ftable.o legion-wmi-fm.o legion-wmi-fm-sysfs.o legion-wmi-capdata00.o \
 					  legion-acpi-vpc.o legion-wmi-cpu-gpu.o legion-wmi-cpu-gpu-sysfs.o legion-wmi-platform.o legion-wmi-mode-defaults.o legion-wmi-lighting.o legion-wmi-lighting-sysfs.o legion-debugfs.o
 

@@ -235,6 +235,21 @@ static int legion_wmi_validate_input(const u32 value,
 		&kobj_attr_current_value_##_name.attr, NULL                                 \
 	};
 
+/* An attribute of the owner of the thermal mode (legion-wmi-gamezone-owner.h), root only */
+#define LEGION_WMI_GZ_OWNER_ATTR(_name, _attr, _info)                                       \
+	static ssize_t func_##_name##_##_attr##_show(struct kobject *kobj,                  \
+						     struct kobj_attribute *kattr,          \
+						     char *buf)                             \
+	{                                                                                   \
+		struct lenovo_wmi_gz_priv *priv =                                           \
+			dev_get_drvdata(kobj_to_dev(kobj->parent));                         \
+		if (!priv)                                                                  \
+			return -ENODEV;                                                     \
+		return legion_wmi_gz_owner_show(&priv->owner, _info, buf);                  \
+	}                                                                                   \
+	static struct kobj_attribute kobj_attr_##_attr##_##_name =                          \
+		__ATTR(_attr, 0400, func_##_name##_##_attr##_show, NULL)
+
 #define LEGION_WMI_RO_FEATURE_SET_GET_SUPPORTED_SMARTFAN(_name, _attr,                      \
 							 _attrget, _dispname)               \
 	static ssize_t func_##_name##_show(                                                 \
@@ -319,11 +334,17 @@ static int legion_wmi_validate_input(const u32 value,
 	static struct kobj_attribute kobj_attr_extreme_supported_value_##_name =            \
 		LEGION_WMI_ATTR_RO(extreme_supported,                                       \
 				   _name##_extreme_supported);                              \
+	/* The owner of the thermal mode, who changed / was refused to change it */         \
+	LEGION_WMI_GZ_OWNER_ATTR(_name, owner, LEGION_WMI_GZ_OWNER);                        \
+	LEGION_WMI_GZ_OWNER_ATTR(_name, last_writer, LEGION_WMI_GZ_LAST_WRITER);            \
+	LEGION_WMI_GZ_OWNER_ATTR(_name, last_refused, LEGION_WMI_GZ_LAST_REFUSED);          \
 											    \
 	static struct attribute *legion_sysfs_##_name##_attributes[] = {                    \
 		&kobj_attr_##_name.attr, &kobj_attr_display_name_##_name.attr,              \
 		&kobj_attr_current_value_##_name.attr,                                      \
-		&kobj_attr_extreme_supported_value_##_name.attr, NULL                       \
+		&kobj_attr_extreme_supported_value_##_name.attr,                            \
+		&kobj_attr_owner_##_name.attr, &kobj_attr_last_writer_##_name.attr,         \
+		&kobj_attr_last_refused_##_name.attr, NULL                                  \
 	};
 
 /*

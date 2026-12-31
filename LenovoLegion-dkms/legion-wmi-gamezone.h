@@ -15,6 +15,8 @@
 #include <linux/platform_profile.h>
 #include <linux/version.h>
 
+#include "legion-wmi-gamezone-owner.h"
+
 enum gamezone_events_type {
 	LEGION_WMI_GZ_GET_THERMAL_MODE = 1,
 	LEGION_WMI_GZ_GET_SUPPORTED_THERMAL_MODES = 2,
@@ -230,6 +232,9 @@ struct lenovo_wmi_gz_priv {
 
 	struct game_zone_preloaded_method_values
 		preloaded_values; /* Cached value to avoid WMI calls in sysfs */
+
+	/* The owner of the thermal mode (/dev/legion-power-mode) and its writers */
+	struct legion_wmi_gz_owner owner;
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 14, 0)
 	struct platform_profile_handler platform_profile_handler;

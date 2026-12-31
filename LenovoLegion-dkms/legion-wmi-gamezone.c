@@ -281,12 +281,17 @@ static int legion_wmi_gz_thermal_mode_get(struct wmi_device *wdev,
  * @priv: Driver data of the Gamezone interface.
  * @mode: The thermal mode.
  *
- * The only way the driver changes the thermal mode (sysfs smart_fan/current_value and platform_profile): the
- * mode is checked against the modes of the notebook (extreme only when supported), set by WMI and stored as the
- * mode of the current power source. platform_profile is notified by the WMI event of the firmware that follows
- * the change (not here: the profile store of platform_profile holds its lock while calling profile_set).
+ * The only way the driver changes the thermal mode (sysfs smart_fan/current_value
+ * and platform_profile): the mode is checked against the modes of the notebook
+ * (extreme only when supported) and against the owner (/dev/legion-power-mode),
+ * set by WMI, the writer recorded (last_writer) and stored as the mode of the
+ * current power source. platform_profile is notified by the WMI event of the
+ * firmware that follows the change (not here: the profile store of
+ * platform_profile holds its lock while calling profile_set).
  *
- * Return: 0 on success, -EOPNOTSUPP for extreme without support, -EINVAL for an unknown mode, or an error code.
+ * Return: 0 on success, -EOPNOTSUPP for extreme without support, -EINVAL for an
+ * unknown mode, -EBUSY when another process owns the thermal mode, or an error
+ * code.
  */
 int legion_wmi_gz_thermal_mode_set(struct lenovo_wmi_gz_priv *priv,
 				   const enum thermal_mode mode)
@@ -307,9 +312,15 @@ int legion_wmi_gz_thermal_mode_set(struct lenovo_wmi_gz_priv *priv,
 		return -EINVAL;
 	}
 
+	ret = legion_wmi_gz_owner_check(&priv->owner, mode);
+	if (ret)
+		return ret;
+
 	ret = legion_wmi_gz_set(priv->wdev, SetSmartFanMode, mode);
 	if (ret)
 		return ret;
+
+	legion_wmi_gz_owner_written(&priv->owner, mode);
 
 	legion_modify_current_mode(priv, mode);
 	return 0;
@@ -724,9 +735,15 @@ static int legion_wmi_gz_probe(struct wmi_device *wdev, const void *context)
 
 	spin_lock_init(&priv->gz_mode_lock);
 
+	/* Before platform_profile and sysfs: they set the thermal mode (owner check) */
+	int ret = legion_wmi_gz_owner_init(&priv->owner, &wdev->dev);
+
+	if (ret)
+		return ret;
+
 	dev_set_drvdata(&wdev->dev, priv);
 
-	int ret = legion_wmi_read_static_values(wdev, &priv->preloaded_values);
+	ret = legion_wmi_read_static_values(wdev, &priv->preloaded_values);
 
 	if (ret)
 		return ret;
@@ -807,6 +824,9 @@ static int legion_wmi_gz_probe(struct wmi_device *wdev, const void *context)
 	if (ret)
 		goto err_unregister_platform_profile;
 
+	/* Optional: without the device the thermal mode is only not owned */
+	legion_wmi_gz_owner_register(&priv->owner);
+
 	return 0;
 
 err_unregister_platform_profile:
@@ -825,6 +845,8 @@ static void legion_wmi_gz_remove(struct wmi_device *wdev)
 {
 	struct lenovo_wmi_gz_priv *priv = dev_get_drvdata(&wdev->dev);
 
+	legion_wmi_gz_owner_unregister(&priv->owner);
+
 	/* Remove sysfs first before devres cleanup */
 	legion_wmi_gamezone_sysfs_exit(priv);
 
@@ -839,6 +861,12 @@ static struct wmi_driver lenovo_wmi_gz_driver = {
 	.driver = {
 		.name = "legion_wmi_gamezone",
 		.probe_type = PROBE_FORCE_SYNCHRONOUS,
+		/*
+		 * No manual unbind: an open /dev/legion-power-mode uses the data
+		 * of the device (owner), it keeps the module loaded but not the
+		 * device bound
+		 */
+		.suppress_bind_attrs = true,
 	},
 	.id_table = legion_wmi_gz_id_table,
 	.probe  = legion_wmi_gz_probe,
