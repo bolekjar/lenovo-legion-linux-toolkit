@@ -133,6 +133,22 @@ public:
     std::vector<SavedGroup> savedGroups(DataProviderManager* dataProviderManager,const QString& name);
 
     /*
+     * The checks of a saved profile for the clients (checkProfile: what its load would not set now, savedGroups: its
+     * saved values), computed when read and kept until something they depend on changes (invalidateProfileChecks: a
+     * profile saved or deleted, hardware came, a set of a client, the notifications of DataProviderProfiles). They are
+     * computed with the full power adapter state (acRequired of the Custom mode): another state computes them again,
+     * the level of the battery does not. The load of a profile does not use them (lastSkipped).
+     */
+    struct ProfileCheck
+    {
+        QStringList             incompatible;
+        std::vector<SavedGroup> groups;
+    };
+
+    ProfileCheck profileCheck(DataProviderManager* dataProviderManager,const QString& name);
+    void                invalidateProfileChecks(const QString& reason);
+
+    /*
      * A module skipped a value of a request (IModuleHost::reportSkipped): collected while the saved settings or a profile
      * are applied (true), otherwise false
      */
@@ -218,6 +234,8 @@ private:
     QString                          m_leftByPowerMode;   // the active profile cleared by a change of the power mode
     std::chrono::steady_clock::time_point m_leftAt;     // when
     QStringList                      m_lastSkipped;    // its settings not applied
+    std::map<QString,ProfileCheck>   m_profileChecks;  // profileCheck by the name of the profile
+    std::optional<bool>              m_checksAcRequired;   // acRequired of the Custom mode when they were computed
 };
 
 }

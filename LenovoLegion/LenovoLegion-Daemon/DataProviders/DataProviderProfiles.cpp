@@ -16,6 +16,9 @@
 
 #include <Core/LoggerHolder.h>
 
+#include <algorithm>
+#include <iterator>
+
 namespace LenovoLegionDaemon {
 
 DataProviderProfiles::DataProviderProfiles(DataProviderManager* dataProviderManager) :
@@ -46,12 +49,14 @@ QByteArray DataProviderProfiles::serializeAndGetData()
             profile->add_skipped(skipped.toStdString());
         }
 
-        for(const auto& incompatible : DaemonSettingsManager::getInstance().checkProfile(m_dataProviderManager,saved.name))
+        const auto check = DaemonSettingsManager::getInstance().profileCheck(m_dataProviderManager,saved.name);
+
+        for(const auto& incompatible : check.incompatible)
         {
             profile->add_incompatible(incompatible.toStdString());
         }
 
-        for(const auto& group : DaemonSettingsManager::getInstance().savedGroups(m_dataProviderManager,saved.name))
+        for(const auto& group : check.groups)
         {
             auto* item = profile->add_saved();
 
@@ -154,11 +159,46 @@ void DataProviderProfiles::clean()
     DaemonSettingsManager::getInstance().setActiveChangedCallback({});
 }
 
+namespace {
+
+/*
+ * The notifications which change what a saved profile can set now (DaemonSettingsManager::profileCheck): the drivers,
+ * the power source, the CPUs and their ranges (turbo, the governor of the EPP, also changed by another program), the
+ * voltage offsets, the GPUs. The changes of the values (the power mode, the fans, the keys, the profiles) do not.
+ */
+constexpr legion::messages::Notification::Action PROFILE_CHECK_CHANGES[] = {
+    legion::messages::Notification::LENOVO_DRIVER_ADDED,
+    legion::messages::Notification::LENOVO_DRIVER_REMOVED,
+    legion::messages::Notification::POWER_ADAPTER_LOW_WATTAGE,
+    legion::messages::Notification::CPU_X_LIST_RELOADED,
+    legion::messages::Notification::CPU_PSTATE_CHANGED,
+    legion::messages::Notification::CPU_AMD_PSTATE_CHANGED,
+    legion::messages::Notification::CPU_FREQUENCY_CHANGED,
+    legion::messages::Notification::CPU_OFFSET_CHANGED,
+    legion::messages::Notification::DGPU_PRESENCE_CHANGED,
+    legion::messages::Notification::NVIDIA_GPU_AVAILABLE,
+    legion::messages::Notification::DGPU_NOT_BACK_CHANGED,
+    legion::messages::Notification::IGPU_FREQUENCY_CHANGED,
+};
+
+}
+
 void DataProviderProfiles::providerNotification(const QByteArray &payload)
 {
     legion::messages::Notification notification;
 
-    if(!notification.ParseFromArray(payload.data(),payload.size()) || notification.action() != legion::messages::Notification::THERMAL_MODE_CHANGE)
+    if(!notification.ParseFromArray(payload.data(),payload.size()))
+    {
+        return;
+    }
+
+    if(std::find(std::begin(PROFILE_CHECK_CHANGES),std::end(PROFILE_CHECK_CHANGES),notification.action()) != std::end(PROFILE_CHECK_CHANGES))
+    {
+        DaemonSettingsManager::getInstance().invalidateProfileChecks(QString::fromStdString(std::string(legion::messages::Notification::Action_Name(notification.action()))));
+        return;
+    }
+
+    if(notification.action() != legion::messages::Notification::THERMAL_MODE_CHANGE)
     {
         return;
     }

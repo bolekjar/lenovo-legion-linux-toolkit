@@ -716,6 +716,9 @@ void DBusService::setJson(const QString &type, const QString &json)
     if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(provider))
     {
         DaemonSettingsManager::getInstance().moduleChanged(m_dataProviderManager,*module);
+
+        // A value may change what another one can be set to (the governor: EPP, SMT: the CPUs, the GPU mode)
+        DaemonSettingsManager::getInstance().invalidateProfileChecks(QString("a set over D-Bus"));
     }
 
     broadcast(legion::messages::Notification::DATA_CHANGED,provider->m_dataType);

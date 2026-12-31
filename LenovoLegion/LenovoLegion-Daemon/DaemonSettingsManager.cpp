@@ -103,7 +103,13 @@ QStringList DaemonSettingsManager::lastSkipped(const QString &name) const
 
 void DaemonSettingsManager::applyAfterHardware(DataProviderManager* dataProviderManager,const std::set<ModuleDataProviderAdapter*>& modules)
 {
-    if (!m_settingsLoaded || modules.empty()) {
+    if (modules.empty()) {
+        return;
+    }
+
+    invalidateProfileChecks("hardware came after the start");
+
+    if (!m_settingsLoaded) {
         return;
     }
 
@@ -372,6 +378,8 @@ void DaemonSettingsManager::saveProfile(DataProviderManager* dataProviderManager
 
     storeModuleSettings(dataProviderManager,SettingsProfiles::prefix(name));
 
+    invalidateProfileChecks(QString("profile \"").append(name).append("\" saved"));
+
     /*
      * The current settings are the profile now (the internal one remembers the active profile to come back to)
      */
@@ -469,6 +477,49 @@ std::vector<DaemonSettingsManager::SavedGroup> DaemonSettingsManager::savedGroup
     }
 
     return groups;
+}
+
+DaemonSettingsManager::ProfileCheck DaemonSettingsManager::profileCheck(DataProviderManager* dataProviderManager,const QString& name)
+{
+    const bool acRequiredNow = acRequired(dataProviderManager,legion::messages::PowerProfile_Profiles_POWER_PROFILE_CUSTOM);
+
+    if (m_checksAcRequired.has_value() && *m_checksAcRequired != acRequiredNow) {
+        invalidateProfileChecks("another power source");
+    }
+
+    m_checksAcRequired = acRequiredNow;
+
+    if (const auto it = m_profileChecks.find(name); it != m_profileChecks.end()) {
+        return it->second;
+    }
+
+    QElapsedTimer timer;
+
+    timer.start();
+
+    ProfileCheck check { checkProfile(dataProviderManager,name), savedGroups(dataProviderManager,name) };
+
+    LOG_D(QString("DaemonSettingsManager - checks of the profile \"%1\" computed in %2 ms").arg(name).arg(timer.elapsed()));
+
+    /*
+     * Settings applied now (checkProfile checks nothing then): not kept
+     */
+    if (m_skipped.has_value()) {
+        return check;
+    }
+
+    return m_profileChecks.insert_or_assign(name,std::move(check)).first->second;
+}
+
+void DaemonSettingsManager::invalidateProfileChecks(const QString& reason)
+{
+    if (m_profileChecks.empty()) {
+        return;
+    }
+
+    LOG_D(QString("DaemonSettingsManager - checks of the profiles computed again (").append(reason).append(')'));
+
+    m_profileChecks.clear();
 }
 
 QString DaemonSettingsManager::activeProfile() const
@@ -590,6 +641,8 @@ void DaemonSettingsManager::deleteProfile(const QString& name)
     LOG_D(QString("DaemonSettingsManager::deleteProfile - ").append(name));
 
     SettingsProfiles().remove(name);
+
+    invalidateProfileChecks(QString("profile \"").append(name).append("\" deleted"));
 
     if (name == m_lastProfile) {
         m_lastProfile.clear();

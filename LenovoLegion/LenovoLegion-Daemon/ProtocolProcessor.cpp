@@ -166,6 +166,9 @@ void ProtocolProcessor::processRequest(const MessageHeader &header, const QByteA
                 if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&dataProvider))
                 {
                     DaemonSettingsManager::getInstance().moduleChanged(m_dataProviderManager,*module);
+
+                    // A value may change what another one can be set to (the governor: EPP, SMT: the CPUs, the GPU mode)
+                    DaemonSettingsManager::getInstance().invalidateProfileChecks(QString("a set of a client"));
                 }
 
                 emit m_dataProviderManager->dataSet(header.m_dataType);
