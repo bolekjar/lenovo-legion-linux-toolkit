@@ -378,7 +378,7 @@ void DaemonSettingsManager::saveProfile(DataProviderManager* dataProviderManager
 
     storeModuleSettings(dataProviderManager,SettingsProfiles::prefix(name));
 
-    invalidateProfileChecks(QString("profile \"").append(name).append("\" saved"));
+    invalidateProfileCheck(name);
 
     /*
      * The current settings are the profile now (the internal one remembers the active profile to come back to)
@@ -522,6 +522,11 @@ void DaemonSettingsManager::invalidateProfileChecks(const QString& reason)
     m_profileChecks.clear();
 }
 
+void DaemonSettingsManager::invalidateProfileCheck(const QString& name)
+{
+    m_profileChecks.erase(name);
+}
+
 QString DaemonSettingsManager::activeProfile() const
 {
     if (!m_activeProfile.has_value()) {
@@ -642,7 +647,7 @@ void DaemonSettingsManager::deleteProfile(const QString& name)
 
     SettingsProfiles().remove(name);
 
-    invalidateProfileChecks(QString("profile \"").append(name).append("\" deleted"));
+    invalidateProfileCheck(name);
 
     if (name == m_lastProfile) {
         m_lastProfile.clear();
