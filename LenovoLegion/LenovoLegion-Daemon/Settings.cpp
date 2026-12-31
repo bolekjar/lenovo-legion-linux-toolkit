@@ -14,7 +14,14 @@ namespace LenovoLegionDaemon {
 Settings::Settings(const QString &group) :
     m_settings(Paths::settingsFile(), QSettings::IniFormat)
 {
-    m_settings.setValue("LenovoLegion", "LenovoLegion-Daemon");
+    /*
+     * The mark of the file only when it is missing: a written value makes QSettings write the whole file again when
+     * it is destroyed (~3 ms on the disk), also for the instances which only read (every module of a profile check)
+     */
+    if (!m_settings.contains("LenovoLegion")) {
+        m_settings.setValue("LenovoLegion", "LenovoLegion-Daemon");
+    }
+
     m_settings.beginGroup(group);
 }
 

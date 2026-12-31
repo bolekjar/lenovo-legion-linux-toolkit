@@ -21,7 +21,15 @@ namespace  LenovoLegionGui {
 Settings::Settings(const QString &group):
     m_settings(filePath(), QSettings::IniFormat)
 {
-    m_settings.setValue("LenovoLegion","LenovoLegionGui");
+    /*
+     * The mark of the file only when it is missing: a written value makes QSettings write the whole file again when
+     * it is destroyed, also for the instances which only read
+     */
+    if(!m_settings.contains("LenovoLegion"))
+    {
+        m_settings.setValue("LenovoLegion","LenovoLegionGui");
+    }
+
     m_settings.beginGroup(group);
 }
 
