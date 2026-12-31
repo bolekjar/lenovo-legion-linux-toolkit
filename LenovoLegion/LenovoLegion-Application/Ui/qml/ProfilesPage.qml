@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 // Page of the generic GUI (toolbar page "Profiles"): named snapshots of the hardware configuration, saved and applied
-// by the daemon (PROFILES, ProfileCommand SAVE / LOAD / DELETE). Save form in one row at the top, the saved profiles as
-// cards under it, the newest first (time of the save, modules in the profile; Load, Edit = into the form, Delete).
+// by the daemon (PROFILES, ProfileCommand SAVE / LOAD / DELETE). Save form at the top (name, description, command), the
+// saved profiles as cards under it, the newest first (time of the save, modules in the profile; Load, Edit = into the
+// form, Delete).
 // Questions in ConfirmDialog, results and errors in Notifications.
 import QtQuick
 import QtQuick.Controls
@@ -585,99 +586,114 @@ SettingsPage {
         nameField.forceActiveFocus()
     }
 
-    // New profile from the current configuration (or overwrite / new description of an existing one) in one row
+    // New profile from the current configuration (or overwrite / new description of an existing one): a grid of the
+    // labels, the fields (they end at one edge) and the buttons next to them (the same width in both rows), at most
+    // formWidth wide on a wide page
+    readonly property int formWidth: 1200
+    readonly property int formButtonWidth: 92
+
     Section {
         title: "Save Current Configuration"
         source: profiles
 
-        RowLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 8
+            Layout.maximumWidth: page.formWidth
+            columns: 3
+            columnSpacing: 8
+            rowSpacing: 8
 
             Label {
+                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 text: "Name"
             }
 
-            ThemedTextField {
-                id: nameField
-
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                Layout.maximumWidth: 260
-                placeholderText: "e.g. Gaming, Silent, Battery"
-                maximumLength: 64
-                onAccepted: if (page.enteredName.length > 0) page.save()
+                spacing: 8
 
-                // Name of an existing profile: its description and command (not lost by overwriting)
-                onTextChanged: {
-                    const profile = page.list.find(item => item.name === text.trim())
-                    if (profile !== undefined && descriptionField.text.length === 0)
-                        descriptionField.text = profile.description
-                    if (profile !== undefined && commandField.text.length === 0)
-                        commandField.text = appSettings.profileCommand(profile.name)
+                ThemedTextField {
+                    id: nameField
+
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    placeholderText: "e.g. Gaming, Silent, Battery"
+                    maximumLength: 64
+                    onAccepted: if (page.enteredName.length > 0) page.save()
+
+                    // Name of an existing profile: its description and command (not lost by overwriting)
+                    onTextChanged: {
+                        const profile = page.list.find(item => item.name === text.trim())
+                        if (profile !== undefined && descriptionField.text.length === 0)
+                            descriptionField.text = profile.description
+                        if (profile !== undefined && commandField.text.length === 0)
+                            commandField.text = appSettings.profileCommand(profile.name)
+                    }
+                }
+
+                Label {
+                    Layout.leftMargin: 8
+                    text: "Description"
+                }
+
+                ThemedTextField {
+                    id: descriptionField
+
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 2
+                    placeholderText: "Optional"
+                    maximumLength: 200
+                    onAccepted: if (page.enteredName.length > 0) page.save()
                 }
             }
 
+            RowLayout {
+                spacing: 8
+
+                // Always shown (enabled with a text): the buttons do not move
+                ThemedButton {
+                    Layout.preferredWidth: page.formButtonWidth
+                    text: "Clear"
+                    enabled: nameField.text.length > 0 || descriptionField.text.length > 0 || commandField.text.length > 0
+                    onClicked: {
+                        nameField.text = ""
+                        descriptionField.text = ""
+                        commandField.text = ""
+                    }
+                }
+
+                ThemedButton {
+                    id: saveButton
+
+                    Layout.preferredWidth: page.formButtonWidth
+                    primary: enabled
+                    text: page.nameExists ? "Overwrite" : "Save"
+                    enabled: page.enteredName.length > 0 && profiles.available
+                    onClicked: page.save()
+
+                    ThemedToolTip {
+                        visible: saveButton.hovered
+                        delay: 500
+                        text: "Saves the current settings of the hardware: power profile, power limits, fan curve, CPU and GPU settings.\nThe daemon applies the profiles, they work without this application too."
+                    }
+                }
+            }
+
+            // A command of the user after the profile is loaded (the agent runs it in the session, e.g. the refresh rate
+            // of the display); kept by the GUI in the settings of the user, not in the profile of the daemon. Set changes
+            // only the command of the named profile (the saved settings stay), Save sets it with the profile.
             Label {
-                Layout.leftMargin: 8
-                text: "Description"
-            }
+                id: commandLabel
 
-            ThemedTextField {
-                id: descriptionField
-
-                Layout.fillWidth: true
-                Layout.preferredWidth: 2
-                Layout.maximumWidth: 480
-                placeholderText: "Optional"
-                maximumLength: 200
-                onAccepted: if (page.enteredName.length > 0) page.save()
-            }
-
-            // The fields keep their width on a wide page, the buttons stay next to them
-            Item {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 0
-            }
-
-            ThemedButton {
-                text: "Clear"
-                visible: nameField.text.length > 0 || descriptionField.text.length > 0 || commandField.text.length > 0
-                onClicked: {
-                    nameField.text = ""
-                    descriptionField.text = ""
-                    commandField.text = ""
-                }
-            }
-
-            ThemedButton {
-                id: saveButton
-
-                primary: enabled
-                text: page.nameExists ? "Overwrite" : "Save"
-                enabled: page.enteredName.length > 0 && profiles.available
-                onClicked: page.save()
-
-                ThemedToolTip {
-                    visible: saveButton.hovered
-                    delay: 500
-                    text: "Saves the current settings of the hardware: power profile, power limits, fan curve, CPU and GPU settings.\nThe daemon applies the profiles, they work without this application too."
-                }
-            }
-        }
-
-        // A command of the user after the profile is loaded (the agent runs it in the session, e.g. the refresh rate of the
-        // display); kept by the GUI in the settings of the user, not in the profile of the daemon. Set changes only the
-        // command of the named profile (the saved settings stay), Save sets it with the profile.
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-
-            Label {
+                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                 text: "Command"
 
+                HoverHandler {
+                    id: commandHover
+                }
+
                 ThemedToolTip {
-                    visible: parent.hovered
+                    visible: commandHover.hovered
                     delay: 500
                     text: "Run in my session after the profile is loaded (by the automation, this page, D-Bus or the command line tool), also once after the login for the active profile. "
                           + "It runs as you by /bin/sh -c; LEGION_PROFILE and LEGION_REASON tell the profile and why. Kept in your settings, not in the profile of the daemon.\n\n"
@@ -696,33 +712,39 @@ SettingsPage {
                 maximumLength: 1000
             }
 
-            // Only for a saved profile (a new one gets its command with Save)
-            ThemedButton {
-                text: "Set"
-                enabled: page.nameExists && commandField.text.trim() !== appSettings.profileCommand(page.enteredName).trim()
-                onClicked: {
-                    appSettings.setProfileCommand(page.enteredName, commandField.text)
-                    notifications.notify("Profiles", commandField.text.trim().length > 0 ? "Command of '" + page.enteredName + "' set"
-                                                                                          : "Command of '" + page.enteredName + "' removed", "success")
+            RowLayout {
+                spacing: 8
+
+                // Only for a saved profile (a new one gets its command with Save)
+                ThemedButton {
+                    Layout.preferredWidth: page.formButtonWidth
+                    text: "Set"
+                    enabled: page.nameExists && commandField.text.trim() !== appSettings.profileCommand(page.enteredName).trim()
+                    onClicked: {
+                        appSettings.setProfileCommand(page.enteredName, commandField.text)
+                        notifications.notify("Profiles", commandField.text.trim().length > 0 ? "Command of '" + page.enteredName + "' set"
+                                                                                              : "Command of '" + page.enteredName + "' removed", "success")
+                    }
+
+                    ThemedToolTip {
+                        visible: parent.hovered
+                        delay: 500
+                        text: "Sets only the command of the named saved profile, its saved settings stay. An empty command removes it. A new profile gets its command with Save."
+                    }
                 }
 
-                ThemedToolTip {
-                    visible: parent.hovered
-                    delay: 500
-                    text: "Sets only the command of the named saved profile, its saved settings stay. An empty command removes it. A new profile gets its command with Save."
-                }
-            }
+                // Run by the agent: the same code and environment as after a load of the profile
+                ThemedButton {
+                    Layout.preferredWidth: page.formButtonWidth
+                    text: "Run now"
+                    enabled: commandField.text.trim().length > 0 && appSettings.agentRunning
+                    onClicked: appSettings.runProfileCommand(page.enteredName, commandField.text)
 
-            // Run by the agent: the same code and environment as after a load of the profile
-            ThemedButton {
-                text: "Run now"
-                enabled: commandField.text.trim().length > 0 && appSettings.agentRunning
-                onClicked: appSettings.runProfileCommand(page.enteredName, commandField.text)
-
-                ThemedToolTip {
-                    visible: parent.hovered
-                    delay: 500
-                    text: "The agent runs the command now, the same as after a load of the profile; a failure is a desktop notification."
+                    ThemedToolTip {
+                        visible: parent.hovered
+                        delay: 500
+                        text: "The agent runs the command now, the same as after a load of the profile; a failure is a desktop notification."
+                    }
                 }
             }
         }
@@ -792,8 +814,12 @@ SettingsPage {
             Label {
                 text: "⚡ On the power adapter" + page.nowMark("ac")
 
+                HoverHandler {
+                    id: acRuleHover
+                }
+
                 ThemedToolTip {
-                    visible: parent.hovered
+                    visible: acRuleHover.hovered
                     delay: 500
                     text: "The full power adapter: the firmware allows Performance, Extreme and Custom. A low wattage adapter uses the battery rules (the firmware runs in the battery mode then)."
                 }
@@ -806,8 +832,12 @@ SettingsPage {
                 text: "🔌 On USB-C power" + page.nowMark("usb_c") + (page.hasUsbC ? "" : "  (no USB-C power found)")
                 color: page.hasUsbC ? theme.text : theme.disabledText
 
+                HoverHandler {
+                    id: usbCRuleHover
+                }
+
                 ThemedToolTip {
-                    visible: parent.hovered
+                    visible: usbCRuleHover.hovered
                     delay: 500
                     text: "A USB-C charger, dock or monitor with USB-C power, without the full power adapter. The firmware runs in the battery mode then (the performance is limited, no Performance, Extreme or Custom), so only the profiles usable on the battery. Without a profile the battery rules apply."
                           + (page.hasUsbC ? "" : "\n\nThis notebook does not report USB-C power now (no USB-C power port found), the rule may never apply.")
@@ -819,8 +849,12 @@ SettingsPage {
             Label {
                 text: "🔋 On the battery" + page.nowMark("battery")
 
+                HoverHandler {
+                    id: batteryRuleHover
+                }
+
                 ThemedToolTip {
-                    visible: parent.hovered
+                    visible: batteryRuleHover.hovered
                     delay: 500
                     text: "On the battery and on a low wattage adapter (the firmware runs in the battery mode); also on USB-C power without its own profile."
                 }
