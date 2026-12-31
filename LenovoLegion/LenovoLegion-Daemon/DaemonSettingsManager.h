@@ -135,7 +135,7 @@ public:
     /*
      * The checks of a saved profile for the clients (checkProfile: what its load would not set now, savedGroups: its
      * saved values), computed when read and kept until something they depend on changes (invalidateProfileCheck: the
-     * profile saved or deleted; invalidateProfileChecks: hardware came, a set of a client, the notifications of
+     * profile saved or deleted; invalidateProfileChecks: hardware came, clientSet, the notifications of
      * DataProviderProfiles). They are computed with the full power adapter state (acRequired of the Custom mode):
      * another state computes them again, the level of the battery does not. The load of a profile does not use them
      * (lastSkipped).
@@ -149,6 +149,13 @@ public:
     ProfileCheck profileCheck(DataProviderManager* dataProviderManager,const QString& name);
     void         invalidateProfileChecks(const QString& reason);
     void         invalidateProfileCheck(const QString& name);   // only this profile (saved, deleted)
+
+    /*
+     * A client set a data type (socket, D-Bus): the checks are dropped when its values change what the values of
+     * another data type can be set to (CLIENT_SETS_CHANGING_CHECKS: the governor and the EPP, SMT and the CPUs, the GPU
+     * mode and the NVIDIA GPU), not after the limits, the fans, the lights, ...
+     */
+    void         clientSet(quint8 dataType);
 
     /*
      * A module skipped a value of a request (IModuleHost::reportSkipped): collected while the saved settings or a profile

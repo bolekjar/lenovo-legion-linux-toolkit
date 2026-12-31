@@ -91,6 +91,12 @@ QStringList DaemonSettingsManager::collectSkipped(const std::function<void ()> &
 
     auto reset = qScopeGuard([this] { m_skipped.reset(); });
 
+    // The time of every module in the debug log
+    QElapsedTimer total;
+    QStringList   times;
+
+    total.start();
+
     action();
 
     return *m_skipped;
@@ -433,6 +439,12 @@ QStringList DaemonSettingsManager::checkProfile(DataProviderManager* dataProvide
 
     auto reset = qScopeGuard([this] { m_skipped.reset(); });
 
+    // The time of every module in the debug log
+    QElapsedTimer total;
+    QStringList   times;
+
+    total.start();
+
     for (auto* module : persistentModules(dataProviderManager)) {
 
         if (module->settingsPolicy().customOnly && !isCustomProfile) {
@@ -449,8 +461,16 @@ QStringList DaemonSettingsManager::checkProfile(DataProviderManager* dataProvide
             continue;
         }
 
+        QElapsedTimer timer;
+
+        timer.start();
+
         module->checkSettings(SettingsProfiles::prefix(name));
+
+        times.append(QString("%1 %2 ms").arg(module->info().name).arg(timer.elapsed()));
     }
+
+    LOG_D(QString("DaemonSettingsManager::checkProfile - %1: %2 ms (%3)").arg(name).arg(total.elapsed()).arg(times.join(", ")));
 
     if (!m_skipped->isEmpty()) {
         LOG_D(QString("DaemonSettingsManager::checkProfile - ").append(name).append(": ").append(m_skipped->join("; ")));
@@ -525,6 +545,29 @@ void DaemonSettingsManager::invalidateProfileChecks(const QString& reason)
 void DaemonSettingsManager::invalidateProfileCheck(const QString& name)
 {
     m_profileChecks.erase(name);
+}
+
+namespace {
+
+/*
+ * The data types whose values change what the values of another one can be set to (DaemonSettingsManager::clientSet)
+ */
+constexpr legion::messages::DataType CLIENT_SETS_CHANGING_CHECKS[] = {
+    legion::messages::DataType::CPU_OPTIONS,        // the threads, the governor (EPP)
+    legion::messages::DataType::CPU_SMT,            // the threads
+    legion::messages::DataType::CPU_PSTATE,         // turbo, the mode: the ranges of the frequencies, EPP
+    legion::messages::DataType::CPU_AMD_PSTATE,
+    legion::messages::DataType::OTHER_GPU_SWITCH,   // the GPU mode: the NVIDIA GPU
+    legion::messages::DataType::GPU_CONFIG,
+};
+
+}
+
+void DaemonSettingsManager::clientSet(quint8 dataType)
+{
+    if (std::find(std::begin(CLIENT_SETS_CHANGING_CHECKS),std::end(CLIENT_SETS_CHANGING_CHECKS),dataType) != std::end(CLIENT_SETS_CHANGING_CHECKS)) {
+        invalidateProfileChecks(QString("a set of ").append(QString::fromStdString(std::string(legion::messages::DataType_Name(static_cast<legion::messages::DataType>(dataType))))));
+    }
 }
 
 QString DaemonSettingsManager::activeProfile() const

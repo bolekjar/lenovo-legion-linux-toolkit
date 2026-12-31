@@ -167,8 +167,7 @@ void ProtocolProcessor::processRequest(const MessageHeader &header, const QByteA
                 {
                     DaemonSettingsManager::getInstance().moduleChanged(m_dataProviderManager,*module);
 
-                    // A value may change what another one can be set to (the governor: EPP, SMT: the CPUs, the GPU mode)
-                    DaemonSettingsManager::getInstance().invalidateProfileChecks(QString("a set of a client"));
+                    DaemonSettingsManager::getInstance().clientSet(header.m_dataType);
                 }
 
                 emit m_dataProviderManager->dataSet(header.m_dataType);
