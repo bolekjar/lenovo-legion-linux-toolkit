@@ -6,14 +6,13 @@
 mod args;
 mod dbus;
 mod json;
+mod monitor;
 
-use std::collections::HashMap;
 
 use args::{Cli, Command, PowerProfileAction, ProfileAction};
 use clap::Parser;
-use dbus::{Daemon, Error, PATH};
+use dbus::{Daemon, Error};
 use serde_json::Value;
-use zbus::zvariant::OwnedValue;
 
 fn main() -> std::process::ExitCode {
     match run(Cli::parse()) {
@@ -38,7 +37,7 @@ fn run(cli: Cli) -> Result<(), Error> {
         }
         Command::Get { data_type, path, request } => get(&daemon, &data_type, path.as_deref(), request.as_deref()),
         Command::Set { data_type, changes, json } => set(&daemon, &data_type, &changes, json.as_deref()),
-        Command::Monitor => monitor(&daemon),
+        Command::Monitor { tsv, timestamps } => monitor::monitor(&daemon, tsv, timestamps),
     }
 }
 
@@ -138,65 +137,3 @@ fn set(daemon: &Daemon, data_type: &str, changes: &[String], json_text: Option<&
     Ok(())
 }
 
-/*
- * The signals of the daemon (all its interfaces and the changes of its properties) until the process is stopped
- */
-fn monitor(daemon: &Daemon) -> Result<(), Error> {
-    let rule = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .path(PATH)?
-        .build();
-
-    for message in zbus::blocking::MessageIterator::for_match_rule(rule, &daemon.connection, None)? {
-        let message = message?;
-        let header = message.header();
-        let member = header.member().map(|member| member.to_string()).unwrap_or_default();
-        let body = message.body();
-
-        let line = match member.as_str() {
-            "Event" => body.deserialize::<(String, String, String, String)>()
-                .map(|(category, kind, title, text)| format!("Event\t{category}\t{kind}\t{title}\t{text}")),
-            // The buttons: the pairs action, label
-            "EventAction" => body.deserialize::<(String, String, String, String, Vec<String>)>()
-                .map(|(category, kind, title, text, actions)| format!("EventAction\t{category}\t{kind}\t{title}\t{text}\t{}", actions.join("; "))),
-            "Notify" => continue,   // the same as Event (older clients)
-            "ProfileLoaded" => body.deserialize::<(String, String, Vec<String>)>()
-                .map(|(name, reason, skipped)| format!("ProfileLoaded\t{name}\t{reason}\t{}", skipped.join("; "))),
-            "PropertiesChanged" => body.deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
-                .map(|(_, changed, _)| {
-                    let mut properties: Vec<_> = changed.iter().map(|(name, value)| format!("PropertiesChanged\t{name}\t{}", property(value))).collect();
-
-                    properties.sort();
-                    properties.join("\n")
-                }),
-            _ => body.deserialize::<String>().map(|value| format!("{member}\t{value}")),
-        };
-
-        match line {
-            Ok(line) if !line.is_empty() => println!("{line}"),
-            Ok(_) => {}
-            Err(error) => eprintln!("Signal {member}: {error}"),
-        }
-    }
-
-    Ok(())
-}
-
-/*
- * A value of a property for a line: a text, a truth value, a list of texts
- */
-fn property(value: &OwnedValue) -> String {
-    if let Ok(text) = <&str>::try_from(value) {
-        return text.to_string();
-    }
-
-    if let Ok(flag) = bool::try_from(value) {
-        return flag.to_string();
-    }
-
-    if let Ok(list) = value.try_clone().map_err(|_| ()).and_then(|value| <Vec<String>>::try_from(value).map_err(|_| ())) {
-        return list.join(", ");
-    }
-
-    format!("{value:?}")
-}

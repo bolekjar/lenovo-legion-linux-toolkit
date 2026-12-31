@@ -77,12 +77,28 @@ range or not supported now are skipped by the daemon and reported.")]
         json: Option<String>,
     },
 
-    /// Print the events of the daemon until Ctrl+C (one line each, the fields separated by tabulators)
-    #[command(after_help = "Lines:\n  Event <category> <kind> <title> <text>   what the desktop notifications show (keys, firmware)\n  \
+    /// Print the events of the daemon until Ctrl+C
+    #[command(long_about = "Print the events of the daemon until Ctrl+C.\n\n\
+In a terminal for a person: the time, the kind and a text; the data types changed together are one line. Otherwise \
+(a pipe, a file, --tsv) for scripts: one line per signal, the fields separated by tabulators.",
+              after_help = "For a person:\n  data      the data of the types changed (any client, the keys, the firmware, a profile)\n  \
+event     what the desktop notifications show (keys, firmware)\n  action    the same with the buttons of the notification\n  \
+power     the power profile\n  profile   the active profile, a profile loaded (why, the settings not applied)\n  \
+property  another property of the daemon (OnBattery, LowWattageAdapter, Profiles, …)\n\n\
+For scripts (--tsv), the lines:\n  Event <category> <kind> <title> <text>   what the desktop notifications show (keys, firmware)\n  \
+EventAction <category> <kind> <title> <text> <action; label; …>   the same with the buttons\n  \
 PowerProfileChanged <profile>\n  ActiveProfileChanged <profile>\n  ProfileLoaded <profile> <reason> <skipped settings>\n  \
 Changed <data type>                       the data of the type changed (any client, the keys, a profile)\n  \
-PropertiesChanged <property> <value>")]
-    Monitor,
+PropertiesChanged <property> <value>\nWith --timestamps the local time HH:MM:SS.mmm is the first field.")]
+    Monitor {
+        /// One line per signal, the fields separated by tabulators (the default when the output is not a terminal)
+        #[arg(long)]
+        tsv: bool,
+
+        /// The local time as the first field of the lines for scripts
+        #[arg(long)]
+        timestamps: bool,
+    },
 }
 
 #[derive(Subcommand)]

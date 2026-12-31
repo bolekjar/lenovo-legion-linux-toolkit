@@ -474,7 +474,8 @@ The window can be closed to the tray, the daemon keeps the settings applied also
 /opt/LenovoLegion/lenovo-legion-cli set CPU_INTEL_MSR cpu.offset=-50000   # CPU voltage offset in uV
 /opt/LenovoLegion/lenovo-legion-cli set KEYBOARD_FOUR_ZONE presets.1.zone1_color=#ff8000   # a color #RRGGBB
 /opt/LenovoLegion/lenovo-legion-cli set RGB_CONTROLLER profile.current=2   # profile of the per-key RGB keyboard
-/opt/LenovoLegion/lenovo-legion-cli monitor                     # the events of the daemon, one line each
+/opt/LenovoLegion/lenovo-legion-cli monitor                     # the events of the daemon, readable in a terminal
+/opt/LenovoLegion/lenovo-legion-cli monitor --tsv --timestamps  # one line per signal with tabulators for scripts
 ```
 
 The command line tool is a client of the D-Bus interface of the daemon: every value goes through the daemon (its
