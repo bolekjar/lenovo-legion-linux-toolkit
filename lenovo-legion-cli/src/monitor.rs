@@ -3,11 +3,11 @@
  * lenovo-legion-cli monitor: the signals of the daemon until the process is stopped.
  *
  * Two formats:
- *  - for a person (a terminal): the time, a kind (data, event, action, power, profile, property) and a text; the
- *    Changed signals coming together are one line, the properties with their own signal (PowerProfile, ActiveProfile)
- *    are not repeated,
- *  - for scripts (--tsv, or the output is not a terminal): one line per signal, the fields separated by tabulators
- *    (the format of the older releases), the time as the first field only with --timestamps.
+ *  - for a person (a terminal): the time, a kind and a text: changed (the data types, the Changed signals coming
+ *    together are one line), notify (a desktop notification, its buttons in brackets), mode (the power profile),
+ *    profile, property (the properties with their own signal, PowerProfile and ActiveProfile, are not repeated),
+ *  - for scripts (--tsv, or the output is not a terminal): one line per signal by its D-Bus name, the fields separated
+ *    by tabulators (the format of the older releases), the time as the first field only with --timestamps.
  */
 use std::collections::HashMap;
 use std::io::IsTerminal;
@@ -188,14 +188,14 @@ fn print_tsv(signal: &Signal, timestamps: bool) {
 
 fn print_person(signal: &Signal) {
     let (kind, text) = match signal {
-        Signal::Changed(data_type) => ("data", data_type_label(data_type)),
-        Signal::Event { category, kind, title, text } => ("event", format!("{title}: {text}  ({category}, {kind})")),
+        Signal::Changed(data_type) => ("changed", data_type_label(data_type)),
+        Signal::Event { category, kind, title, text } => ("notify", format!("{title}: {text}  ({category}, {kind})")),
         Signal::EventAction { category, kind, title, text, actions } => {
             let labels: Vec<_> = actions.chunks(2).filter_map(|pair| pair.get(1)).map(String::as_str).collect();
 
-            ("action", format!("{title}: {text}  [{}]  ({category}, {kind})", labels.join(" | ")))
+            ("notify", format!("{title}: {text}  [{}]  ({category}, {kind})", labels.join(" | ")))
         }
-        Signal::PowerProfile(name) => ("power", format!("power profile -> {name}")),
+        Signal::PowerProfile(name) => ("mode", name.clone()),
         Signal::ActiveProfile(name) => ("profile", format!("active profile -> {}", if name.is_empty() { "none" } else { name })),
         Signal::ProfileLoaded { name, reason, skipped } => ("profile", if skipped.is_empty() {
             format!("loaded {name} ({reason})")
@@ -221,7 +221,7 @@ fn print_data(time: &str, data_types: &[String]) {
         }
     }
 
-    println!("{time}  {:<8} {}", "data", labels.join(", "));
+    println!("{time}  {:<8} {}", "changed", labels.join(", "));
 }
 
 fn data_type_label(data_type: &str) -> String {
