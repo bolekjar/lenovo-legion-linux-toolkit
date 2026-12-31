@@ -461,6 +461,59 @@ Control {
                     }
                 }
 
+                // A write to the daemon (Apply, a switch, a profile) runs in a worker thread, the GUI does not wait for
+                // it: told when it takes longer than 300 ms (the short ones would only flash)
+                Row {
+                    id: writeIndicator
+
+                    property bool shown: false
+
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: 6
+                    visible: shown
+
+                    Timer {
+                        id: writeDelay
+
+                        interval: 300
+                        onTriggered: writeIndicator.shown = dataSources.writes > 0
+                    }
+
+                    Connections {
+                        target: dataSources
+
+                        function onWritesChanged() {
+                            if (dataSources.writes === 0) {
+                                writeDelay.stop()
+                                writeIndicator.shown = false
+                            } else if (!writeIndicator.shown && !writeDelay.running) {
+                                writeDelay.start()
+                            }
+                        }
+                    }
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "⟳"
+                        color: theme.accentHover
+                        font.bold: true
+
+                        RotationAnimation on rotation {
+                            running: writeIndicator.shown
+                            from: 0
+                            to: 360
+                            duration: 1000
+                            loops: Animation.Infinite
+                        }
+                    }
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: dataSources.writeType === "PROFILES" ? "Applying the profile…" : "Applying changes…"
+                        color: theme.text
+                    }
+                }
+
                 // The agent of the user (desktop notifications, the commands of the profiles): optional, so gray when it
                 // does not run; Start when it is on but not running, Settings when the user switched it off
                 Row {

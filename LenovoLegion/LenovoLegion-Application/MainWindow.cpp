@@ -99,6 +99,7 @@ MainWindow::MainWindow(DataProviderManager &dataProviderManager, QWidget *parent
     m_view->rootContext()->setContextProperty("appState",m_appState);
     m_view->rootContext()->setContextProperty("advisor",new Advisor::Advisor(m_view));
     m_view->rootContext()->setContextProperty("diagnostics",new DiagnosticsExport(m_dataProviderManager.dataProvider(),m_view));
+    m_view->rootContext()->setContextProperty("dataSources",DataSourceHub::instance());   // the writes running (status bar)
 
     connect(m_view,&QQuickWidget::statusChanged,this,[this](QQuickWidget::Status status) {
         if(status == QQuickWidget::Error)

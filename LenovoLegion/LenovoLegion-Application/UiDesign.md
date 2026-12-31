@@ -142,6 +142,7 @@ Tabs of the home page (Home): generic (CPU Control, CPU Freq Control, CPU Power,
 - `dataType` (name of the `DataType` value, e.g. `"CPU_PSTATE"`).
 - `reload()`: GET, unsaved changes of the user stay (a notification must not overwrite an edit in progress).
 - `apply()`: SET of the changed fields only, then `reload()`. An error (ERROR_RESPONSE) is shown in `lastError`.
+- Writes (`apply()`, `sendCommand()`) run in one worker thread for all sources (`writePool`: they reach the daemon in the order they were started, e.g. a fix of the power assistant sets the Custom mode before the limits), the GUI does not wait for them (the daemon handles one request after another, a profile takes ~0.5 s). The changes stay shown while they are written; changes made meanwhile are sent by one `apply()` when the write is done, commands meanwhile wait in their order. `sendCommand(values, done)` calls `done(ok)` when the daemon answered (its return value only tells it could be sent). While a write runs `reload()` and the notifications read in the worker thread too (the daemon answers after the write); a reload asked while one runs reads again afterwards. `writing` of the source, `DataSourceHub.writes` / `writeType` (context property `dataSources`): the status bar shows "Applying …" when a write takes longer than 300 ms.
 - `cancel()`: discards the changes.
 - `applyValues({path: value})`: preset of the layout, discards the changes and sends the values at once.
 - `setValues({path: value})`: preset of the layout, fills the values as changes of the user.

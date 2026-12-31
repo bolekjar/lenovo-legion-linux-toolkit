@@ -504,26 +504,38 @@ SettingsPage {
     readonly property string enteredName: nameField.text.trim()
     readonly property bool   nameExists: list.some(profile => profile.name === enteredName)
 
-    // Command to the daemon, the result in the notifications; true when done
-    function command(action, name, description, done) {
-        if (!profiles.sendCommand({ "action": action, "name": name, "description": description })) {
-            notifications.notify("Profiles", "Profile '" + name + "': " + (profiles.lastError.length > 0 ? profiles.lastError : "the daemon did not accept the command"))
-            return false
-        }
+    // Command to the daemon (in a worker thread, the GUI does not wait), the result in the notifications; then(): done
+    function command(action, name, description, done, then) {
+        const failed = () => notifications.notify("Profiles", "Profile '" + name + "': " + (profiles.lastError.length > 0 ? profiles.lastError : "the daemon did not accept the command"))
+        const sent = profiles.sendCommand({ "action": action, "name": name, "description": description }, ok => {
+            if (!ok) {
+                failed()
+                return
+            }
 
-        notifications.notify("Profiles", done, "success")
-        return true
+            notifications.notify("Profiles", done, "success")
+
+            if (then !== undefined)
+                then()
+        })
+
+        if (!sent)
+            failed()
     }
 
     function save() {
-        const name = enteredName, description = descriptionField.text.trim()
+        const name = enteredName, description = descriptionField.text.trim(), commandText = commandField.text
         const run = () => {
-            if (command("SAVE", name, description, "Profile '" + name + "' saved")) {
-                appSettings.setProfileCommand(name, commandField.text)
-                nameField.text = ""
-                descriptionField.text = ""
-                commandField.text = ""
-            }
+            command("SAVE", name, description, "Profile '" + name + "' saved", () => {
+                appSettings.setProfileCommand(name, commandText)
+
+                // The form not changed meanwhile: emptied for the next profile
+                if (nameField.text.trim() === name) {
+                    nameField.text = ""
+                    descriptionField.text = ""
+                    commandField.text = ""
+                }
+            })
         }
 
         if (nameExists)
@@ -538,12 +550,20 @@ SettingsPage {
 
     function load(name) {
         confirm.ask("Load Profile", "Apply profile '" + name + "'? All its saved settings are applied to the hardware.", "Load", false, () => {
-            if (profiles.sendCommand({ "action": "LOAD", "name": name, "description": "" })) {
-                loadedProfile = name
-                profiles.reloadAllSources()
-            } else {
-                notifications.notify("Profiles", "Profile '" + name + "' not loaded: " + (profiles.lastError.length > 0 ? profiles.lastError : "the daemon did not accept the command"))
-            }
+            const failed = () => notifications.notify("Profiles", "Profile '" + name + "' not loaded: " + (profiles.lastError.length > 0 ? profiles.lastError : "the daemon did not accept the command"))
+
+            // The response of the daemon is the list already: told after the data read again
+            const sent = profiles.sendCommand({ "action": "LOAD", "name": name, "description": "" }, ok => {
+                if (ok) {
+                    loadedProfile = name
+                    profiles.reloadAllSources()
+                } else {
+                    failed()
+                }
+            })
+
+            if (!sent)
+                failed()
         })
     }
 
@@ -572,10 +592,10 @@ SettingsPage {
     function remove(name) {
         confirm.ask("Delete Profile", "Delete profile '" + name + "'? This cannot be undone.", "Delete", true, () => {
             // The daemon removes the profile from the rules of the automatic switching too
-            if (command("DELETE", name, "", "Profile '" + name + "' deleted")) {
+            command("DELETE", name, "", "Profile '" + name + "' deleted", () => {
                 automation.reload()
                 appSettings.setProfileCommand(name, "")   // the command of the user goes with it
-            }
+            })
         })
     }
 

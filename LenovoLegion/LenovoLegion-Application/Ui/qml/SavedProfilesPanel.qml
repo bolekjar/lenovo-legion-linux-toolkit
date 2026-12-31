@@ -82,8 +82,10 @@ Section {
         onClicked: {
             const name = selection.currentText
 
-            if (profiles.sendCommand({ "action": "LOAD", "name": name }))
-                profiles.reloadAllSources()
+            profiles.sendCommand({ "action": "LOAD", "name": name }, ok => {
+                if (ok)
+                    profiles.reloadAllSources()
+            })
 
             selection.currentIndex = Math.max(0, panel.names.indexOf(name))
         }

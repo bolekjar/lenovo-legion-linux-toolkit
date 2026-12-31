@@ -20,7 +20,11 @@
 #include <Core/LoggerHolder.h>
 
 #include <QDateTime>
+#include <QThreadPool>
 #include <QtConcurrent/QtConcurrentRun>
+
+#include <algorithm>
+#include <utility>
 
 #include <google/protobuf/descriptor.h>
 
@@ -82,6 +86,21 @@ DataSourceHub *DataSourceHub::instance()
     return &hub;
 }
 
+void DataSourceHub::beginWrite(const QString &dataType)
+{
+    ++m_writes;
+    m_writeType = dataType;
+
+    emit writesChanged();
+}
+
+void DataSourceHub::endWrite()
+{
+    m_writes = std::max(0,m_writes - 1);
+
+    emit writesChanged();
+}
+
 DataSource::DataSource(QObject *parent) :
     QObject(parent),
     m_dataTypeValue(-1),
@@ -109,6 +128,15 @@ DataSource::~DataSource()
      */
     m_timer->stop();
     m_request.waitForFinished();
+
+    /*
+     * A write still running: finished the same way (its continuation is not called), not counted any more
+     */
+    if(m_writing)
+    {
+        m_write.waitForFinished();
+        DataSourceHub::instance()->endWrite();
+    }
 }
 
 QList<DataSource *> DataSource::sources()
@@ -204,7 +232,7 @@ void DataSource::refresh()
     }
     else
     {
-        reload();
+        reload();   // in the worker thread while a write runs
     }
 }
 
@@ -559,6 +587,15 @@ void DataSource::logFailure(const QString &what, const QString &error) const
 
 void DataSource::reload()
 {
+    /*
+     * The daemon answers after the write which runs now: the GUI does not wait for it
+     */
+    if(DataSourceHub::instance()->writes() > 0)
+    {
+        reloadAsync();
+        return;
+    }
+
     if(s_dataProvider == nullptr || m_message == nullptr || skipNotConnected() || skipNotProvided())
     {
         return;
@@ -593,7 +630,16 @@ void DataSource::reload()
 
 void DataSource::reloadAsync()
 {
-    if(s_dataProvider == nullptr || m_message == nullptr || m_reloading || skipNotConnected() || skipNotProvided())
+    /*
+     * Asked while a request runs (e.g. after a write): read again when it is done, the newer state is not missed
+     */
+    if(m_reloading)
+    {
+        m_reloadAgain = true;
+        return;
+    }
+
+    if(s_dataProvider == nullptr || m_message == nullptr || skipNotConnected() || skipNotProvided())
     {
         return;
     }
@@ -640,6 +686,11 @@ void DataSource::reloadAsync()
 
         ++m_revision;
         emit messageChanged();
+
+        if(std::exchange(m_reloadAgain,false))
+        {
+            reloadAsync();
+        }
     });
 }
 
@@ -733,6 +784,15 @@ void DataSource::apply()
         return;
     }
 
+    /*
+     * A write runs: the changes (also the ones made meanwhile) are sent by one apply when it is done
+     */
+    if(m_writing)
+    {
+        m_applyPending = true;
+        return;
+    }
+
     completeAtomic(*m_message,*m_changes);
 
     std::string data;
@@ -744,32 +804,144 @@ void DataSource::apply()
     }
 
     /*
-     * Changes are sent once, the state is read again (also after an error, the real state is shown)
+     * The changes stay shown while they are written (cleared in writeDone)
      */
-    m_changes->Clear();
+    startWrite({ QByteArray(data.data(),static_cast<qsizetype>(data.size())), false, QJSValue() });
+}
 
-    try {
-        s_dataProvider->setData(static_cast<quint8>(m_dataTypeValue),QByteArray(data.data(),static_cast<qsizetype>(data.size())));
-        setLastError({});
-    }
-    catch(const std::exception& ex)
+QThreadPool* DataSource::writePool()
+{
+    /*
+     * One thread for all writes: they reach the daemon in the order they were started, also of different data types
+     * (a fix of the power assistant: the Custom mode, then the limits which need it)
+     */
+    static QThreadPool pool;
+
+    if(pool.maxThreadCount() != 1)
     {
-        LOG_E(QString("DataSource ").append(m_dataType).append(": apply failed: ").append(ex.what()));
-        setLastError(ex.what());
+        pool.setMaxThreadCount(1);
+        pool.setExpiryTimeout(-1);
     }
+
+    return &pool;
+}
+
+void DataSource::startWrite(Write write)
+{
+    const quint8     dataType = static_cast<quint8>(m_dataTypeValue);
+    const QByteArray data     = write.data;
+
+    m_writing = true;
+    emit writingChanged();
+
+    DataSourceHub::instance()->beginWrite(m_dataType);
+
+    m_write = QtConcurrent::run(writePool(),[dataType,data]() -> RequestResult {
+        try {
+            return { RequestResult::OK, s_dataProvider->setData(dataType,data) };
+        }
+        catch(const std::exception& ex)
+        {
+            return { RequestResult::ERROR, QByteArray(ex.what()) };
+        }
+    });
 
     /*
-     * Other sources of the same data type (e.g. power profile panel and power page) show the new state too
+     * Context object: the continuation is not called when the data source is deleted (the destructor waits)
      */
-    for(auto* source : std::as_const(s_dataSources))
+    m_write.then(this,[this,write](const RequestResult& result) { writeDone(write,result); });
+}
+
+void DataSource::writeDone(const Write &write, const RequestResult &result)
+{
+    m_writing = false;
+    DataSourceHub::instance()->endWrite();
+    emit writingChanged();
+
+    const bool ok = result.status == RequestResult::OK;
+
+    if(ok)
     {
-        if(source == this || source->m_dataTypeValue == m_dataTypeValue)
-        {
-            source->reload();
-        }
+        setLastError({});
+    }
+    else
+    {
+        LOG_E(QString("DataSource ").append(m_dataType).append(write.command ? ": command failed: " : ": apply failed: ").append(QString::fromUtf8(result.data)));
+        setLastError(QString::fromUtf8(result.data));
     }
 
-    reloadAfterSet();
+    if(write.command)
+    {
+        /*
+         * A message is the new data (PROFILES), an empty response (RGB_CONTROLLER) or an error: the data are read again
+         */
+        if(ok && !result.data.isEmpty())
+        {
+            parse(result.data);
+        }
+        else if(ok)
+        {
+            reload();
+        }
+
+        reloadAfterSet();
+
+        ++m_revision;
+        emit messageChanged();
+
+        if(write.done.isCallable())
+        {
+            QJSValue(write.done).call({ QJSValue(ok) });
+        }
+    }
+    else
+    {
+        /*
+         * The changes were sent once, the state is read again (also after an error, the real state is shown); the
+         * changes made meanwhile stay for the next apply
+         */
+        if(!m_applyPending)
+        {
+            m_changes->Clear();
+        }
+
+        /*
+         * Other sources of the same data type (e.g. power profile panel and power page) show the new state too
+         */
+        for(auto* source : std::as_const(s_dataSources))
+        {
+            if(source == this || source->m_dataTypeValue == m_dataTypeValue)
+            {
+                source->reload();
+            }
+        }
+
+        reloadAfterSet();
+    }
+
+    startNextWrite();
+}
+
+void DataSource::startNextWrite()
+{
+    if(m_writing)
+    {
+        return;
+    }
+
+    if(!m_writes.empty())
+    {
+        Write next = std::move(m_writes.front());
+
+        m_writes.pop_front();
+        startWrite(std::move(next));
+        return;
+    }
+
+    if(std::exchange(m_applyPending,false))
+    {
+        apply();
+    }
 }
 
 void DataSource::reloadAfterSet() const
@@ -1019,7 +1191,7 @@ void DataSource::setValue(const QString &path, const QVariant &value, bool force
     }
 }
 
-bool DataSource::sendCommand(const QVariantMap &values)
+bool DataSource::sendCommand(const QVariantMap &values,const QJSValue& done)
 {
     if(s_dataProvider == nullptr || m_message == nullptr)
     {
@@ -1045,35 +1217,19 @@ bool DataSource::sendCommand(const QVariantMap &values)
         return false;
     }
 
-    try {
-        const QByteArray response = s_dataProvider->setData(static_cast<quint8>(m_dataTypeValue),QByteArray(data.data(),static_cast<qsizetype>(data.size())));
-        setLastError({});
+    Write write { QByteArray(data.data(),static_cast<qsizetype>(data.size())), true, done };
 
-        /*
-         * Empty response (RGB_CONTROLLER): the data are read again, a message is the new data (PROFILES)
-         */
-        if(response.isEmpty())
-        {
-            reload();
-            reloadAfterSet();
-            return true;
-        }
-
-        parse(response);
-        reloadAfterSet();
-    }
-    catch(const std::exception& ex)
+    /*
+     * In the order of the user: after the write which runs now
+     */
+    if(m_writing)
     {
-        LOG_E(QString("DataSource ").append(m_dataType).append(": command failed: ").append(ex.what()));
-        setLastError(ex.what());
-        reloadAfterSet();
-        ++m_revision;
-        emit messageChanged();
-        return false;
+        m_writes.push_back(std::move(write));
     }
-
-    ++m_revision;
-    emit messageChanged();
+    else
+    {
+        startWrite(std::move(write));
+    }
 
     return true;
 }

@@ -37,14 +37,20 @@ SettingsPage {
         for (const key in changes)
             values[key] = changes[key]
 
-        if (!daemon.sendCommand(values)) {
+        const failed = () => {
             notifications.notify("Daemon", daemon.lastError.length > 0 ? daemon.lastError : "The daemon did not accept the settings")
             daemon.reload()
-            return
         }
 
-        if (done !== undefined)
-            notifications.notify("Daemon", done, "success")
+        const sent = daemon.sendCommand(values, ok => {
+            if (!ok)
+                failed()
+            else if (done !== undefined)
+                notifications.notify("Daemon", done, "success")
+        })
+
+        if (!sent)
+            failed()
     }
 
     // The categories of the desktop notifications are read again after a change of the application settings

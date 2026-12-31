@@ -9,9 +9,11 @@
 
 #include <QFuture>
 #include <QHash>
+#include <QJSValue>
 #include <QObject>
 #include <QSet>
 #include <QStringList>
+#include <QThreadPool>
 #include <QTimer>
 #include <QVariant>
 
@@ -19,6 +21,7 @@
 
 #include <google/protobuf/message.h>
 
+#include <deque>
 #include <map>
 #include <memory>
 
@@ -30,20 +33,39 @@ class FieldModel;
 
 /*
  * Changes of all data sources for observers outside of the pages (power assistant, UiDesign.md 9): the data of the
- * daemon, the changes of the user or the data type of any data source changed, a data source is deleted
+ * daemon, the changes of the user or the data type of any data source changed, a data source is deleted.
+ * The writes to the daemon running now (context property "dataSources": the status bar shows them).
  */
 class DataSourceHub : public QObject
 {
     Q_OBJECT
 
+    /*
+     * Writes (apply, commands) running in the worker threads, the data type of the last one started ("CPU_POWER")
+     */
+    Q_PROPERTY(int     writes    READ writes    NOTIFY writesChanged)
+    Q_PROPERTY(QString writeType READ writeType NOTIFY writesChanged)
+
 public:
 
     static DataSourceHub* instance();
+
+    int     writes() const    { return m_writes; }
+    QString writeType() const { return m_writeType; }
+
+    void beginWrite(const QString& dataType);
+    void endWrite();
 
 signals:
 
     void sourceChanged(LenovoLegionGui::DataSource* source);
     void sourceRemoved(LenovoLegionGui::DataSource* source);
+    void writesChanged();
+
+private:
+
+    int     m_writes = 0;
+    QString m_writeType;
 };
 
 /*
@@ -70,6 +92,12 @@ class DataSource : public QObject
      * the time between two data, not per the time of the page which uses them
      */
     Q_PROPERTY(qint64  receivedAt READ receivedAt NOTIFY messageChanged)
+
+    /*
+     * A write of the data source runs (apply, a command): the daemon handles one request after another (a profile, the
+     * firmware), the GUI does not wait for it (worker thread); the next writes wait in the order they came
+     */
+    Q_PROPERTY(bool    writing    READ writing    NOTIFY writingChanged)
 
     /*
      * Values of the request message sent by GET ((legion.ui.request), e.g. RGB_CONTROLLER: {"request_flags": 4095}),
@@ -188,7 +216,12 @@ public:
     QString lastError() const;
     QString moduleError() const;
     int     revision() const;
+    bool    writing() const { return m_writing; }
 
+    /*
+     * The data read again: at once (the GUI waits) when no write runs, otherwise in the worker thread (the daemon
+     * answers after the write, the GUI would wait for it)
+     */
     Q_INVOKABLE void reload();
     Q_INVOKABLE void apply();
     Q_INVOKABLE void cancel();
@@ -214,9 +247,11 @@ public:
 
     /*
      * Command of the data type ((legion.ui.command), e.g. PROFILES: ProfileCommand {action: "LOAD", name: ...}),
-     * enum values by name or number. The response (message of the data type) replaces the data. True if sent.
+     * enum values by name or number. The response (message of the data type) replaces the data. Sent in a worker
+     * thread (after the writes before it): done(ok) is called when the daemon answered (lastError tells why not).
+     * True if it can be sent.
      */
-    Q_INVOKABLE bool sendCommand(const QVariantMap& values);
+    Q_INVOKABLE bool sendCommand(const QVariantMap& values,const QJSValue& done = QJSValue());
 
     /*
      * All data sources read the data again (after a command which changes everything, e.g. a loaded profile)
@@ -313,6 +348,7 @@ signals:
     void requestChanged();
     void messageChanged();
     void lastErrorChanged();
+    void writingChanged();
     // Every error (also the same text again): apply, command or reload failed. Section shows it for a while.
     void failed(const QString& message);
 
@@ -347,9 +383,27 @@ private:
     void reloadAsync();
 
     /*
-     * Reload after a change outside of the page: sources with an interval in the worker thread
+     * Reload after a change outside of the page: sources with an interval and all sources while a write runs in the
+     * worker thread
      */
     void refresh();
+
+    /*
+     * A write (apply: the changes, a command) in the worker thread; the next one starts when it is done (the order of
+     * the user), the changes made meanwhile are sent by one apply then
+     */
+    struct Write
+    {
+        QByteArray data;
+        bool       command = false;
+        QJSValue   done;
+    };
+
+    static QThreadPool* writePool();
+
+    void startWrite(Write write);
+    void writeDone(const Write& write,const RequestResult& result);
+    void startNextWrite();
 
     /*
      * After a SET (apply, command): reload the data types changed by the write as well ((legion.ui.reload_after_set)),
@@ -382,7 +436,12 @@ private:
     bool                                         m_autoApply;
     QTimer*                                      m_timer;
     bool                                         m_reloading = false;    // periodic request is running
+    bool                                         m_reloadAgain = false;  // a reload asked while one runs
     QFuture<RequestResult>                       m_request;
+    bool                                         m_writing = false;      // see writing
+    bool                                         m_applyPending = false; // apply() while a write runs
+    std::deque<Write>                            m_writes;               // commands while a write runs
+    QFuture<RequestResult>                       m_write;                // the write in the worker thread
     QVariantMap                                  m_requestValues;
     QByteArray                                   m_requestData;          // serialized request message (GET)
 

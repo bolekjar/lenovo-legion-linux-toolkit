@@ -589,8 +589,7 @@ SettingsPage {
                            "The daemon changes the configuration of the system:\n\n" + steps.join("\n"),
                            "Fix", true,
                            () => {
-                               gpuConfig.sendCommand({ "apply_fixes": checks.map(check => check.id) })
-                               gpuConfig.reload()
+                               gpuConfig.sendCommand({ "apply_fixes": checks.map(check => check.id) }, () => gpuConfig.reload())
                            })
         }
 
