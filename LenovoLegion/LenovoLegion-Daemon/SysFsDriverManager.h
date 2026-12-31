@@ -14,6 +14,7 @@
 #include <QObject>
 #include <QString>
 
+#include <chrono>
 #include <functional>
 #include <map>
 #include <set>
@@ -73,9 +74,12 @@ public:
     void setKernelModuleWaiting(const QObject* owner,const QString& kernelModule,bool waiting);
 
     /*
-     * Process already pending kernel events, wait at most timeout in total (blocks the event loop)
+     * Process already pending kernel events, wait at most timeout in total (blocks the event loop); the wait ends
+     * earlier when no event came for UDEV_QUIET (the events of a write come within a few ms)
      */
     void processAllUdevEvents(int timeoutInMiliseconds);
+
+    static constexpr std::chrono::milliseconds UDEV_QUIET{20};
 
 private slots:
 

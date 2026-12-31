@@ -577,7 +577,7 @@ The remaining known problems are in `LenovoLegion/ToDoList.txt`.
   former decision "logging is enough" of item 3 in `ToDoList.txt` replaced): the requests of the GUI return the error
   (no disconnection: the errors of the providers are an error response), the batches write the other values and
   report the failed ones, the saved settings and profiles report them in the summary.
-- **Blocking of own kernel events** during a SET (`blockKernelEvent` + `processAllUdevEvents(100)`) stays, the author does not want to change it.
+- **Blocking of own kernel events** during a SET (`blockKernelEvent` + `processAllUdevEvents(100)`) stays, the author does not want to change it. Since 2026-12-31 the 100 ms are the longest wait: it ends after 20 ms without an event (`UDEV_QUIET`; the events of a write come within 0 - 4 ms on 16IAX10H), the fixed wait made every SET ~100 ms longer (a profile ~1 s).
 - **Permissions:** `log/`, `data/` writable by the group `legion`, nothing for the others. `modules/` will be for root only.
 - **`bj::framework::Signal`** stays in BJLibs, it is used in other projects as well.
 - **Commit messages in English**, in the style of the repository (imperative mood in the subject, bullets in the body). The author makes the commits himself, Claude only proposes the message.

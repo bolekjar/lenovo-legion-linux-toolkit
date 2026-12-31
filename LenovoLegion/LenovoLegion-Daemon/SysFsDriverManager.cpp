@@ -18,6 +18,8 @@
 
 #include <poll.h>
 
+#include <algorithm>
+
 namespace LenovoLegionDaemon {
 
 SysFsDriverManager::SysFsDriverManager(QObject *parent)
@@ -142,18 +144,23 @@ void SysFsDriverManager::processAllUdevEvents(int timeoutInMiliseconds)
     pfd.events = POLLIN;
     pfd.revents = 0;
 
-    // Timeout is for the whole processing, unrelated kernel events must not extend
-    // the wait, the event loop is blocked meanwhile. After the deadline only already
-    // pending events are processed.
+    // Timeout is the longest wait for the whole processing, unrelated kernel events must not extend it, the event loop
+    // is blocked meanwhile. The wait ends earlier when no event came for UDEV_QUIET: the events caused by a write come
+    // within a few ms (0 - 4 ms measured on 16IAX10H: WMI, firmware attributes, MSR), a write without events (sysfs of
+    // intel_pstate, the same value) does not wait the whole timeout. After the deadline only already pending events
+    // are processed.
     const QDeadlineTimer deadline(timeoutInMiliseconds);
+    QDeadlineTimer       quiet(UDEV_QUIET);
 
     while (true) {
+        const qint64 wait = deadline.hasExpired() ? 0 : std::min(deadline.remainingTime(),quiet.remainingTime());
+
         pfd.revents = 0;
-        int ret = poll(&pfd, 1, static_cast<int>(deadline.remainingTime()));
+        int ret = poll(&pfd, 1, static_cast<int>(wait));
 
         // Break conditions:
         if (ret == 0) {
-            // Timeout - no more data ready
+            // Quiet for UDEV_QUIET, or the deadline and nothing pending
             break;
         }
 
@@ -183,6 +190,9 @@ void SysFsDriverManager::processAllUdevEvents(int timeoutInMiliseconds)
             if (m_socketNotifier == nullptr || m_socketNotifier->socket() != pfd.fd) {
                 break;
             }
+
+            // An event came: wait for the next one again
+            quiet.setRemainingTime(UDEV_QUIET);
         }
 
         // Check for hangup AFTER reading data

@@ -40,7 +40,7 @@ public:
     /* Block delivery of kernel events to this module (e.g. events caused by own write) */
     virtual void blockKernelEvents(bool block) = 0;
 
-    /* Process already pending kernel events, wait at most timeout in total (blocks the event loop) */
+    /* Process already pending kernel events, wait at most timeout in total (blocks the event loop), shorter when no event comes for a while */
     virtual void processPendingKernelEvents(std::chrono::milliseconds timeout) = 0;
 
     /*
