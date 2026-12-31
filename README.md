@@ -515,7 +515,7 @@ not kept in the history, the categories switched off in Settings → Notificatio
 (`~/.config/LenovoLegion/notifications.conf`). Changes made in the application or by a profile are not told. It also
 tells when the daemon is not running and when a restart is needed after an update (the daemon or the kernel modules of
 another release). A notification waits for the notification server of the desktop at the login (at most 1 minute).
-More in the [wiki](https://github.com/bolekjar/lenovo-legion-linux-toolkit/wiki/Notifications).
+More in the [wiki](https://github.com/bolekjar/lenovo-legion-linux-toolkit/wiki/D-Bus#notification-agent).
 
 ## Troubleshooting
 
