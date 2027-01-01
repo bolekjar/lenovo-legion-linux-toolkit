@@ -17,6 +17,7 @@
 #include <Core/LoggerHolder.h>
 
 #include <algorithm>
+#include <initializer_list>
 #include <iterator>
 
 namespace LenovoLegionDaemon {
@@ -181,6 +182,27 @@ constexpr legion::messages::Notification::Action PROFILE_CHECK_CHANGES[] = {
     legion::messages::Notification::IGPU_FREQUENCY_CHANGED,
 };
 
+/*
+ * The changes found by the modules (their periodic reads, the events of the kernel: also of another program or of the
+ * firmware, e.g. power-profiles-daemon writes the EPP): the data types compared with the active profile, the same as
+ * after a change of a client (the active profile cleared when they do not match it)
+ */
+struct ProfileCompareChange
+{
+    legion::messages::Notification::Action            action;
+    std::initializer_list<legion::messages::DataType> types;
+};
+
+const ProfileCompareChange PROFILE_COMPARE_CHANGES[] = {
+    { legion::messages::Notification::THERMAL_MODE_CHANGE,    { legion::messages::DataType::POWER_PROFILE } },
+    { legion::messages::Notification::CPU_PSTATE_CHANGED,     { legion::messages::DataType::CPU_PSTATE } },
+    { legion::messages::Notification::CPU_AMD_PSTATE_CHANGED, { legion::messages::DataType::CPU_AMD_PSTATE } },
+    { legion::messages::Notification::CPU_FREQUENCY_CHANGED,  { legion::messages::DataType::CPU_FREQUENCY } },
+    { legion::messages::Notification::CPU_OFFSET_CHANGED,     { legion::messages::DataType::CPU_INTEL_MSR } },
+    { legion::messages::Notification::POWER_CONTROL_CHANGED,  { legion::messages::DataType::CPU_POWER, legion::messages::DataType::GPU_POWER } },
+    { legion::messages::Notification::FAN_CURVE_CHANGED,      { legion::messages::DataType::FAN_CURVE, legion::messages::DataType::FAN_OPTION } },
+};
+
 }
 
 void DataProviderProfiles::providerNotification(const QByteArray &payload)
@@ -195,24 +217,29 @@ void DataProviderProfiles::providerNotification(const QByteArray &payload)
     if(std::find(std::begin(PROFILE_CHECK_CHANGES),std::end(PROFILE_CHECK_CHANGES),notification.action()) != std::end(PROFILE_CHECK_CHANGES))
     {
         DaemonSettingsManager::getInstance().invalidateProfileChecks(QString::fromStdString(std::string(legion::messages::Notification::Action_Name(notification.action()))));
-        return;
     }
 
-    if(notification.action() != legion::messages::Notification::THERMAL_MODE_CHANGE)
+    const auto change = std::find_if(std::begin(PROFILE_COMPARE_CHANGES),std::end(PROFILE_COMPARE_CHANGES),
+                                     [&notification](const ProfileCompareChange& known) { return known.action == notification.action(); });
+
+    if(change == std::end(PROFILE_COMPARE_CHANGES))
     {
         return;
     }
 
-    try
+    for(const legion::messages::DataType type : change->types)
     {
-        if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&m_dataProviderManager->getDataProvider(legion::messages::DataType::POWER_PROFILE)))
+        try
         {
-            DaemonSettingsManager::getInstance().moduleChanged(m_dataProviderManager,*module);
+            if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&m_dataProviderManager->getDataProvider(type)))
+            {
+                DaemonSettingsManager::getInstance().moduleChanged(m_dataProviderManager,*module);
+            }
         }
-    }
-    catch(...)
-    {
-        // No power profile module
+        catch(...)
+        {
+            // No module of the data type
+        }
     }
 }
 
