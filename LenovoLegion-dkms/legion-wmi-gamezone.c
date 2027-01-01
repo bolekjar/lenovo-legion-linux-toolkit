@@ -276,6 +276,12 @@ static int legion_wmi_gz_thermal_mode_get(struct wmi_device *wdev,
 	return 0;
 }
 
+/* The WMI method of legion_wmi_gz_owner_set(), @data: the WMI device */
+static int legion_wmi_gz_set_smart_fan_mode(void *data, const unsigned int mode)
+{
+	return legion_wmi_gz_set(data, SetSmartFanMode, mode);
+}
+
 /**
  * legion_wmi_gz_thermal_mode_set() - Set the thermal mode (smart fan mode).
  * @priv: Driver data of the Gamezone interface.
@@ -312,15 +318,11 @@ int legion_wmi_gz_thermal_mode_set(struct lenovo_wmi_gz_priv *priv,
 		return -EINVAL;
 	}
 
-	ret = legion_wmi_gz_owner_check(&priv->owner, mode);
+	ret = legion_wmi_gz_owner_set(&priv->owner, mode,
+				      legion_wmi_gz_set_smart_fan_mode,
+				      priv->wdev);
 	if (ret)
 		return ret;
-
-	ret = legion_wmi_gz_set(priv->wdev, SetSmartFanMode, mode);
-	if (ret)
-		return ret;
-
-	legion_wmi_gz_owner_written(&priv->owner, mode);
 
 	legion_modify_current_mode(priv, mode);
 	return 0;
@@ -735,7 +737,7 @@ static int legion_wmi_gz_probe(struct wmi_device *wdev, const void *context)
 
 	spin_lock_init(&priv->gz_mode_lock);
 
-	/* Before platform_profile and sysfs: they set the thermal mode (owner check) */
+	/* Before platform_profile and sysfs: they set the thermal mode (the owner) */
 	int ret = legion_wmi_gz_owner_init(&priv->owner, &wdev->dev);
 
 	if (ret)

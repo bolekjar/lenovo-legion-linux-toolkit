@@ -79,10 +79,10 @@ int legion_wmi_gz_owner_init(struct legion_wmi_gz_owner *owner,
 			     struct device *parent);
 void legion_wmi_gz_owner_register(struct legion_wmi_gz_owner *owner);
 void legion_wmi_gz_owner_unregister(struct legion_wmi_gz_owner *owner);
-int legion_wmi_gz_owner_check(struct legion_wmi_gz_owner *owner,
-			      unsigned int mode);
-void legion_wmi_gz_owner_written(struct legion_wmi_gz_owner *owner,
-				 unsigned int mode);
+int legion_wmi_gz_owner_set(struct legion_wmi_gz_owner *owner,
+			    unsigned int mode,
+			    int (*set)(void *data, unsigned int mode),
+			    void *data);
 ssize_t legion_wmi_gz_owner_show(struct legion_wmi_gz_owner *owner,
 				 enum legion_wmi_gz_owner_info info, char *buf);
 

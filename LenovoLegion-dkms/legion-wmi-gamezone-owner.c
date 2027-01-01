@@ -38,62 +38,69 @@ static void legion_wmi_gz_owner_record(struct legion_wmi_gz_writer *writer,
 	writer->mode = mode;
 }
 
-/**
- * legion_wmi_gz_owner_check() - May the current process set the thermal mode.
- * @owner: The owner of the thermal mode.
- * @mode: The thermal mode to set.
- *
- * A refused change is recorded (last_refused), logged and told by the uevent
- * of the parent with LEGION_REFUSED=<comm> and LEGION_REFUSED_MODE=<mode>.
- *
- * Context: Process context, takes the lock of @owner.
- * Return: 0 when there is no owner or the current process is the owner,
- * -EBUSY when another process owns the thermal mode.
- */
-int legion_wmi_gz_owner_check(struct legion_wmi_gz_owner *owner,
-			      const unsigned int mode)
+/* The caller does not hold the lock: the log and the uevent of the parent */
+static void legion_wmi_gz_owner_refused(struct legion_wmi_gz_owner *owner,
+					const struct legion_wmi_gz_writer *writer,
+					const pid_t tgid)
 {
 	char refused[16 + TASK_COMM_LEN];
 	char refused_mode[32];
 	char *envp[] = { refused, refused_mode, NULL };
+
+	dev_info_ratelimited(owner->parent,
+			     "Thermal mode %u by %s (%d) refused: owned by the process %d\n",
+			     writer->mode, writer->comm, writer->tgid, tgid);
+
+	snprintf(refused, sizeof(refused), "LEGION_REFUSED=%s", writer->comm);
+	snprintf(refused_mode, sizeof(refused_mode), "LEGION_REFUSED_MODE=%u",
+		 writer->mode);
+	kobject_uevent_env(&owner->parent->kobj, KOBJ_CHANGE, envp);
+}
+
+/**
+ * legion_wmi_gz_owner_set() - Set the thermal mode when the current process
+ *                             may set it.
+ * @owner: The owner of the thermal mode.
+ * @mode: The thermal mode to set.
+ * @set: Sets the thermal mode (the WMI method).
+ * @data: The data of @set.
+ *
+ * The check, @set and the record of the writer (last_writer) are done under
+ * the lock: who reads last_writer after the thermal mode event of the firmware
+ * waits for the record. A refused change is recorded (last_refused), logged
+ * and told by the uevent of the parent with LEGION_REFUSED=<comm> and
+ * LEGION_REFUSED_MODE=<mode>.
+ *
+ * Context: Process context, takes the lock of @owner, @set may sleep.
+ * Return: The result of @set, -EBUSY when another process owns the thermal
+ * mode.
+ */
+int legion_wmi_gz_owner_set(struct legion_wmi_gz_owner *owner,
+			    const unsigned int mode,
+			    int (*set)(void *data, unsigned int mode),
+			    void *data)
+{
 	struct legion_wmi_gz_writer writer;
 	pid_t tgid;
+	int ret;
 
-	/* The log and the uevent without the lock */
 	scoped_guard(mutex, &owner->lock) {
 		tgid = owner->tgid;
 
-		if (!tgid || tgid == task_tgid_nr(current))
-			return 0;
+		if (!tgid || tgid == task_tgid_nr(current)) {
+			ret = set(data, mode);
+			if (!ret)
+				legion_wmi_gz_owner_record(&owner->last_writer,
+							   mode);
+			return ret;
+		}
 
 		legion_wmi_gz_owner_record(&owner->last_refused, mode);
 		writer = owner->last_refused;
 	}
 
-	dev_info_ratelimited(owner->parent,
-			     "Thermal mode %u by %s (%d) refused: owned by the process %d\n",
-			     mode, writer.comm, writer.tgid, tgid);
-
-	snprintf(refused, sizeof(refused), "LEGION_REFUSED=%s", writer.comm);
-	snprintf(refused_mode, sizeof(refused_mode), "LEGION_REFUSED_MODE=%u",
-		 mode);
-	kobject_uevent_env(&owner->parent->kobj, KOBJ_CHANGE, envp);
-
+	legion_wmi_gz_owner_refused(owner, &writer, tgid);
 	return -EBUSY;
-}
-
-/**
- * legion_wmi_gz_owner_written() - The current process set the thermal mode.
- * @owner: The owner of the thermal mode.
- * @mode: The thermal mode set.
- *
- * Context: Process context, takes the lock of @owner.
- */
-void legion_wmi_gz_owner_written(struct legion_wmi_gz_owner *owner,
-				 const unsigned int mode)
-{
-	guard(mutex)(&owner->lock);
-	legion_wmi_gz_owner_record(&owner->last_writer, mode);
 }
 
 /**
