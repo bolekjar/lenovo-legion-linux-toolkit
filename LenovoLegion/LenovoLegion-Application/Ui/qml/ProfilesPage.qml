@@ -30,6 +30,7 @@ SettingsPage {
                           description: String(profiles.value("profiles[" + i + "].description", profiles.revision) ?? ""),
                           savedAt: Number(profiles.value("profiles[" + i + "].saved_at", profiles.revision) ?? 0),
                           powerProfile: Number(profiles.value("profiles[" + i + "].power_profile", profiles.revision) ?? 0),
+                          keep: profiles.value("profiles[" + i + "].keep", profiles.revision) === true,
                           skipped: profiles.repeatedValues("profiles[" + i + "].skipped", profiles.revision),
                           incompatible: profiles.repeatedValues("profiles[" + i + "].incompatible", profiles.revision),
                           saved: profiles.describeSaved("profiles[" + i + "].saved", profiles.revision),
