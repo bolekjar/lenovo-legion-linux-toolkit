@@ -241,6 +241,25 @@ bool SysFsDriverPowerConfig::Config::writeDropIn(const std::string& name,const Q
         return false;
     }
 
+    file.close();
+
+    /*
+     * Readable by all as every configuration of systemd (the umask of the daemon is for its own files of the group
+     * legion): systemd does not take a drop-in which is not world readable at the reload (NeedDaemonReload stays)
+     */
+    std::error_code mode;
+
+    std::filesystem::permissions(directory,std::filesystem::perms::owner_all | std::filesystem::perms::group_read | std::filesystem::perms::group_exec |
+                                 std::filesystem::perms::others_read | std::filesystem::perms::others_exec,mode);
+    std::filesystem::permissions(directory / DROP_IN,std::filesystem::perms::owner_read | std::filesystem::perms::owner_write |
+                                 std::filesystem::perms::group_read | std::filesystem::perms::others_read,mode);
+
+    if(mode)
+    {
+        error = QString("%1 can not be made readable: %2").arg(file.fileName(),QString::fromStdString(mode.message()));
+        return false;
+    }
+
     LOG_I(QString("Power configuration: written ").append(file.fileName()));
 
     return systemctl({ "daemon-reload" },error);
