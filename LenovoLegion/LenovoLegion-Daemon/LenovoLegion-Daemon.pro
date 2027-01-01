@@ -53,6 +53,7 @@ HEADERS += \
         DaemonSettingsManager.h \
         DataProvider.h \
         PowerModeOwner.h \
+        ProfileKeeper.h \
         DataProviderManager.h \
         Message.h \
         ProtocolParser.h \

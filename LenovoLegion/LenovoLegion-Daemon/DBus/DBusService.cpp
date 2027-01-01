@@ -390,6 +390,29 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
         emit userEventAction("power-mode-external","warning","Power mode changed by another program",text,actions);
         break;
     }
+    case Notification::PROFILE_SETTINGS_RESTORED:
+    case Notification::PROFILE_NOT_KEPT:
+    {
+        /*
+         * A profile which keeps its settings: settings changed by another program set back (told once per settings and
+         * run of the daemon), or left when they are changed again and again
+         */
+        const QString profile = QString::fromStdString(notification.profile());
+        const QString what    = QString::fromStdString(notification.reason());
+
+        if(notification.action() == Notification::PROFILE_SETTINGS_RESTORED)
+        {
+            emit userEvent("power-mode-external","info",QString("Profile %1: settings restored").arg(profile),
+                           QString("Another program changed %1, set back to the profile").arg(what));
+        }
+        else
+        {
+            emit userEvent("power-mode-external","warning",QString("Profile %1 not kept").arg(profile),
+                           QString("Another program changes %1 again and again: the profile is not kept any more. "
+                                   "See CPU Power, Power Configuration").arg(what));
+        }
+        break;
+    }
     case Notification::POWER_MODE_REFUSED:
     {
         /*

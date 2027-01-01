@@ -77,6 +77,8 @@ message Notification
         IGPU_FREQUENCY_CHANGED                  = 25 [(legion.ui.reload) = "IGPU_FREQUENCY"];   // the card of the iGPU found (its driver registered it after the start of the daemon) or gone
         DGPU_NOT_BACK_CHANGED                   = 26 [(legion.ui.reload) = "OTHER_GPU_SWITCH"];   // the dGPU did not come back to the PCI bus after the rescan (dgpu_not_back), or the state ended
         POWER_MODE_REFUSED                      = 27 [(legion.ui.reload) = "POWER_PROFILE"];   // another program was refused to set the power mode (exclusive control of the daemon): power_mode, power_mode_writer; once per program per run of the daemon
+        PROFILE_SETTINGS_RESTORED               = 28 [(legion.ui.reload) = "PROFILES"];   // the active profile keeps its settings: settings changed by another program set back (profile, reason: what), told once per settings and run of the daemon
+        PROFILE_NOT_KEPT                        = 29 [(legion.ui.reload) = "PROFILES"];   // the active profile which keeps its settings left: changed again and again or not settable (profile, reason: what)
     }
 
 
@@ -100,7 +102,7 @@ message Notification
     optional SpecialKey                           special_key                             = 2;
     optional KeylockDisabledBit                   key_lock_key                            = 3;
     optional string                               profile                                 = 4;   // PROFILE_LOADED_AUTOMATICALLY, PROFILE_LOADED
-    optional string                               reason                                  = 5;   // PROFILE_LOADED_AUTOMATICALLY: "charger connected", ...
+    optional string                               reason                                  = 5;   // PROFILE_LOADED_AUTOMATICALLY: "charger connected", ...; PROFILE_SETTINGS_RESTORED, PROFILE_NOT_KEPT: the settings ("the CPU power state (EPP, turbo)")
     optional uint32                               data_type                               = 6;   // DATA_CHANGED: DataType
     optional uint32                               power_mode                              = 7;   // POWER_MODE_CHANGED_EXTERNALLY, POWER_MODE_REFUSED: PowerProfile.Profiles set
     optional uint32                               previous_power_mode                     = 8;   // POWER_MODE_CHANGED_EXTERNALLY: PowerProfile.Profiles before

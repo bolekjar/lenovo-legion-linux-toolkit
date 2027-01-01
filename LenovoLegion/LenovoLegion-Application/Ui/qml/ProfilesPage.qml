@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 // Page of the generic GUI (toolbar page "Profiles"): named snapshots of the hardware configuration, saved and applied
-// by the daemon (PROFILES, ProfileCommand SAVE / LOAD / DELETE). Save form at the top (name, description, command), the
-// saved profiles as cards under it, the newest first (time of the save, modules in the profile; Load, Edit = into the
-// form, Delete).
+// by the daemon (PROFILES, ProfileCommand SAVE / LOAD / DELETE). Save form at the top (name, description, command, keep
+// its settings), the saved profiles as cards under it, the newest first (time of the save, modules in the profile; Load,
+// Edit = into the form, Delete).
 // Questions in ConfirmDialog, results and errors in Notifications.
 import QtQuick
 import QtQuick.Controls
@@ -230,6 +230,17 @@ SettingsPage {
 
     // Chip of the command of the user (not a part of the profile of the daemon: another user has his own), grayed
     // while the agent does not run
+    // What a profile which keeps its settings sets back (Profiles.Profile.keep, the same as the daemon: PROFILE_COMPARE_CHANGES)
+    readonly property string keptText: "Changes by other programs of the CPU power state (energy performance preference, turbo), "
+                                       + "the CPU frequency limits and the voltage offsets are set back to the profile while it is active "
+                                       + "(not the power limits and the fans, which the firmware sets with the power mode, not your own "
+                                       + "changes). A program which changes them again and again leaves the profile."
+
+    // Chip of a profile which keeps its settings
+    function keepChips(profile) {
+        return profile.keep === true ? [{ text: "🔒 Keeps its settings", own: false, dim: false, details: page.keptText }] : []
+    }
+
     function commandChips(name, revision) {
         const command = appSettings.profileCommand(name).trim()
 
@@ -505,9 +516,15 @@ SettingsPage {
     readonly property bool   nameExists: list.some(profile => profile.name === enteredName)
 
     // Command to the daemon (in a worker thread, the GUI does not wait), the result in the notifications; then(): done
-    function command(action, name, description, done, then) {
+    function command(action, name, description, done, then, keep) {
         const failed = () => notifications.notify("Profiles", "Profile '" + name + "': " + (profiles.lastError.length > 0 ? profiles.lastError : "the daemon did not accept the command"))
-        const sent = profiles.sendCommand({ "action": action, "name": name, "description": description }, ok => {
+        const values = { "action": action, "name": name, "description": description }
+
+        // SAVE: keep its settings
+        if (keep !== undefined)
+            values["keep"] = keep
+
+        const sent = profiles.sendCommand(values, ok => {
             if (!ok) {
                 failed()
                 return
@@ -524,7 +541,7 @@ SettingsPage {
     }
 
     function save() {
-        const name = enteredName, description = descriptionField.text.trim(), commandText = commandField.text
+        const name = enteredName, description = descriptionField.text.trim(), commandText = commandField.text, keep = keepBox.checked
         const run = () => {
             command("SAVE", name, description, "Profile '" + name + "' saved", () => {
                 appSettings.setProfileCommand(name, commandText)
@@ -534,8 +551,9 @@ SettingsPage {
                     nameField.text = ""
                     descriptionField.text = ""
                     commandField.text = ""
+                    keepBox.checked = false
                 }
-            })
+            }, keep)
         }
 
         if (nameExists)
@@ -603,6 +621,7 @@ SettingsPage {
         nameField.text = profile.name
         descriptionField.text = profile.description
         commandField.text = appSettings.profileCommand(profile.name)
+        keepBox.checked = profile.keep === true
         nameField.forceActiveFocus()
     }
 
@@ -648,6 +667,8 @@ SettingsPage {
                             descriptionField.text = profile.description
                         if (profile !== undefined && commandField.text.length === 0)
                             commandField.text = appSettings.profileCommand(profile.name)
+                        if (profile !== undefined)
+                            keepBox.checked = profile.keep === true
                     }
                 }
 
@@ -679,6 +700,7 @@ SettingsPage {
                         nameField.text = ""
                         descriptionField.text = ""
                         commandField.text = ""
+                        keepBox.checked = false
                     }
                 }
 
@@ -775,6 +797,38 @@ SettingsPage {
             function onProfileCommandStarted(profile, error) {
                 notifications.notify("Profiles", error.length === 0 ? "Command started by the agent" : "Command not started: " + error,
                                      error.length === 0 ? "success" : "warning")
+            }
+        }
+
+        // Keep its settings (Profiles.Profile.keep, off by default): off, the warning that other programs may change it
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.maximumWidth: page.formWidth
+            spacing: 2
+
+            ThemedCheckBox {
+                id: keepBox
+
+                text: "Keep its settings"
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: page.keptText
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: 28
+                text: keepBox.checked
+                      ? page.keptText
+                      : "⚠ Other programs (e.g. power-profiles-daemon, tuned, TLP) may change the settings of this profile without you "
+                        + "noticing (e.g. the energy performance preference): the profile is then left. Check CPU Power → Power "
+                        + "Configuration, or keep its settings."
+                color: keepBox.checked ? theme.disabledText : theme.modified
+                wrapMode: Text.Wrap
+                font.pixelSize: theme.fontPixelSize - 1
             }
         }
 
@@ -1215,7 +1269,7 @@ SettingsPage {
                     skippedTip: page.settingsTip(modelData.skipped, "⚠ Partly applied at the last load",
                                                  "These settings could not be set at that moment (e.g. on the battery or with some threads switched off). The rest of the profile was applied.",
                                                  "Load the profile again when the condition is gone, or save it again (✎, then Save) to keep the current settings.")
-                    chips: page.contentChips(modelData.contents, modelData.saved).concat(page.commandChips(modelData.name, page.commandsRevision))
+                    chips: page.keepChips(modelData).concat(page.contentChips(modelData.contents, modelData.saved)).concat(page.commandChips(modelData.name, page.commandsRevision))
                     accent: theme.accent
                     onLoadClicked: page.load(modelData.name)
                     onEditClicked: page.edit(modelData)

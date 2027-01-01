@@ -18,6 +18,7 @@
 #include <GPUPower.pb.h>
 #include <PciAddress.h>
 #include <ProcessName.h>
+#include "../LenovoLegion-Daemon/ProfileKeeper.h"
 #include <SysFsDriver.h>
 #include <SysFsDataProvider.h>
 #include <Drivers/SysFsDriverGPURuntimePM.h>
@@ -1492,6 +1493,37 @@ private slots:
         // A value which is not a number is not reported
         writeFile(battery / "capacity","unknown\n");
         QVERIFY(!view.capacity().has_value());
+    }
+
+    void profileKeeper()
+    {
+        using LenovoLegionDaemon::ProfileKeeper;
+
+        ProfileKeeper                  keeper;
+        const ProfileKeeper::Clock::time_point start;
+
+        // At most MAX_RESTORES within WINDOW, per module
+        for(int restore = 0; restore < ProfileKeeper::MAX_RESTORES; ++restore)
+        {
+            QVERIFY(keeper.mayRestore("CPUPState",start + std::chrono::seconds(restore)));
+        }
+
+        QVERIFY(!keeper.mayRestore("CPUPState",start + std::chrono::seconds(10)));
+        QVERIFY(keeper.mayRestore("CPUFrequency",start + std::chrono::seconds(10)));
+
+        // The oldest restore out of the window: one more
+        QVERIFY(keeper.mayRestore("CPUPState",start + ProfileKeeper::WINDOW + std::chrono::seconds(1)));
+
+        // Another profile: counted again
+        keeper.reset();
+        QVERIFY(keeper.mayRestore("CPUPState",start + std::chrono::seconds(70)));
+
+        // Told once per module and run, also after a reset
+        QVERIFY(keeper.firstRestore("CPUPState"));
+        QVERIFY(!keeper.firstRestore("CPUPState"));
+        keeper.reset();
+        QVERIFY(!keeper.firstRestore("CPUPState"));
+        QVERIFY(keeper.firstRestore("CPUFrequency"));
     }
 
     void powerConfig()

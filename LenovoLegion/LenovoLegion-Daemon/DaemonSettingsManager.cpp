@@ -345,7 +345,7 @@ std::vector<DaemonSettingsManager::Profile> DaemonSettingsManager::profiles()
             continue;
         }
 
-        profiles.push_back({ name, settings.description(name), settings.savedAt(name), settings.contents(name), savedPowerProfile(name) });
+        profiles.push_back({ name, settings.description(name), settings.savedAt(name), settings.contents(name), savedPowerProfile(name), settings.keep(name) });
     }
 
     return profiles;
@@ -365,7 +365,7 @@ bool DaemonSettingsManager::profileExists(const QString &name)
     return SettingsProfiles().exists(name);
 }
 
-void DaemonSettingsManager::saveProfile(DataProviderManager* dataProviderManager,const QString& name,const QString& description)
+void DaemonSettingsManager::saveProfile(DataProviderManager* dataProviderManager,const QString& name,const QString& description,std::optional<bool> keep)
 {
     checkProfileName(name);
 
@@ -377,8 +377,12 @@ void DaemonSettingsManager::saveProfile(DataProviderManager* dataProviderManager
     {
         SettingsProfiles settings;
 
+        // Not given (D-Bus, an older client): the one of the profile saved before
+        const bool keepSettings = keep.value_or(settings.exists(name) && settings.keep(name));
+
         settings.remove(name);
         settings.setDescription(name,description);
+        settings.setKeep(name,keepSettings);
         settings.setSavedAt(name,static_cast<quint64>(QDateTime::currentSecsSinceEpoch()));
     }
 
@@ -598,6 +602,9 @@ void DaemonSettingsManager::setActiveProfile(const QString &name)
     m_activeProfile = name;
     SettingsProfiles().setActive(name);
 
+    // The restores of the profile which keeps its settings counted again for another one
+    m_keeper.reset();
+
     if (!name.isEmpty()) {
         m_leftByPowerMode.clear();
     }
@@ -607,20 +614,73 @@ void DaemonSettingsManager::setActiveProfile(const QString &name)
     }
 }
 
-void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module,bool outside)
+void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module,bool outside,const char* kept)
 {
-    Q_UNUSED(dataProviderManager)
-
     const QString active = activeProfile();
 
     if (active.isEmpty() || !module.settingsPolicy().persistent || module.m_dataType == legion::messages::DataType::POWER_STATISTICS) {
         return;
     }
 
-    const QByteArray saved = module.savedSettings(SettingsProfiles::prefix(active));
+    const std::optional<QString> differences = profileDifferences(module,active);
+
+    if (!differences.has_value() || differences->isEmpty()) {
+        return;
+    }
+
+    /*
+     * A profile which keeps its settings: the module changed by another program set back (the same way as a load of the
+     * profile, only this module), the profile stays when it matches then
+     */
+    if (outside && kept != nullptr && !active.startsWith("__") && SettingsProfiles().keep(active)) {
+        const QString name = module.info().name;
+
+        if (!m_keeper.mayRestore(name)) {
+            LOG_W(QString("Profile ").append(active).append(": ").append(name).append(" keeps being changed outside of the application (")
+                  .append(*differences).append("), its settings are not kept any more"));
+            notifyKeep(dataProviderManager,legion::messages::Notification::PROFILE_NOT_KEPT,active,kept);
+        } else {
+            const std::set<ModuleDataProviderAdapter*> only = { &module };
+
+            applyModuleSettings(dataProviderManager,SettingsProfiles::prefix(active),QString("Profile \"").append(active).append("\": restore of ").append(name),&only);
+
+            if (const auto after = profileDifferences(module,active); after.has_value() && after->isEmpty()) {
+                LOG_I(QString("Profile ").append(active).append(": ").append(name).append(" changed outside of the application, restored (")
+                      .append(*differences).append(')'));
+
+                if (m_keeper.firstRestore(name)) {
+                    notifyKeep(dataProviderManager,legion::messages::Notification::PROFILE_SETTINGS_RESTORED,active,kept);
+                }
+                return;
+            }
+
+            LOG_W(QString("Profile ").append(active).append(": ").append(name).append(" changed outside of the application can not be set back (")
+                  .append(*differences).append(')'));
+        }
+    }
+
+    if (outside) {
+        LOG_I(QString("Active profile ").append(active).append(" left: ").append(module.info().name)
+              .append(" changed outside of the application (").append(*differences).append(')'));
+    } else {
+        LOG_D(QString("DaemonSettingsManager - ").append(module.info().name).append(" does not match the active profile ").append(active)
+              .append(": ").append(*differences));
+    }
+
+    if (module.m_dataType == legion::messages::DataType::POWER_PROFILE && !active.startsWith("__")) {
+        m_leftByPowerMode = active;
+        m_leftAt          = std::chrono::steady_clock::now();
+    }
+
+    setActiveProfile({});
+}
+
+std::optional<QString> DaemonSettingsManager::profileDifferences(ModuleDataProviderAdapter& module,const QString& profileName)
+{
+    const QByteArray saved = module.savedSettings(SettingsProfiles::prefix(profileName));
 
     if (saved.isEmpty()) {
-        return;
+        return std::nullopt;
     }
 
     /*
@@ -631,7 +691,7 @@ void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManag
     const google::protobuf::Descriptor*          descriptor = type != nullptr ? google::protobuf::DescriptorPool::generated_pool()->FindMessageTypeByName(type->options().GetExtension(legion::ui::message)) : nullptr;
 
     if (descriptor == nullptr) {
-        return;
+        return std::nullopt;
     }
 
     const google::protobuf::Message*         prototype = google::protobuf::MessageFactory::generated_factory()->GetPrototype(descriptor);
@@ -642,10 +702,10 @@ void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManag
         const QByteArray state = module.serializeAndGetData();
 
         if (!profile->ParseFromArray(saved.data(),saved.size()) || !current->ParseFromArray(state.data(),state.size())) {
-            return;
+            return std::nullopt;
         }
     } catch (...) {
-        return;
+        return std::nullopt;
     }
 
     google::protobuf::util::MessageDifferencer differencer;
@@ -660,24 +720,29 @@ void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManag
 
     differencer.ReportDifferencesToString(&differences);
 
-    if (!differencer.Compare(*profile,*current)) {
-        const QString changes = QString::fromStdString(differences).simplified().left(300);
-
-        if (outside) {
-            LOG_I(QString("Active profile ").append(active).append(" left: ").append(module.info().name)
-                  .append(" changed outside of the application (").append(changes).append(')'));
-        } else {
-            LOG_D(QString("DaemonSettingsManager - ").append(module.info().name).append(" does not match the active profile ").append(active)
-                  .append(": ").append(changes));
-        }
-
-        if (module.m_dataType == legion::messages::DataType::POWER_PROFILE && !active.startsWith("__")) {
-            m_leftByPowerMode = active;
-            m_leftAt          = std::chrono::steady_clock::now();
-        }
-
-        setActiveProfile({});
+    if (differencer.Compare(*profile,*current)) {
+        return QString();
     }
+
+    // Not empty also when the differencer told nothing
+    const QString text = QString::fromStdString(differences).simplified().left(300);
+
+    return text.isEmpty() ? QString("differs") : text;
+}
+
+void DaemonSettingsManager::notifyKeep(DataProviderManager* dataProviderManager,int action,const QString& profile,const char* kept)
+{
+    if (dataProviderManager == nullptr) {
+        return;
+    }
+
+    legion::messages::Notification notification;
+
+    notification.set_action(static_cast<legion::messages::Notification_Action>(action));
+    notification.set_profile(profile.toStdString());
+    notification.set_reason(kept);
+
+    emit dataProviderManager->providerNotification(QByteArray::fromStdString(notification.SerializeAsString()));
 }
 
 QString DaemonSettingsManager::profileLeftByPowerMode(std::chrono::milliseconds within) const

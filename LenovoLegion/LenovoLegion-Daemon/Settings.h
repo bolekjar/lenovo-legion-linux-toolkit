@@ -98,6 +98,12 @@ public:
     void        setSavedAt(const QString& name,quint64 savedAt);
 
     /*
+     * Keep its settings (Profiles.Profile.keep), false for a profile of an older version
+     */
+    bool        keep(const QString& name);
+    void        setKeep(const QString& name,bool keep);
+
+    /*
      * Settings groups of the modules saved in the profile
      */
     QStringList contents(const QString& name);

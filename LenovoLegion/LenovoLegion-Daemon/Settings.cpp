@@ -177,6 +177,16 @@ void SettingsProfiles::setSavedAt(const QString &name, quint64 savedAt)
     m_settings.setValue(QString(name).append("/saved_at"),savedAt);
 }
 
+bool SettingsProfiles::keep(const QString &name)
+{
+    return m_settings.value(QString(name).append("/keep"),false).toBool();
+}
+
+void SettingsProfiles::setKeep(const QString &name, bool keep)
+{
+    m_settings.setValue(QString(name).append("/keep"),keep);
+}
+
 QStringList SettingsProfiles::contents(const QString &name)
 {
     m_settings.beginGroup(name);

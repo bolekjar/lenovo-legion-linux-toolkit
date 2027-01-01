@@ -144,7 +144,9 @@
   battery and while an application runs (by its name, any Steam game, any Wine / Proton application, any game with
   GameMode) by the daemon. Every profile is checked against the hardware and the power source now (what its load
   would not set, e.g. NVIDIA settings with the GPU Working Mode Integrated, the Custom mode on the battery), the
-  saved values are shown in the tool tips of its parts and the active profile in the status bar.
+  saved values are shown in the tool tips of its parts and the active profile in the status bar. A profile may keep
+  its settings: changes by other programs of the CPU power state (EPP, turbo), the CPU frequency limits and the
+  voltage offsets are set back while it is active; without it such a change leaves the profile.
 - Every group of settings can be set back to its defaults (↺ in its title).
 - The settings are restored by the daemon after a reboot (can be switched off in Settings).
 - Desktop notifications by the notification agent of the session, also when the application is not running: what

@@ -35,6 +35,13 @@ message Profiles
                                            // load would report ("NvidiaNvml: gpu_offset=100 (no NVIDIA GPU device)",
                                            // the Custom mode and its settings on the battery)
         repeated SavedGroup saved = 8;
+
+        /*
+         * Keep its settings: while it is active the changes of another program of the CPU power state (EPP, turbo), the
+         * CPU frequencies and the voltage offsets are set back to it (not the power limits and the fans, not the changes
+         * of the user); stopped when a program changes them again and again
+         */
+        optional bool keep = 9;
     }
 
     repeated Profile profiles = 1;
@@ -53,6 +60,7 @@ message ProfileCommand
     optional Action action      = 1;
     optional string name        = 2;
     optional string description = 3;    // SAVE only
+    optional bool   keep        = 4;    // SAVE only (Profile.keep), not set: the one of the profile saved before (false for a new one)
 }
 
 /*

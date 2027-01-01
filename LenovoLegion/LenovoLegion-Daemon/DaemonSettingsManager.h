@@ -10,6 +10,7 @@
 #include <Core/ExceptionBuilder.h>
 
 #include "../LenovoLegion-PrepareBuild/DaemonSettings.pb.h"
+#include "ProfileKeeper.h"
 
 #include <QString>
 #include <QStringList>
@@ -18,6 +19,7 @@
 
 #include <chrono>
 #include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
 #include <optional>
@@ -80,6 +82,7 @@ public:
         quint64     savedAt = 0;    // Unix time (s), 0 = unknown
         QStringList contents;       // settings groups of the modules
         int         powerProfile = 0;   // saved power profile (PowerProfile.Profiles), 0 = none
+        bool        keep = false;       // keep its settings (Profiles.Profile.keep)
     };
 
     std::vector<Profile> profiles();
@@ -100,7 +103,8 @@ public:
      * Saved power profile of a profile (PowerProfile.Profiles), UNKNOWN without it
      */
     static int savedPowerProfile(const QString& name);
-    void saveProfile(DataProviderManager* dataProviderManager,const QString& name,const QString& description);
+    // keep: keep its settings (Profiles.Profile.keep), not given: the one of the profile saved before (false for a new one)
+    void saveProfile(DataProviderManager* dataProviderManager,const QString& name,const QString& description,std::optional<bool> keep = std::nullopt);
     /*
      * The settings of the profile not applied (not settable now: "CPUFrequency: CPU16 scaling_max_freq (CPU is
      * offline)"), kept for lastSkipped() until another profile is loaded
@@ -180,9 +184,19 @@ public:
     /*
      * The module was changed: the active profile is cleared when its saved settings of the module (only the fields of
      * the profile) differ from the current state. outside: not by a client (a change the module found, e.g. of another
-     * program): the clear is logged as info with the differences (the diagnostics tell why the profile was left)
+     * program): the clear is logged as info with the differences (the diagnostics tell why the profile was left).
+     * kept: the settings of the module are kept by a profile with keep, a text for the user ("the CPU power state (EPP,
+     * turbo)"), nullptr: never restored. A profile with keep sets a module changed outside back (at most
+     * ProfileKeeper::MAX_RESTORES times within its WINDOW, PROFILE_SETTINGS_RESTORED the first time of the module),
+     * it is left when it can not be set back or is changed again and again (PROFILE_NOT_KEPT)
      */
-    void moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module,bool outside = false);
+    void moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module,bool outside = false,const char* kept = nullptr);
+
+    /*
+     * The differences of the state of the module from the profile (only the fields of the profile), empty: it matches,
+     * nothing: not compared (no settings of the module in the profile, the state not readable)
+     */
+    std::optional<QString> profileDifferences(ModuleDataProviderAdapter& module,const QString& profileName);
 
     /*
      * The active profile cleared by a change of the power mode (moduleChanged of the power profile module) at most
@@ -213,6 +227,9 @@ public:
     bool shouldSaveOnExit() const;
 
 private:
+
+    // PROFILE_SETTINGS_RESTORED / PROFILE_NOT_KEPT (Notification.Action) of the profile, kept: what (reason)
+    void notifyKeep(DataProviderManager* dataProviderManager,int action,const QString& profile,const char* kept);
     DaemonSettingsManager();
 
     /*
@@ -241,6 +258,7 @@ private:
                                                        // profile when it was saved
     std::function<void()>            m_activeChanged;
     QString                          m_lastProfile;    // the last loaded profile
+    ProfileKeeper                    m_keeper;         // the restores of the active profile which keeps its settings
     QString                          m_leftByPowerMode;   // the active profile cleared by a change of the power mode
     std::chrono::steady_clock::time_point m_leftAt;     // when
     QStringList                      m_lastSkipped;    // its settings not applied
