@@ -630,6 +630,14 @@ module refuses it, the notification *Power mode change refused* names the progra
 not change it back, the notification *Power mode changed by another program* names the program and offers the
 previous mode; change the setting of that program to keep yours.
 
+**The energy performance preference of the profile is replaced (e.g. power instead of balance_performance)**
+Another program sets it: power-profiles-daemon with its CPU driver (intel_pstate, amd_pstate) writes the EPP of its
+profile, also when the exclusive power mode control refuses its power mode (it sets its previous profile again);
+tuned, TLP and auto-cpufreq set it too. The group **Power Configuration** of the CPU Power page finds them; its
+**Fix** starts power-profiles-daemon with its CPU drivers blocked (a drop-in
+`/etc/systemd/system/power-profiles-daemon.service.d/90-lenovo-legion.conf` with `--block-driver`, remove it to undo),
+then load the profile again. For the others it tells what to change in their configuration.
+
 **The power profile of the desktop differs from the one of the application**
 With the exclusive power mode control power-profiles-daemon keeps showing the profile it was refused to set (e.g.
 *balanced* while the notebook runs Quiet): its widget of the desktop shows it. The application and `powerprofilesctl`

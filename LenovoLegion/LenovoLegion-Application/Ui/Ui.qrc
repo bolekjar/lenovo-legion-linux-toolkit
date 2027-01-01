@@ -9,6 +9,7 @@
         <file alias="BatteryIndicator.qml">qml/BatteryIndicator.qml</file>
         <file alias="CellLayout.js">qml/CellLayout.js</file>
         <file alias="ConfirmDialog.qml">qml/ConfirmDialog.qml</file>
+        <file alias="ConfigCheckSection.qml">qml/ConfigCheckSection.qml</file>
         <file alias="CpuGrid.qml">qml/CpuGrid.qml</file>
         <file alias="CpuControlPage.qml">qml/CpuControlPage.qml</file>
         <file alias="CpuFrequencyPage.qml">qml/CpuFrequencyPage.qml</file>

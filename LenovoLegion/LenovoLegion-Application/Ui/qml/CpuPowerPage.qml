@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0
-// Page of the generic GUI (standard interfaces): Intel P-State, AMD P-State, uncore frequency, TCC offset and CPU voltage offsets, the same data as OtherControl and OffsetsControl
+// Page of the generic GUI (standard interfaces): Intel P-State, AMD P-State, the check of the power configuration, uncore
+// frequency, TCC offset and CPU voltage offsets, the same data as OtherControl and OffsetsControl
 // of the widget pages (UiDesign.md)
 import QtQuick
 import LenovoLegion.Ui 1.0
 
 SettingsPage {
+    id: page
+
     title: "CPU Power"
 
     // Groups next to each other on a wide page
@@ -24,6 +27,15 @@ SettingsPage {
         dataType: "CPU_AMD_PSTATE"
         applyBar: true
         hideWhenAbsent: true
+    }
+
+    // Check of the configuration of the system for the power settings of the CPU: other programs which change them
+    // (power-profiles-daemon writes the EPP, tuned, TLP, auto-cpufreq); read again every 10 s while shown
+    ConfigCheckSection {
+        title: "Power Configuration"
+        checkType: "POWER_CONFIG"
+        subject: "for the power settings of the CPU"
+        active: page.visible
     }
 
     // Order of the planes and presets (mV) the same as OffsetsControl::CPU_VOLTAGE_PRESETS

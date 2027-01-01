@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Copyright Jaroslav Bolek 2027
+ *
+ * Author(s):
+ *   Jaroslav Bolek <jaroslav.bolek@gmail.com>
+ */
+#include "SysFsDriverPowerConfig.h"
+#include "../FileIO.h"
+
+#include "../KitLog.h"
+
+#include <QFile>
+#include <QProcess>
+#include <QRegularExpression>
+
+#include <set>
+#include <system_error>
+
+namespace LenovoLegionDaemon::Kit {
+
+namespace {
+
+// The unit directories of systemd in the order of their precedence, the administrator's (/etc) first
+const std::vector<std::filesystem::path> SYSTEMD_UNITS = { "/etc/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system" };
+
+QByteArray readFile(const std::filesystem::path& path)
+{
+    QFile file(QString::fromStdString(path.string()));
+
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+// The arguments of the command line of a process (separated by NUL)
+QStringList commandLine(const std::filesystem::path& process)
+{
+    QStringList result;
+
+    for(const QByteArray& argument : readFile(process / "cmdline").split('\0'))
+    {
+        if(!argument.isEmpty())
+        {
+            result << QString::fromUtf8(argument);
+        }
+    }
+
+    return result;
+}
+
+}
+
+SysFsDriverPowerConfig::SysFsDriverPowerConfig() : SysFsDriver(DRIVER_NAME,"/proc",{}) {}
+
+void SysFsDriverPowerConfig::init()
+{
+    LOG_D(__PRETTY_FUNCTION__);
+
+    clean();
+
+    m_descriptor["proc"] = m_path;
+    m_descriptor["cpu"]  = "/sys/devices/system/cpu";
+
+    if(std::filesystem::is_directory("/etc/systemd/system"))
+    {
+        m_descriptor["systemd_etc"] = "/etc/systemd/system";
+    }
+
+    int                             index = 0;
+    std::set<std::filesystem::path> seen;      // /lib is a link to /usr/lib on merged systems: once
+
+    for(const auto& path : SYSTEMD_UNITS)
+    {
+        std::error_code error;
+
+        if(std::filesystem::is_directory(path) && seen.insert(std::filesystem::canonical(path,error)).second)
+        {
+            m_descriptor[QString("systemd_units").append(QString::number(index++))] = path;
+        }
+    }
+}
+
+SysFsDriverPowerConfig::Config::Config(const SysFsDriver::DescriptorType& descriptor) :
+    m_proc(descriptor.value("proc")),
+    m_cpu(descriptor.value("cpu")),
+    m_systemdEtc(descriptor.value("systemd_etc")),
+    m_systemdUnits([&descriptor] {
+        std::vector<std::filesystem::path> result;
+
+        for(int index = 0; descriptor.contains(QString("systemd_units").append(QString::number(index))); ++index)
+        {
+            result.push_back(descriptor.value(QString("systemd_units").append(QString::number(index))));
+        }
+
+        return result;
+    }())
+{}
+
+SysFsDriverPowerConfig::Service SysFsDriverPowerConfig::Config::service(const std::string& name,const std::string& program) const
+{
+    Service     result;
+    const auto  unit = name + ".service";
+
+    for(const auto& directory : m_systemdUnits)
+    {
+        result.m_installed = result.m_installed || std::filesystem::exists(directory / unit);
+    }
+
+    // Enabled: linked in a .wants directory of a target (/etc/systemd/system/<target>.wants/<unit>)
+    std::error_code error;
+
+    if(!m_systemdEtc.empty())
+    {
+        for(const auto& entry : std::filesystem::directory_iterator(m_systemdEtc,error))
+        {
+            if(entry.path().filename().string().ends_with(".wants") && std::filesystem::exists(entry.path() / unit))
+            {
+                result.m_enabled = true;
+            }
+        }
+    }
+
+    // The process: the program (or the script of an interpreter) in its command line
+    if(m_proc.empty())
+    {
+        return result;
+    }
+
+    for(const auto& process : std::filesystem::directory_iterator(m_proc,error))
+    {
+        const std::string pid = process.path().filename().string();
+
+        if(pid.empty() || pid.find_first_not_of("0123456789") != std::string::npos)
+        {
+            continue;
+        }
+
+        const QStringList arguments = commandLine(process.path());
+
+        /*
+         * The program itself, or the first argument of an interpreter which is not its option ("python3 -Es
+         * /usr/sbin/tuned -l -P")
+         */
+        for(qsizetype index = 0; index < arguments.size(); ++index)
+        {
+            if(index > 0 && arguments.at(index).startsWith('-'))
+            {
+                continue;
+            }
+
+            if(arguments.at(index).section('/',-1) == QString::fromStdString(program))
+            {
+                result.m_running   = true;
+                result.m_arguments = arguments.mid(index + 1);
+
+                return result;
+            }
+
+            if(index > 0)
+            {
+                break;
+            }
+        }
+    }
+
+    return result;
+}
+
+std::string SysFsDriverPowerConfig::Config::eppDriver() const
+{
+    if(m_cpu.empty())
+    {
+        return {};
+    }
+
+    for(const char* driver : { "intel_pstate", "amd_pstate" })
+    {
+        if(FileIO::readOptional(m_cpu / driver / "status").value_or(QString()).trimmed() == "active")
+        {
+            return driver;
+        }
+    }
+
+    return {};
+}
+
+std::string SysFsDriverPowerConfig::Config::execStart(const std::string& name) const
+{
+    static const QRegularExpression EXEC_START("^\\s*ExecStart\\s*=\\s*[-@:+!]*(\\S+)");
+
+    for(const auto& directory : m_systemdUnits)
+    {
+        for(const QByteArray& line : readFile(directory / (name + ".service")).split('\n'))
+        {
+            if(const auto match = EXEC_START.match(QString::fromUtf8(line)); match.hasMatch())
+            {
+                return match.captured(1).toStdString();
+            }
+        }
+    }
+
+    return {};
+}
+
+std::filesystem::path SysFsDriverPowerConfig::Config::dropIn(const std::string& name) const
+{
+    if(m_systemdEtc.empty())
+    {
+        return {};
+    }
+
+    const auto path = m_systemdEtc / (name + ".service.d") / DROP_IN;
+
+    return std::filesystem::exists(path) ? path : std::filesystem::path();
+}
+
+QStringList SysFsDriverPowerConfig::Config::dropInLines(const std::string& name) const
+{
+    const auto path = dropIn(name);
+
+    return path.empty() ? QStringList() : QString::fromUtf8(readFile(path)).split('\n',Qt::SkipEmptyParts);
+}
+
+bool SysFsDriverPowerConfig::Config::writeDropIn(const std::string& name,const QStringList& lines,QString& error) const
+{
+    if(m_systemdEtc.empty())
+    {
+        error = "/etc/systemd/system does not exist";
+        return false;
+    }
+
+    const auto      directory = m_systemdEtc / (name + ".service.d");
+    std::error_code created;
+
+    std::filesystem::create_directories(directory,created);
+
+    QFile file(QString::fromStdString((directory / DROP_IN).string()));
+
+    if(!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(lines.join('\n').append('\n').toUtf8()) < 0)
+    {
+        error = QString("%1 can not be written: %2").arg(file.fileName(),file.errorString());
+        return false;
+    }
+
+    LOG_I(QString("Power configuration: written ").append(file.fileName()));
+
+    return systemctl({ "daemon-reload" },error);
+}
+
+bool SysFsDriverPowerConfig::Config::systemctl(const QStringList& arguments,QString& error) const
+{
+    QProcess process;
+
+    process.start("systemctl",arguments);
+
+    if(!process.waitForFinished(30000) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+    {
+        error = QString("systemctl %1 failed: %2").arg(arguments.join(' '),QString::fromUtf8(process.readAllStandardError()).trimmed());
+        return false;
+    }
+
+    LOG_I(QString("Power configuration: systemctl ").append(arguments.join(' ')));
+    return true;
+}
+
+}

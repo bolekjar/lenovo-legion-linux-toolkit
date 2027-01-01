@@ -34,6 +34,7 @@ MODULES = \
     IGPUFrequency \
     PCIeASPM \
     GPUConfig \
+    PowerConfig \
     PowerStatistics \
     NvidiaNvml \
     RGBController \

@@ -120,3 +120,37 @@ message CPUTcc
     // Highest offset offered (the throttling temperature stays at least 50 °C, at most 63 °C of the hardware)
     optional uint32 max_offset = 4 [(legion.ui.field) = { widget: HIDDEN }];
 }
+
+
+// Check of the configuration of the system for the power settings of the CPU (read only): other programs which change
+// what the toolkit sets and its profiles keep (power-profiles-daemon writes the energy performance preference with its
+// CPU driver, tuned, TLP, auto-cpufreq). The same structure as GpuConfig (the same check group in the GUI).
+message PowerConfig
+{
+    enum State {
+        STATE_OK       = 0;
+        STATE_WARNING  = 1;    // may change the settings of the toolkit (installed, its configuration decides)
+        STATE_CONFLICT = 2;    // changes them (e.g. the EPP of the profile replaced by power-profiles-daemon)
+    }
+
+    message Check {
+        optional string id     = 1;     // "ppd-cpu-driver", "tuned", "tlp", "auto-cpufreq"
+        optional State  state  = 2;
+        optional string title  = 3;     // what was checked / found
+        optional string detail = 4;     // why it matters (the first line), the files and lines found (the next lines)
+        optional string advice = 5;     // what to do, empty when it is OK
+        repeated string fix    = 6;     // what the fix of the daemon does, step by step (PowerConfigCommand), none without a fix
+    }
+
+    optional bool  checked = 1 [(legion.ui.field) = { widget: HIDDEN }];
+    repeated Check checks  = 2 [(legion.ui.field) = { widget: HIDDEN }];
+}
+
+/*
+ * Command of POWER_CONFIG (legion.ui.command): the fixes of the checks (Check.id with a fix) applied by the daemon, the
+ * result in the next PowerConfig, a failed step is the error
+ */
+message PowerConfigCommand
+{
+    repeated string apply_fixes = 1;
+}

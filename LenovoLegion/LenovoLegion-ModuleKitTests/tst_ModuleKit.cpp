@@ -31,6 +31,7 @@
 #include <Drivers/SysFsDriverLegionLighting.h>
 #include <Drivers/SysFsDriverLegionVpc.h>
 #include <Drivers/SysFsDriverGpuConfig.h>
+#include <Drivers/SysFsDriverPowerConfig.h>
 #include <Drivers/SysFsDriverIntelPowercapRapl.h>
 #include <Drivers/SysFsDriverCPUThermal.h>
 #include <Drivers/SysFsDriverCPUIntelTcc.h>
@@ -1491,6 +1492,58 @@ private slots:
         // A value which is not a number is not reported
         writeFile(battery / "capacity","unknown\n");
         QVERIFY(!view.capacity().has_value());
+    }
+
+    void powerConfig()
+    {
+        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString()) / "power-config";
+
+        SysFsDriver::DescriptorType descriptor;
+
+        descriptor["proc"]           = root / "proc";
+        descriptor["cpu"]            = root / "cpu";
+        descriptor["systemd_etc"]    = root / "etc";
+        descriptor["systemd_units0"] = root / "etc";
+        descriptor["systemd_units1"] = root / "lib";
+
+        std::filesystem::create_directories(root / "etc" / "graphical.target.wants");
+        std::filesystem::create_directories(root / "lib");
+        std::filesystem::create_directories(root / "cpu" / "intel_pstate");
+        std::filesystem::create_directories(root / "proc" / "100");
+        std::filesystem::create_directories(root / "proc" / "200");
+
+        writeFile(root / "lib" / "power-profiles-daemon.service","[Service]\nType=dbus\nExecStart=/usr/lib/power-profiles-daemon\n");
+        writeFile(root / "etc" / "graphical.target.wants" / "power-profiles-daemon.service","");
+        writeFile(root / "cpu" / "intel_pstate" / "status","active\n");
+        writeFile(root / "proc" / "100" / "cmdline",QByteArrayList{"/usr/lib/power-profiles-daemon","--block-driver=intel_pstate",""}.join('\0'));
+        writeFile(root / "proc" / "200" / "cmdline",QByteArrayList{"/usr/bin/python3","-Es","/usr/sbin/tuned","-l",""}.join('\0'));
+
+        const SysFsDriverPowerConfig::Config system(descriptor);
+
+        // The service: its unit, enabled, the process and its arguments
+        const auto ppd = system.service("power-profiles-daemon","power-profiles-daemon");
+
+        QVERIFY(ppd.m_installed);
+        QVERIFY(ppd.m_enabled);
+        QVERIFY(ppd.m_running);
+        QCOMPARE(ppd.m_arguments,QStringList{ "--block-driver=intel_pstate" });
+
+        // A script of an interpreter with its options
+        const auto tuned = system.service("tuned","tuned");
+
+        QVERIFY(!tuned.m_installed);
+        QVERIFY(tuned.m_running);
+        QCOMPARE(tuned.m_arguments,QStringList{ "-l" });
+
+        QVERIFY(!system.service("tlp","tlp").m_running);
+
+        QCOMPARE(system.eppDriver(),std::string("intel_pstate"));
+        QCOMPARE(system.execStart("power-profiles-daemon"),std::string("/usr/lib/power-profiles-daemon"));
+        QVERIFY(system.dropIn("power-profiles-daemon").empty());
+
+        // The passive mode of intel_pstate has no EPP
+        writeFile(root / "cpu" / "intel_pstate" / "status","passive\n");
+        QVERIFY(system.eppDriver().empty());
     }
 
     void processNames()

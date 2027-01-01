@@ -243,7 +243,9 @@ Assistant).
 shown separately on hybrid Intel CPUs
 - **CPU Freq Control** – minimum and maximum frequency of every CPU
 - **CPU Power** – power state of the CPU (Intel P-State or AMD P-State: mode, turbo / boost, energy performance \
-preference), the Intel uncore frequency, the TCC offset (throttling temperature) and the CPU voltage offsets
+preference), **Power Configuration** (other programs which change them: power-profiles-daemon, tuned, TLP, \
+auto-cpufreq, with a fix for power-profiles-daemon), the Intel uncore frequency, the TCC offset (throttling \
+temperature) and the CPU voltage offsets
 - **GPU** – NVIDIA GPU and memory clock offsets with presets, the integrated GPU frequency and the power management of the \
 discrete GPU (*Power down when idle* is grayed in the GPU modes iGPU and Auto: the daemon keeps the GPU powered, the \
 firmware would eject a powered down GPU, which the NVIDIA driver blocks)
@@ -500,6 +502,13 @@ shell at every login and at a change of the charger). With the exclusive power m
 default) it is refused, the notification names the program once. Without it the daemon does not change it back; the \
 notification names the program and offers to load the profile which the change left again (the mode alone does not \
 bring the rest of the profile back) or to set the previous mode. Change the setting of that program to keep yours.
+
+**The energy performance preference of the profile is replaced**
+
+- Another program sets it: power-profiles-daemon with its CPU driver (intel_pstate, amd_pstate) writes the EPP of \
+its profile, also when the exclusive power mode control refuses its power mode; tuned, TLP and auto-cpufreq set it too. \
+The group Power Configuration of CPU Power finds them; its Fix starts power-profiles-daemon with its CPU drivers \
+blocked (a drop-in of its service, remove it to undo), then load the profile again.
 
 **The power profile of the desktop differs from the one of the application**
 

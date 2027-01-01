@@ -63,6 +63,7 @@ HEADERS += \
     Drivers/SysFsDriverCPUIntelUncore.h \
     Drivers/SysFsDriverGPURuntimePM.h \
     Drivers/SysFsDriverGpuConfig.h \
+    Drivers/SysFsDriverPowerConfig.h \
     Drivers/SysFsDriverIGpuFrequency.h \
     Drivers/SysFsDriverPcieAspm.h \
     Drivers/SysFsDriverCPUXList.h \
@@ -100,6 +101,7 @@ SOURCES += \
     Drivers/SysFsDriverCPUIntelUncore.cpp \
     Drivers/SysFsDriverGPURuntimePM.cpp \
     Drivers/SysFsDriverGpuConfig.cpp \
+    Drivers/SysFsDriverPowerConfig.cpp \
     Drivers/SysFsDriverIGpuFrequency.cpp \
     Drivers/SysFsDriverPcieAspm.cpp \
     Drivers/SysFsDriverCPUXList.cpp \
