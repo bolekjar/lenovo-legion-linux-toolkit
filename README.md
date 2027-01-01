@@ -72,8 +72,8 @@
   throttles), when the kernel provides them.
 - Intel CPU voltage offsets (undervolt) – only the planes verified on the CPU model (the OC mailbox is specific to the
   model: an offset must measurably change the voltage) and allowed by the CPU (not locked in the BIOS). Verified so
-  far: Core Ultra 200HX (Arrow Lake, core, cache and integrated GPU); other CPUs with `options legion_intel_msr allow_unverified=1`
-  at your own risk.
+  far: Core Ultra 200HX (Arrow Lake) and Core 13th / 14th Gen HX (Raptor Lake, e.g. i9-14900HX): core, cache and
+  integrated GPU; other CPUs with `options legion_intel_msr allow_unverified=1` at your own risk.
 
 **GPU (NVIDIA)**
 - Live clocks, load, VRAM, temperature, power and PCIe link (NVML).
@@ -212,6 +212,9 @@ Tested:
   P-State are not available on AMD)
 - Legion Pro 5 16ARX8 (Gen 8, AMD, type 82WM, model 82WM00DPHV): everything tested works, reported by a user
   ([#7](https://github.com/bolekjar/lenovo-legion-linux-toolkit/issues/7), thanks to bidzapfc)
+- Legion Pro 5 16IRX9 (Gen 9, type 83DF, Intel Core i9-14900HX, BIOS N0CN35WW): everything used works, the voltage
+  offsets of core and cache -50 mV stable, NVIDIA clock offsets +150 / +500 MHz, reported by a user
+  ([#9](https://github.com/bolekjar/lenovo-legion-linux-toolkit/issues/9), thanks to Lidelse)
 - Legion 5 15IAH7H (Gen 7, Intel Core i7-12700H, older firmware, BIOS J2CN): power profiles with Custom, CPU and GPU
   power limits (the configurable TGP on top of the base TGP of the card), fan curve, fan full speed, temperatures and
   fan speeds, 4-zone RGB keyboard, charge limit, Fn lock, camera power (Intel undervolt is locked by its BIOS)

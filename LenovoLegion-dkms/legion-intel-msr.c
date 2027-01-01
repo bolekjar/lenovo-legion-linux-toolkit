@@ -227,6 +227,18 @@ static const struct x86_cpu_id legion_intel_msr_verified[] = {
 	X86_MATCH_VFM(INTEL_ARROWLAKE,
 		      (BIT(LEGION_INTEL_MSR_CPU) | BIT(LEGION_INTEL_MSR_GPU) |
 		       BIT(LEGION_INTEL_MSR_CACHE))),
+	/*
+	 * Raptor Lake HX, i9-14900HX (Legion Pro 5 16IRX9, issue #9; Legion
+	 * Pro 7 16IRX9H): core -38.6 mV and -5.5 W, cache -1.2 W (6 of 6
+	 * cycles, the core and the ring share the rail: the higher request
+	 * wins), GPU by the author on 16IRX9H (the iGPU was off in the report,
+	 * GPU mode Dedicated); the planes 3 - 5 take a write without an effect,
+	 * 6 is not supported. The same model for the other Raptor Lake HX and
+	 * S CPUs (0xB7).
+	 */
+	X86_MATCH_VFM(INTEL_RAPTORLAKE,
+		      (BIT(LEGION_INTEL_MSR_CPU) | BIT(LEGION_INTEL_MSR_GPU) |
+		       BIT(LEGION_INTEL_MSR_CACHE))),
 	{}
 };
 
