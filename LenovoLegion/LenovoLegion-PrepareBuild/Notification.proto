@@ -76,6 +76,7 @@ message Notification
         POWER_MODE_CHANGED_EXTERNALLY           = 24 [(legion.ui.reload) = "POWER_PROFILE,CPU_POWER,GPU_POWER,FAN_CURVE,FAN_OPTION"];   // another program set the power mode (not the daemon, not Fn+Q): power_mode, previous_power_mode, power_mode_writer
         IGPU_FREQUENCY_CHANGED                  = 25 [(legion.ui.reload) = "IGPU_FREQUENCY"];   // the card of the iGPU found (its driver registered it after the start of the daemon) or gone
         DGPU_NOT_BACK_CHANGED                   = 26 [(legion.ui.reload) = "OTHER_GPU_SWITCH"];   // the dGPU did not come back to the PCI bus after the rescan (dgpu_not_back), or the state ended
+        POWER_MODE_REFUSED                      = 27 [(legion.ui.reload) = "POWER_PROFILE"];   // another program was refused to set the power mode (exclusive control of the daemon): power_mode, power_mode_writer; once per program per run of the daemon
     }
 
 
@@ -101,8 +102,8 @@ message Notification
     optional string                               profile                                 = 4;   // PROFILE_LOADED_AUTOMATICALLY, PROFILE_LOADED
     optional string                               reason                                  = 5;   // PROFILE_LOADED_AUTOMATICALLY: "charger connected", ...
     optional uint32                               data_type                               = 6;   // DATA_CHANGED: DataType
-    optional uint32                               power_mode                              = 7;   // POWER_MODE_CHANGED_EXTERNALLY: PowerProfile.Profiles set
+    optional uint32                               power_mode                              = 7;   // POWER_MODE_CHANGED_EXTERNALLY, POWER_MODE_REFUSED: PowerProfile.Profiles set
     optional uint32                               previous_power_mode                     = 8;   // POWER_MODE_CHANGED_EXTERNALLY: PowerProfile.Profiles before
     optional PowerModeSource                      power_mode_source                       = 9;   // THERMAL_MODE_CHANGE, POWER_MODE_CHANGED_EXTERNALLY
-    optional string                               power_mode_writer                       = 10;  // POWER_MODE_SOURCE_OTHER_PROGRAM: the name of the program (comm)
+    optional string                               power_mode_writer                       = 10;  // POWER_MODE_SOURCE_OTHER_PROGRAM, POWER_MODE_REFUSED: the name of the program (comm)
 }

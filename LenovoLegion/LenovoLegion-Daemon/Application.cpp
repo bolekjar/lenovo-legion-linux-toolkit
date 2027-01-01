@@ -16,6 +16,7 @@
 #include "DataProviderManager.h"
 #include "SysFsDriverManager.h"
 #include "DaemonSettingsManager.h"
+#include "PowerModeOwner.h"
 
 /*
  * Data providers of the framework, hardware is handled by daemon modules (.so in modules/, see ModulesDesign.md)
@@ -178,6 +179,11 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
     DaemonSettingsManager::getInstance().loadDaemonSettings();
 
     /*
+     * The power mode owned before anything sets it (the saved settings, power-profiles-daemon starting meanwhile)
+     */
+    PowerModeOwner::getInstance().update(m_dataProviderManager);
+
+    /*
      * Load daemon modules (.so) from modules/, registered as data providers
      */
     std::vector<ModuleLoader::NotLoaded> notLoaded;
@@ -217,6 +223,9 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
     });
 
     ModuleDataProviderAdapter::setHardwareHandler([this](ModuleDataProviderAdapter& module) {
+        // lenovo_legion loaded later: its device of the power mode owned now
+        PowerModeOwner::getInstance().update(m_dataProviderManager);
+
         // A driver coming while the settings are applied (e.g. NVML opened by them) gets them already
         if(DaemonSettingsManager::getInstance().applying())
         {

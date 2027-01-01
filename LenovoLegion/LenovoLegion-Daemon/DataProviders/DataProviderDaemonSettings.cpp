@@ -9,6 +9,7 @@
 #include "DataProviderDaemonSettings.h"
 #include "DaemonSettingsManager.h"
 #include "DataProviderManager.h"
+#include "PowerModeOwner.h"
 
 #include <Core/LoggerHolder.h>
 
@@ -28,6 +29,14 @@ QByteArray DataProviderDaemonSettings::serializeAndGetData()
 
     // Get current daemon settings from singleton
     daemonSettings = DaemonSettingsManager::getInstance().getDaemonSettings();
+
+    // The state of the exclusive control of the power mode
+    daemonSettings.set_exclusive_power_mode_state(PowerModeOwner::getInstance().state());
+
+    if(const QString error = PowerModeOwner::getInstance().error(); !error.isEmpty())
+    {
+        daemonSettings.set_exclusive_power_mode_error(error.toStdString());
+    }
 
     byteArray.resize(daemonSettings.ByteSizeLong());
     if(!daemonSettings.SerializeToArray(byteArray.data(), byteArray.size()))
@@ -51,6 +60,15 @@ QByteArray DataProviderDaemonSettings::deserializeAndSetData(const QByteArray& d
 
     // Get old settings before updating to detect changes
     legion::messages::DaemonSettings oldSettings = DaemonSettingsManager::getInstance().getDaemonSettings();
+
+    // Not in the request (an older client): not changed; the state is the one of the daemon
+    if(!newSettings.has_exclusive_power_mode())
+    {
+        newSettings.set_exclusive_power_mode(oldSettings.exclusive_power_mode());
+    }
+
+    newSettings.clear_exclusive_power_mode_state();
+    newSettings.clear_exclusive_power_mode_error();
     
     // Check if save_now command is set
     if(newSettings.has_save_now() && newSettings.save_now())
@@ -103,6 +121,11 @@ QByteArray DataProviderDaemonSettings::deserializeAndSetData(const QByteArray& d
     
     // Also save daemon settings to persistent storage
     DaemonSettingsManager::getInstance().saveDaemonSettings();
+
+    if(newSettings.exclusive_power_mode() != oldSettings.exclusive_power_mode())
+    {
+        PowerModeOwner::getInstance().update(m_dataProviderManager);
+    }
 
     return {};
 }

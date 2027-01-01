@@ -27,6 +27,18 @@ SettingsPage {
         dataType: "POWER_PROFILE"
     }
 
+    // Exclusive power mode control: switched on and the device held (EXCLUSIVE_POWER_MODE_OWNED = 1)
+    DataSource {
+        id: exclusiveCheck
+
+        dataType: "DAEMON_SETTINGS"
+    }
+
+    readonly property bool   exclusiveOn: exclusiveCheck.available && exclusiveCheck.value("exclusive_power_mode", exclusiveCheck.revision) === true
+    readonly property int    exclusiveState: Number(exclusiveCheck.value("exclusive_power_mode_state", exclusiveCheck.revision) ?? 0)
+    readonly property bool   exclusiveOwned: exclusiveState === 1
+    readonly property string exclusiveError: String(exclusiveCheck.value("exclusive_power_mode_error", exclusiveCheck.revision) ?? "")
+
     DataSource {
         id: msrCheck
 
@@ -104,6 +116,16 @@ SettingsPage {
           failText: page.daemonConnected ? page.failReason(lenovoCheck, "Kernel module lenovo_legion is not loaded or the notebook is not supported. "
                                                                     + "Check the output of: sudo dmesg | grep -i legion")
                                          : "Unknown, the daemon is not connected." },
+        { name: "Exclusive power mode control", ok: page.daemonConnected && (!page.exclusiveOn || page.exclusiveOwned), required: false,
+          okText: page.exclusiveOn ? "Active: only the application, Fn+Q and the firmware change the power mode"
+                                         : "Switched off in Settings: other programs may change the power mode",
+          failText: !page.daemonConnected ? "Unknown, the daemon is not connected."
+                  : "Not active: " + (page.exclusiveError.length > 0 ? page.exclusiveError : "the daemon does not report it (older version of the daemon)")
+                    + (page.exclusiveState === 3
+                       ? ". End that program (e.g. a second daemon started by hand): the daemon takes the control within a few seconds."
+                       : ". After an update restart the computer, or reload the kernel module with the daemon stopped: "
+                         + "sudo systemctl stop lenovo-legion-daemon.service; sudo modprobe -r lenovo_legion; sudo modprobe lenovo_legion; "
+                         + "sudo systemctl start lenovo-legion-daemon.service") },
         { name: "Intel CPU voltage", ok: msrCheck.available, required: false,
           okText: "legion_intel_msr loaded",
           failText: !page.daemonConnected ? "Unknown, the daemon is not connected."
@@ -359,7 +381,8 @@ theme is applied at once to all pages.
 **Notification Agent** – the agent of your session (started at the login) shows desktop notifications, also when \
 the application is not running: what the keys and the firmware change (power mode by Fn+Q, keyboard lighting, \
 camera, Fn lock, touchpad / Windows key, logo light, the power adapter – off by default), a power mode set by another \
-program (e.g. the power profiles of the desktop at the login; its button sets the previous mode again), a profile loaded \
+program (e.g. the power profiles of the desktop at the login; with its name, its button sets the previous mode again) \
+or refused by the exclusive power mode control (once per program), a profile loaded \
 by the automatic switching, a low wattage power adapter, the daemon not running and a restart needed after an update. The \
 switch Desktop notifications turns the agent off, every category can be switched off; changes made in the application \
 or by a profile are not told.
@@ -373,6 +396,10 @@ the daemon, how often the measured values are read, reset of the statistics
 **Daemon**
 
 - Apply the saved settings when the daemon starts, save the settings when it exits
+- **Exclusive power mode control** (on by default): only the application, Fn+Q and the firmware change the power \
+mode, other programs (power-profiles-daemon, tuned, the power profiles of the desktop) are refused by the kernel module \
+and told once per program. Off: their changes are told with the name of the program. The description tells why it is \
+not active (e.g. an older kernel module: restart the computer after an update)
 - Debug and trace logging of the daemon
 - **Save Current Configuration** saves the current hardware settings to the configuration of the daemon
 - **Reconnect** connects to the daemon again (e.g. after a restart of the service)
@@ -463,10 +490,16 @@ by a long press of the power button); the daemon does not try again.
 
 **The power mode changes at the login**
 
-- Another program set it, usually the power profiles of the desktop (power-profiles-daemon, e.g. the Omarchy shell at \
-every login and at a change of the charger). The daemon does not change it back; the notification offers to load \
-the profile which the change left again (the mode alone does not bring the rest of the profile back) or to set the \
-previous mode. Change the setting of that program to keep yours.
+- Another program set it, usually the power profiles of the desktop (power-profiles-daemon or tuned, e.g. the Omarchy \
+shell at every login and at a change of the charger). With the exclusive power mode control (Settings → Daemon, on by \
+default) it is refused, the notification names the program once. Without it the daemon does not change it back; the \
+notification names the program and offers to load the profile which the change left again (the mode alone does not \
+bring the rest of the profile back) or to set the previous mode. Change the setting of that program to keep yours.
+
+**Reloading the kernel module: lenovo_legion is in use**
+
+- The daemon holds /dev/legion-power-mode of the module (exclusive power mode control): stop it first \
+(`sudo systemctl stop lenovo-legion-daemon.service`), reload the module, start the daemon again.
 
 **E-cores limited to their base frequency after threads were switched on**
 

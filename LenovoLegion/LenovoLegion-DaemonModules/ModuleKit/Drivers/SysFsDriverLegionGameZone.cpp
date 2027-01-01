@@ -21,11 +21,13 @@
 #include <algorithm>
 #include <vector>
 
+#include <unistd.h>
+
 
 
 namespace LenovoLegionDaemon::Kit {
 
-SysFsDriverLegionGameZone::SysFsDriverLegionGameZone() : SysFsDriver(DRIVER_NAME,"/sys/class/legion-firmware-attributes/legion-wmi-gamezone-0/attributes/",{"wmi",{"EVENT_TYPE","EVENT_VALUE"}},MODULE_NAME)
+SysFsDriverLegionGameZone::SysFsDriverLegionGameZone() : SysFsDriver(DRIVER_NAME,"/sys/class/legion-firmware-attributes/legion-wmi-gamezone-0/attributes/",{"wmi",{"EVENT_TYPE","EVENT_VALUE","LEGION_REFUSED","LEGION_REFUSED_MODE"}},MODULE_NAME)
 {
     // The dGPU removed from the PCI bus by the firmware (iGPU only) and plugged in again
     addKernelEventFilter({"pci",{}});
@@ -204,6 +206,20 @@ void SysFsDriverLegionGameZone::handleKernelEvent(const KernelEvent::Event &even
         {
             clean();
         }
+
+        /*
+         * A change of the thermal mode by another process refused (the daemon owns it): the event of the driver
+         * (DRIVER_SPECIFIC "power_mode_refused": "<mode> <name of the process>")
+         */
+        if(event.m_action == "change" && !event.m_properties.value("LEGION_REFUSED").isEmpty())
+        {
+            emit kernelEvent({
+                .m_driverName = DRIVER_NAME,
+                .m_action = SubsystemEvent::Action::DRIVER_SPECIFIC,
+                .m_DriverSpecificEventType = POWER_MODE_REFUSED,
+                .m_DriverSpecificEventValue = event.m_properties.value("LEGION_REFUSED_MODE") + " " + event.m_properties.value("LEGION_REFUSED")
+            });
+        }
     }
 }
 
@@ -245,6 +261,44 @@ std::optional<ThermalMode> SysFsDriverLegionGameZone::GameZone::SmartFan::option
 bool SysFsDriverLegionGameZone::GameZone::SmartFan::extremeSupported() const
 {
     return FileIO::read(m_extreme_supported).trimmed().toUShort() == 1;
+}
+
+void SysFsDriverLegionGameZone::GameZone::SmartFan::setMode(ThermalMode mode) const
+{
+    try
+    {
+        m_attribute.set(static_cast<int>(mode));
+    }
+    catch(...)
+    {
+        // EBUSY of the kernel module: told with the owner instead of "Device or resource busy"
+        if(const auto current = owner(); current.has_value() && current->tgid != getpid())
+        {
+            THROW_EXCEPTION(DataProvider::exception_T,FileIO::WRITE_ERROR,QString("The power mode is controlled by %1 (%2), it holds /dev/legion-power-mode")
+                                                                          .arg(current->comm).arg(current->tgid).toStdString());
+        }
+
+        throw;
+    }
+}
+
+std::optional<SysFsDriverLegionGameZone::GameZone::SmartFan::Owner> SysFsDriverLegionGameZone::GameZone::SmartFan::owner() const
+{
+    if(m_owner.empty())
+    {
+        return std::nullopt;
+    }
+
+    // "<tgid> <comm>", an empty line without an owner (the name may contain spaces)
+    const QString   text      = FileIO::readOptional(m_owner).value_or(QString()).trimmed();
+    const qsizetype separator = text.indexOf(' ');
+    bool            ok        = false;
+    Owner           current;
+
+    current.tgid = text.left(separator).toInt(&ok);
+    current.comm = separator < 0 ? QString() : text.mid(separator + 1);
+
+    return ok && current.tgid > 0 ? std::optional<Owner>(current) : std::nullopt;
 }
 
 std::optional<SysFsDriverLegionGameZone::GameZone::SmartFan::Writer> SysFsDriverLegionGameZone::GameZone::SmartFan::readWriter(const std::filesystem::path& path)

@@ -20,6 +20,24 @@ message DaemonSettings
     // Command: trigger immediate save of current configuration
     // Set to true to trigger save, daemon will reset it after saving
     optional bool save_now = 5;
+
+    // Exclusive control of the power mode: the daemon holds /dev/legion-power-mode of lenovo_legion open, other programs
+    // (power-profiles-daemon, tuned, the desktop) can not change the power mode; Fn+Q and the firmware still change it.
+    // Not set in a request: not changed
+    optional bool exclusive_power_mode = 6;
+
+    // The state of the exclusive control (set by the daemon, ignored in a request)
+    enum ExclusivePowerModeState
+    {
+        EXCLUSIVE_POWER_MODE_OFF        = 0;    // switched off
+        EXCLUSIVE_POWER_MODE_OWNED      = 1;    // the daemon holds the device
+        EXCLUSIVE_POWER_MODE_NO_DEVICE  = 2;    // no device: lenovo_legion not loaded or an older version of it
+        EXCLUSIVE_POWER_MODE_BUSY       = 3;    // another process holds the device
+        EXCLUSIVE_POWER_MODE_FAILED     = 4;    // another error (exclusive_power_mode_error)
+    }
+
+    optional ExclusivePowerModeState exclusive_power_mode_state = 7;
+    optional string                  exclusive_power_mode_error = 8;    // not owned while switched on: why
 }
 
 

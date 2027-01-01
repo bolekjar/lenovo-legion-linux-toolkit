@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0
 // Page of the generic GUI (toolbar page "Settings"): appearance (theme cards with a preview), the application
 // (appSettings: tray, logging; saved at once to LenovoLegionGui.ini) and the daemon (DAEMON_SETTINGS: apply / save the
-// settings, logging; the daemon replaces its settings by the whole message, so all values are always sent), Save
-// Current Configuration, Reconnect, Reset to Defaults. Questions in ConfirmDialog, results in Notifications.
+// settings, exclusive power mode control, logging; the daemon replaces its settings by the whole message, so all values
+// are always sent), Save Current Configuration, Reconnect, Reset to Defaults. Questions in ConfirmDialog, results in
+// Notifications.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -31,7 +32,8 @@ SettingsPage {
             "apply_settings_on_start": daemonValue("apply_settings_on_start"),
             "save_settings_on_exit":   daemonValue("save_settings_on_exit"),
             "debug_logging":           daemonValue("debug_logging"),
-            "trace_logging":           daemonValue("trace_logging")
+            "trace_logging":           daemonValue("trace_logging"),
+            "exclusive_power_mode":    daemonValue("exclusive_power_mode")
         }
 
         for (const key in changes)
@@ -571,6 +573,20 @@ SettingsPage {
         }
 
         SwitchRow {
+            // EXCLUSIVE_POWER_MODE_OWNED = 1; switched on but not owned: why
+            readonly property int    ownerState: Number(daemon.value("exclusive_power_mode_state", daemon.revision) ?? 0)
+            readonly property string ownerError: String(daemon.value("exclusive_power_mode_error", daemon.revision) ?? "")
+
+            enabled: daemon.available
+            title: "Exclusive power mode control"
+            description: "Only this application changes the power mode: other programs (power profiles of the desktop, "
+                         + "power-profiles-daemon, tuned) are refused and told. Fn+Q and the firmware still change it."
+                         + (checked && ownerState !== 1 && ownerError.length > 0 ? "\nNot active: " + ownerError : "")
+            checked: page.daemonValue("exclusive_power_mode")
+            onToggled: value => page.sendDaemon({ "exclusive_power_mode": value })
+        }
+
+        SwitchRow {
             enabled: daemon.available
             title: "Debug logging"
             description: "More messages in the log of the daemon (journalctl -u lenovo-legion-daemon.service)."
@@ -633,7 +649,7 @@ SettingsPage {
             Repeater {
                 model: [
                     { category: "power-mode", title: "Power mode",                description: "Fn+Q or the firmware (e.g. the power adapter) changed the power mode." },
-                    { category: "power-mode-external", title: "Power mode set by another program", description: "Not this application or Fn+Q (e.g. power profiles of the desktop at the login): the profile it left or the previous mode one click away." },
+                    { category: "power-mode-external", title: "Power mode set by another program", description: "Not this application or Fn+Q (e.g. power profiles of the desktop at the login): the profile it left or the previous mode one click away. With the exclusive power mode control: a program refused, once per program." },
                     { category: "keyboard",   title: "Keyboard lighting",         description: "Fn+Space and the backlight keys: the preset or the brightness." },
                     { category: "camera",     title: "Camera",                    description: "The camera switch turned the camera on or off." },
                     { category: "fn-lock",    title: "Fn lock",                   description: "Fn+Esc." },
@@ -793,7 +809,7 @@ SettingsPage {
 
             Label {
                 Layout.fillWidth: true
-                text: "Reset the settings of the application (theme, tray, logging), of the power assistant (on, no ignored findings, statistics collected every 1 s and read every 5 s) and of the daemon (apply the settings on start, save them on exit, no debug logging) to their defaults. The hardware settings and the saved profiles are not changed."
+                text: "Reset the settings of the application (theme, tray, logging), of the power assistant (on, no ignored findings, statistics collected every 1 s and read every 5 s) and of the daemon (apply the settings on start, save them on exit, exclusive power mode control, no debug logging) to their defaults. The hardware settings and the saved profiles are not changed."
                 color: theme.disabledText
                 wrapMode: Text.Wrap
             }
@@ -808,7 +824,7 @@ SettingsPage {
                     // The daemon only while connected (the page opens also without it)
                     if (daemon.available)
                         page.sendDaemon({ "apply_settings_on_start": true, "save_settings_on_exit": true,
-                                          "debug_logging": false, "trace_logging": false })
+                                          "exclusive_power_mode": true, "debug_logging": false, "trace_logging": false })
 
                     notifications.notify("Settings", daemon.available ? "Settings reset to defaults"
                                                                       : "Settings of the application reset to defaults\nThe daemon is not connected, its settings were not reset.",

@@ -388,6 +388,20 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
         emit userEventAction("power-mode-external","warning","Power mode changed by another program",text,actions);
         break;
     }
+    case Notification::POWER_MODE_REFUSED:
+    {
+        /*
+         * Another program was refused to set the power mode (exclusive control of the daemon), told once per program
+         * (ModulePowerProfile)
+         */
+        const QString mode    = powerProfileName(static_cast<int>(notification.power_mode()));
+        const QString program = QString::fromStdString(notification.power_mode_writer());
+
+        emit userEvent("power-mode-external","info","Power mode change refused",
+                       QString("%1 tried to set %2: Lenovo Legion Linux Toolkit controls the power mode "
+                               "(Settings, Daemon, Exclusive power mode control)").arg(program.isEmpty() ? QString("A program") : program,displayName(mode)));
+        break;
+    }
     case Notification::KEYBOARD_FOUR_ZONE_CHANGED:
     {
         legion::messages::Keyboard4Zone keyboard;

@@ -26,6 +26,7 @@ SOURCES +=  \
         SysFsDriverManager.cpp \
         Settings.cpp \
         Paths.cpp \
+        PowerModeOwner.cpp \
         main.cpp
 
 # Data providers of the framework
@@ -51,6 +52,7 @@ HEADERS += \
         DBus/DBusService.h \
         DaemonSettingsManager.h \
         DataProvider.h \
+        PowerModeOwner.h \
         DataProviderManager.h \
         Message.h \
         ProtocolParser.h \

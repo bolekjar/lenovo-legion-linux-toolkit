@@ -87,6 +87,7 @@ public:
             explicit SmartFan(const SysFsDriver::DescriptorType& descriptor) :
                 m_attribute(descriptor,"smart_fan"),
                 m_extreme_supported(descriptor.value("smart_fan_extreme_supported")),
+                m_owner(descriptor.value("smart_fan_owner")),
                 m_last_writer(descriptor.value("smart_fan_last_writer")),
                 m_last_refused(descriptor.value("smart_fan_last_refused"))
             {}
@@ -98,7 +99,11 @@ public:
             ThermalMode                mode() const { return static_cast<ThermalMode>(m_attribute.value()); }
             std::optional<ThermalMode> optionalMode() const;
 
-            void setMode(ThermalMode mode) const { m_attribute.set(static_cast<int>(mode)); }
+            /*
+             * Throws when the kernel refused it; owned by another process (exclusive control, /dev/legion-power-mode)
+             * with its name
+             */
+            void setMode(ThermalMode mode) const;
 
             // The extreme mode is supported (throws when it can not be read)
             bool extremeSupported() const;
@@ -114,6 +119,15 @@ public:
                 QString     comm;
             };
 
+            // The process which owns the thermal mode (smart_fan/owner: holds /dev/legion-power-mode open)
+            struct Owner {
+                pid_t   tgid = 0;
+                QString comm;
+            };
+
+            // Empty without an owner, without the attribute (older kernel module) or when it can not be read
+            std::optional<Owner> owner() const;
+
             // The kernel module records the writers (an older one does not)
             bool writersSupported() const { return !m_last_writer.empty(); }
 
@@ -126,6 +140,7 @@ public:
 
             const Attribute             m_attribute;
             const std::filesystem::path m_extreme_supported;
+            const std::filesystem::path m_owner;
             const std::filesystem::path m_last_writer;
             const std::filesystem::path m_last_refused;
         };
@@ -308,6 +323,7 @@ public:
      * Driver name, system driver __ prefix is used to mark  system driver no modprobe loadable
      */
     static constexpr const char* DRIVER_NAME =  "legion_wmi_gamezone";
+    static constexpr const char* POWER_MODE_REFUSED = "power_mode_refused";    // DRIVER_SPECIFIC: "<mode> <process>"
     static constexpr const char* MODULE_NAME =  LEGION_MODULE_NAME;
 
 

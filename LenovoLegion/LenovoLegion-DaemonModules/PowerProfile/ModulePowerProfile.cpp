@@ -18,6 +18,8 @@
 
 #include <KitLog.h>
 
+#include <QSet>
+
 #include <PowerProfile.pb.h>
 
 #include <ctime>
@@ -45,6 +47,9 @@ namespace LenovoLegionDaemon::Kit {
  * changes by other programs are told once EXTERNAL_SETTLE after the last one (tuned puts 'balanced' back before it sets
  * the new profile, the profile left is found by the time of the change): not when the mode is the one before them, not
  * when the daemon or the keys changed the mode meanwhile, not while power-profiles-daemon is awaited.
+ *
+ * Exclusive control (PowerModeOwner of the daemon): the kernel module refuses the changes by other programs and tells
+ * them by a uevent, logged always and told to the user once per program per run of the daemon (POWER_MODE_REFUSED).
  */
 class ModulePowerProfile : public ProviderModule
 {
@@ -122,6 +127,11 @@ protected:
            eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_THERMAL_MODE)
         {
             thermalModeChanged();
+        }
+        else if(event.m_driverName == SysFsDriverLegionGameZone::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::DRIVER_SPECIFIC &&
+                event.m_DriverSpecificEventType == SysFsDriverLegionGameZone::POWER_MODE_REFUSED)
+        {
+            powerModeRefused(event.m_DriverSpecificEventValue);
         }
     }
 
@@ -282,6 +292,32 @@ private:
                                           legion::messages::Notification::POWER_MODE_SOURCE_OTHER_PROGRAM;
     }
 
+    /*
+     * A change by another program refused by the kernel module ("<mode> <name of the program>")
+     */
+    void powerModeRefused(const QString& value)
+    {
+        const qsizetype separator = value.indexOf(' ');
+        const int       mode      = value.left(separator).toInt();
+        const QString   program   = separator < 0 ? QString() : value.mid(separator + 1);
+
+        LOG_I(QString("The power mode %1 by %2 refused: the daemon controls the power mode (exclusive power mode control)").arg(mode).arg(program));
+
+        if(m_refusedTold.contains(program))
+        {
+            return;
+        }
+
+        m_refusedTold.insert(program);
+
+        auto message = notification(legion::messages::Notification::POWER_MODE_REFUSED);
+
+        message.set_power_mode(static_cast<uint32_t>(mode));
+        message.set_power_mode_writer(program.toStdString());
+
+        notify(message);
+    }
+
     // CLOCK_BOOTTIME of the writers of the kernel module
     static quint64 bootTimeNs()
     {
@@ -376,6 +412,7 @@ private:
     std::optional<Module::TimerId>  m_externalTimer;    // the changes by other programs are told
     ThermalMode                     m_externalFrom = ThermalMode::Balanced;    // the mode before them
     QString                         m_externalWriter;   // the last of them
+    QSet<QString>                   m_refusedTold;      // the programs refused told to the user (once per run)
 };
 
 }

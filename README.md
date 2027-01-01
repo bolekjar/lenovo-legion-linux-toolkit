@@ -50,6 +50,9 @@
   temperature = Tctl; the sustained limit (SPL / STAPM) comes from the long term limit, or from the cross loading
   limit while the CPU and the GPU are loaded, so give both the same value (see the tool tips).
 - `platform_profile` support, so other tools (e.g. power-profiles-daemon) see the power profile as well.
+- Exclusive power mode control (on by default, Settings → Daemon): only the application, Fn+Q and the firmware change
+  the power mode; power-profiles-daemon, tuned and the power profiles of the desktop are refused and told once. Off:
+  a change by another program is told with its name.
 
 **Fans**
 - Custom fan curve with 10 points, editable in the Custom profile. The points are kept in the limits of the firmware
@@ -144,7 +147,7 @@
 - Desktop notifications by the notification agent of the session, also when the application is not running: what
   the keys and the firmware change (power mode by Fn+Q, keyboard lighting, camera, Fn lock, touchpad / Windows key,
   logo light, power adapter), a power mode set by another program (e.g. the power profiles of the desktop at the login,
-  with a button to set the previous one again), a profile loaded automatically, a low wattage power adapter, the
+  with its name and a button to set the previous one again) or refused by the exclusive power mode control, a profile loaded automatically, a low wattage power adapter, the
   daemon not running, a restart needed after an update; every category can be switched off.
 - D-Bus interface of the daemon for widgets and scripts: profiles, power profile, every setting as JSON, events.
 - Themes, tray icon, system check on the Help page.
@@ -411,6 +414,11 @@ Run the commands from the root of the repository.
 
 ### What the installation changes in the system
 
+- The kernel module `lenovo_legion` creates `/dev/legion-power-mode` (root only): the process which holds it open owns
+  the power mode, the other programs get `EBUSY` when they change it (`platform_profile`, the attributes of the power
+  mode). The daemon holds it while the exclusive power mode control is on; the kernel closes it when the daemon ends.
+  `/sys/class/legion-firmware-attributes/legion-wmi-gamezone-0/attributes/smart_fan/` has `owner`, `last_writer` and
+  `last_refused` (root only): who owns the power mode, who changed it last and who was refused last.
 - `/etc/modprobe.d/blacklist-lenovo-legion.conf` blacklists `ideapad_laptop` and the kernel `lenovo_wmi_*` drivers.
   Only one driver can bind a WMI device and these drivers use the same firmware interfaces as `lenovo_legion`. The
   features of `ideapad_laptop` (battery conservation mode, rapid charge, USB charging, Fn lock, camera power) are
@@ -432,8 +440,8 @@ Run the commands from the root of the repository.
   The daemon starts before the display manager (`Type=notify`: ready when its modules are initialized and the saved
   settings applied): the session finds the hardware set, and in the GPU mode iGPU only the discrete GPU is already
   removed from the PCI bus, the NVIDIA services stopped first (the firmware switches it off only when nothing uses it, a
-  graphical session opens every GPU). power-profiles-daemon starts later and sets its profile: the daemon sets the
-  restored power mode again after it.
+  graphical session opens every GPU). The daemon holds the power mode from its start (exclusive power mode control):
+  power-profiles-daemon, tuned or the desktop starting later can not change it.
 - The settings, the profiles and the logs of the daemon in `/var/lib/lenovo-legion` and `/var/log/lenovo-legion`
   (`tmpfiles.d/lenovo-legion.conf`, readable by the group `legion`).
 - `/usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf` lets the daemon own its name on the system bus
@@ -493,7 +501,7 @@ the group `legion`. A change made over D-Bus is shown by the GUI at once.
 |---|---|
 | `….Profiles` | properties `ActiveProfile`, `Profiles`; methods `Load(name)`, `Save(name, description)`, `Delete(name)`; signals `ProfileLoaded(name, reason, skipped)`, `ActiveProfileChanged(name)` |
 | `….Power` | properties `PowerProfile`, `SupportedPowerProfiles`, `OnBattery`, `LowWattageAdapter`; method `SetPowerProfile(name)` (`quiet`, `balanced`, `performance`, `extreme`, `custom`); signal `PowerProfileChanged(name)` |
-| `….Notifications` | signal `Event(category, kind, title, text)`: what the user should see, shown by the notification agent – the changes made by the keys or the firmware (`power-mode`, `keyboard`, `camera`, `fn-lock`, `key-lock`, `logo`, `charger`), `profile` (loaded automatically), `adapter` (low wattage); `EventAction(category, kind, title, text, actions)` the same with buttons, `actions` the pairs action, label, the first one the main one (`power-mode-external`: another program set the power mode, `profile:<name>` loads the profile which the change left again, `power-profile:<name>` sets the previous mode again); `Notify(kind, title, text)` only the profile and the adapter (older clients) |
+| `….Notifications` | signal `Event(category, kind, title, text)`: what the user should see, shown by the notification agent – the changes made by the keys or the firmware (`power-mode`, `keyboard`, `camera`, `fn-lock`, `key-lock`, `logo`, `charger`), `profile` (loaded automatically), `adapter` (low wattage); `EventAction(category, kind, title, text, actions)` the same with buttons, `actions` the pairs action, label, the first one the main one (`power-mode-external`: another program set the power mode (a program refused by the exclusive power mode control: `Event`, once per program), `profile:<name>` loads the profile which the change left again, `power-profile:<name>` sets the previous mode again); `Notify(kind, title, text)` only the profile and the adapter (older clients) |
 | `….Data` | every setting and value of the GUI by its data type: property `DataTypes`; methods `Get(type)` (JSON), `GetWith(type, request)` (with the request message of HW_MONITORING, NVIDIA_NWML, RGB_CONTROLLER, GPU_RUNTIME_PM: the histories, the state of the LEDs, the processes of the GPU – these only for root and the group `legion`), `Set(type, json)` (only the fields to change, checked as a change in the GUI; the values skipped by the daemon are the error of the reply; RGB_CONTROLLER takes the fields of `RGBControllerSetRequest`, e.g. `profile.current`, `britness.current`); signal `Changed(type)` |
 
 ```bash
@@ -609,10 +617,22 @@ unloaded. The discrete GPU stays until a restart (it may need a long press of th
 try again.
 
 **The power mode changes at the login**
-Another program set it, usually the power profiles of the desktop through power-profiles-daemon (e.g. the Omarchy
-shell sets its profile of the power source at every login and at a change of the charger). The daemon does not
-change it back (who set it is not known), the notification *Power mode changed by another program* offers the
+Another program set it, usually the power profiles of the desktop through power-profiles-daemon or tuned (e.g. the
+Omarchy shell sets its profile of the power source at every login and at a change of the charger, tuned puts
+*balanced* back before every Fn+Q). With the exclusive power mode control (Settings → Daemon, on by default) the kernel
+module refuses it, the notification *Power mode change refused* names the program once. Without it the daemon does
+not change it back, the notification *Power mode changed by another program* names the program and offers the
 previous mode; change the setting of that program to keep yours.
+
+**Exclusive power mode control: not active**
+Settings → Daemon and the system check on the Help page tell why. `/dev/legion-power-mode` does not exist: the kernel
+module `lenovo_legion` is not loaded or is older (restart the computer after an update). Held by another process:
+another instance of the daemon (named with its process ID): the daemon can not change the power mode while it
+runs, the kernel module refuses its writes too; end it, the daemon takes the control within a few seconds.
+
+**`modprobe -r lenovo_legion`: Module lenovo_legion is in use**
+The daemon holds `/dev/legion-power-mode` of the module (exclusive power mode control). Stop the daemon first:
+`sudo systemctl stop lenovo-legion-daemon.service`, reload the module, start the daemon again.
 
 **E-cores limited to their base frequency after threads were switched on**
 A kernel bug before commit `a636989f93b4` ("cpufreq: intel_pstate: Refresh cpuinfo.max_freq when a CPU goes
