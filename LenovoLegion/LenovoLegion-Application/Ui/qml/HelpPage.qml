@@ -496,6 +496,12 @@ default) it is refused, the notification names the program once. Without it the 
 notification names the program and offers to load the profile which the change left again (the mode alone does not \
 bring the rest of the profile back) or to set the previous mode. Change the setting of that program to keep yours.
 
+**The power profile of the desktop differs from the one of the application**
+
+- With the exclusive power mode control power-profiles-daemon keeps showing the profile it was refused to set, its \
+widget of the desktop shows it. The power mode of the notebook is the one of the application: switch it here (or by \
+Fn+Q), or switch the exclusive control off (Settings → Daemon) to let the desktop control it.
+
 **Reloading the kernel module: lenovo_legion is in use**
 
 - The daemon holds /dev/legion-power-mode of the module (exclusive power mode control): stop it first \

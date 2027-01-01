@@ -16,6 +16,7 @@
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 
 #include <KitLog.h>
+#include <ProcessName.h>
 
 #include <QSet>
 
@@ -161,7 +162,7 @@ private:
         const std::optional<ThermalMode> previous = current.has_value() ? std::exchange(m_lastSeen,current) : m_lastSeen;
 
         m_source       = current.has_value() ? sourceOf(*current) : legion::messages::Notification::POWER_MODE_SOURCE_UNKNOWN;
-        m_sourceWriter = m_source == legion::messages::Notification::POWER_MODE_SOURCE_OTHER_PROGRAM ? m_writer.comm : QString();
+        m_sourceWriter = m_source == legion::messages::Notification::POWER_MODE_SOURCE_OTHER_PROGRAM ? processName("/proc",m_writer.tgid,m_writer.comm) : QString();
 
         if(!current.has_value() || !previous.has_value() || *previous == *current)
         {
@@ -171,14 +172,14 @@ private:
         switch(m_source)
         {
         case legion::messages::Notification::POWER_MODE_SOURCE_OTHER_PROGRAM:
-            LOG_I(QString("The power mode was set by %1 (%2): %3 -> %4").arg(m_writer.comm).arg(m_writer.tgid).arg(static_cast<int>(*previous)).arg(static_cast<int>(*current)));
+            LOG_I(QString("The power mode was set by %1 (%2): %3 -> %4").arg(m_sourceWriter).arg(m_writer.tgid).arg(static_cast<int>(*previous)).arg(static_cast<int>(*current)));
 
             if(!m_externalTimer.has_value())
             {
                 m_externalFrom = *previous;
             }
 
-            m_externalWriter = m_writer.comm;
+            m_externalWriter = m_sourceWriter;
 
             restartExternal();
             break;
@@ -228,15 +229,16 @@ private:
     }
 
     /*
-     * A change by another program refused by the kernel module ("<mode> <name of the program>")
+     * A change by another program refused by the kernel module ("<mode> <pid> <name of the process>"): told by the
+     * name of the program (processName)
      */
     void powerModeRefused(const QString& value)
     {
-        const qsizetype separator = value.indexOf(' ');
-        const int       mode      = value.left(separator).toInt();
-        const QString   program   = separator < 0 ? QString() : value.mid(separator + 1);
+        const int     mode    = value.section(' ',0,0).toInt();
+        const pid_t   pid     = value.section(' ',1,1).toInt();
+        const QString program = processName("/proc",pid,value.section(' ',2));
 
-        LOG_I(QString("The power mode %1 by %2 refused: the daemon controls the power mode (exclusive power mode control)").arg(mode).arg(program));
+        LOG_I(QString("The power mode %1 by %2 (%3) refused: the daemon controls the power mode (exclusive power mode control)").arg(mode).arg(program).arg(pid));
 
         if(m_refusedTold.contains(program))
         {

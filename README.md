@@ -624,6 +624,12 @@ module refuses it, the notification *Power mode change refused* names the progra
 not change it back, the notification *Power mode changed by another program* names the program and offers the
 previous mode; change the setting of that program to keep yours.
 
+**The power profile of the desktop differs from the one of the application**
+With the exclusive power mode control power-profiles-daemon keeps showing the profile it was refused to set (e.g.
+*balanced* while the notebook runs Quiet): its widget of the desktop shows it. The application and `powerprofilesctl`
+differ then, the power mode of the notebook is the one of the application. Switch the power mode in the application
+(or by Fn+Q), or switch the exclusive control off to let the desktop control it.
+
 **Exclusive power mode control: not active**
 Settings → Daemon and the system check on the Help page tell why. `/dev/legion-power-mode` does not exist: the kernel
 module `lenovo_legion` is not loaded or is older (restart the computer after an update). Held by another process:

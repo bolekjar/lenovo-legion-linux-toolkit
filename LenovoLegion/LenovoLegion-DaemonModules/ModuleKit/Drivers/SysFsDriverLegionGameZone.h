@@ -323,7 +323,7 @@ public:
      * Driver name, system driver __ prefix is used to mark  system driver no modprobe loadable
      */
     static constexpr const char* DRIVER_NAME =  "legion_wmi_gamezone";
-    static constexpr const char* POWER_MODE_REFUSED = "power_mode_refused";    // DRIVER_SPECIFIC: "<mode> <process>"
+    static constexpr const char* POWER_MODE_REFUSED = "power_mode_refused";    // DRIVER_SPECIFIC: "<mode> <pid> <process>"
     static constexpr const char* MODULE_NAME =  LEGION_MODULE_NAME;
 
 

@@ -27,7 +27,7 @@
 
 namespace LenovoLegionDaemon::Kit {
 
-SysFsDriverLegionGameZone::SysFsDriverLegionGameZone() : SysFsDriver(DRIVER_NAME,"/sys/class/legion-firmware-attributes/legion-wmi-gamezone-0/attributes/",{"wmi",{"EVENT_TYPE","EVENT_VALUE","LEGION_REFUSED","LEGION_REFUSED_MODE"}},MODULE_NAME)
+SysFsDriverLegionGameZone::SysFsDriverLegionGameZone() : SysFsDriver(DRIVER_NAME,"/sys/class/legion-firmware-attributes/legion-wmi-gamezone-0/attributes/",{"wmi",{"EVENT_TYPE","EVENT_VALUE","LEGION_REFUSED","LEGION_REFUSED_PID","LEGION_REFUSED_MODE"}},MODULE_NAME)
 {
     // The dGPU removed from the PCI bus by the firmware (iGPU only) and plugged in again
     addKernelEventFilter({"pci",{}});
@@ -209,7 +209,7 @@ void SysFsDriverLegionGameZone::handleKernelEvent(const KernelEvent::Event &even
 
         /*
          * A change of the thermal mode by another process refused (the daemon owns it): the event of the driver
-         * (DRIVER_SPECIFIC "power_mode_refused": "<mode> <name of the process>")
+         * (DRIVER_SPECIFIC "power_mode_refused": "<mode> <pid> <name of the process>", pid 0 from an older module)
          */
         if(event.m_action == "change" && !event.m_properties.value("LEGION_REFUSED").isEmpty())
         {
@@ -217,7 +217,9 @@ void SysFsDriverLegionGameZone::handleKernelEvent(const KernelEvent::Event &even
                 .m_driverName = DRIVER_NAME,
                 .m_action = SubsystemEvent::Action::DRIVER_SPECIFIC,
                 .m_DriverSpecificEventType = POWER_MODE_REFUSED,
-                .m_DriverSpecificEventValue = event.m_properties.value("LEGION_REFUSED_MODE") + " " + event.m_properties.value("LEGION_REFUSED")
+                .m_DriverSpecificEventValue = QString("%1 %2 %3").arg(event.m_properties.value("LEGION_REFUSED_MODE"),
+                                                                      QString::number(event.m_properties.value("LEGION_REFUSED_PID").toInt()),
+                                                                      event.m_properties.value("LEGION_REFUSED"))
             });
         }
     }

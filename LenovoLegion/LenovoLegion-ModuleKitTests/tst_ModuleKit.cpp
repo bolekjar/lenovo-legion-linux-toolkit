@@ -17,6 +17,7 @@
 #include <CpuPower.pb.h>
 #include <GPUPower.pb.h>
 #include <PciAddress.h>
+#include <ProcessName.h>
 #include <SysFsDriver.h>
 #include <SysFsDataProvider.h>
 #include <Drivers/SysFsDriverGPURuntimePM.h>
@@ -1490,6 +1491,39 @@ private slots:
         // A value which is not a number is not reported
         writeFile(battery / "capacity","unknown\n");
         QVERIFY(!view.capacity().has_value());
+    }
+
+    void processNames()
+    {
+        const std::filesystem::path proc = std::filesystem::path(m_dir.path().toStdString()) / "proc-names";
+
+        auto process = [&proc](pid_t pid,const QByteArray& cgroup,const QByteArray& cmdline,const std::string& exe) {
+            const std::filesystem::path dir = proc / std::to_string(pid);
+
+            std::filesystem::create_directories(dir);
+            writeFile(dir / "cgroup",cgroup);
+            writeFile(dir / "cmdline",cmdline);
+
+            if(!exe.empty())
+            {
+                std::filesystem::create_symlink(exe,dir / "exe");
+            }
+        };
+
+        // A service of the system: its unit
+        process(10,"0::/system.slice/power-profiles-daemon.service\n",QByteArrayList{"/usr/lib/power-profiles-daemon",""}.join('\0'),"/usr/lib/power-profiles-daemon");
+        QCOMPARE(processName(proc,10,"power-profiles-"),QString("power-profiles-daemon"));
+
+        // A program of the session: its executable, the script of an interpreter
+        process(11,"0::/user.slice/user-1000.slice/session-2.scope\n",QByteArrayList{"/usr/bin/qs",""}.join('\0'),"/usr/bin/qs (deleted)");
+        QCOMPARE(processName(proc,11,"qs"),QString("qs"));
+
+        process(12,"0::/user.slice/user-1000.slice/session-2.scope\n",QByteArrayList{"/usr/bin/python3","-s","/usr/sbin/tuned-ppd",""}.join('\0'),"/usr/bin/python3.14");
+        QCOMPARE(processName(proc,12,"tuned-ppd"),QString("tuned-ppd"));
+
+        // Gone, or no process ID (an older kernel module): comm
+        QCOMPARE(processName(proc,13,"gone"),QString("gone"));
+        QCOMPARE(processName(proc,0,"old"),QString("old"));
     }
 
     void pcieAspm()

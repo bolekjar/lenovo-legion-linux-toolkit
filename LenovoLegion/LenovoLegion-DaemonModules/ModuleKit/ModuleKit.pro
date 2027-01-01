@@ -38,6 +38,7 @@ HEADERS += \
     DataProvider.h \
     SysFsDataProvider.h \
     ProviderModule.h \
+    ProcessName.h \
     CpuGpuLimits.h \
     CpuList.h \
     CustomMode.h \
@@ -87,6 +88,7 @@ SOURCES += \
     DataProvider.cpp \
     SysFsDataProvider.cpp \
     ProviderModule.cpp \
+    ProcessName.cpp \
     Drivers/SysFsDriverCPU.cpp \
     Drivers/SysFsDriverCPUAtom.cpp \
     Drivers/SysFsDriverCPUCore.cpp \

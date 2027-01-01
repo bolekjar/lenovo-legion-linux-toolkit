@@ -44,14 +44,17 @@ static void legion_wmi_gz_owner_refused(struct legion_wmi_gz_owner *owner,
 					const pid_t tgid)
 {
 	char refused[16 + TASK_COMM_LEN];
+	char refused_pid[32];
 	char refused_mode[32];
-	char *envp[] = { refused, refused_mode, NULL };
+	char *envp[] = { refused, refused_pid, refused_mode, NULL };
 
 	dev_info_ratelimited(owner->parent,
 			     "Thermal mode %u by %s (%d) refused: owned by the process %d\n",
 			     writer->mode, writer->comm, writer->tgid, tgid);
 
 	snprintf(refused, sizeof(refused), "LEGION_REFUSED=%s", writer->comm);
+	snprintf(refused_pid, sizeof(refused_pid), "LEGION_REFUSED_PID=%d",
+		 writer->tgid);
 	snprintf(refused_mode, sizeof(refused_mode), "LEGION_REFUSED_MODE=%u",
 		 writer->mode);
 	kobject_uevent_env(&owner->parent->kobj, KOBJ_CHANGE, envp);
@@ -68,8 +71,8 @@ static void legion_wmi_gz_owner_refused(struct legion_wmi_gz_owner *owner,
  * The check, @set and the record of the writer (last_writer) are done under
  * the lock: who reads last_writer after the thermal mode event of the firmware
  * waits for the record. A refused change is recorded (last_refused), logged
- * and told by the uevent of the parent with LEGION_REFUSED=<comm> and
- * LEGION_REFUSED_MODE=<mode>.
+ * and told by the uevent of the parent with LEGION_REFUSED=<comm>,
+ * LEGION_REFUSED_PID=<tgid> and LEGION_REFUSED_MODE=<mode>.
  *
  * Context: Process context, takes the lock of @owner, @set may sleep.
  * Return: The result of @set, -EBUSY when another process owns the thermal

@@ -198,6 +198,8 @@ bool DBusService::start()
     m_powerProfile = powerProfile();
     m_keyLock      = keyLockState();
 
+    m_announcedPowerProfile = m_powerProfile;
+
     LOG_I(QString("D-Bus: ").append(SERVICE).append(" on the system bus"));
     return true;
 }
@@ -518,9 +520,17 @@ void DBusService::providerNotification(const QByteArray &payload)
         propertiesChanged(INTERFACE_PROFILES,{ { "Profiles", profiles() } });
         break;
     case legion::messages::Notification::THERMAL_MODE_CHANGE:
-        emit powerProfileChanged(powerProfile());
-        propertiesChanged(INTERFACE_POWER,{ { "PowerProfile", powerProfile() } });
+    {
+        // Only a change: a set by D-Bus is told by its broadcast and by the event of the firmware which follows
+        if(const QString current = powerProfile(); current != m_announcedPowerProfile)
+        {
+            m_announcedPowerProfile = current;
+
+            emit powerProfileChanged(current);
+            propertiesChanged(INTERFACE_POWER,{ { "PowerProfile", current } });
+        }
         break;
+    }
     case legion::messages::Notification::POWER_SUPPLY_BATTERY0_CHANGE:
     case legion::messages::Notification::POWER_ADAPTER_LOW_WATTAGE:
     {

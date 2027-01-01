@@ -147,6 +147,7 @@ private:
     bool                 m_onBattery  = false;
     bool                 m_lowWattage = false;
     QString              m_powerProfile;          // the last power profile told by Event
+    QString              m_announcedPowerProfile; // the last power profile told by PowerProfileChanged
     int                  m_keyLock    = -1;       // the keys disabled by the firmware, -1 not known
 };
 
