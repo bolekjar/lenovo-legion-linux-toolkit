@@ -401,7 +401,8 @@ the daemon, how often the measured values are read, reset of the statistics
 - Apply the saved settings when the daemon starts, save the settings when it exits
 - **Exclusive power mode control** (on by default): only the application, Fn+Q and the firmware change the power \
 mode, other programs (power-profiles-daemon, tuned, the power profiles of the desktop) are refused by the kernel module \
-and told once per program. Off: their changes are told with the name of the program. Switching it off is asked \
+and told once per program (every change through the driver lenovo_legion; on AMD notebooks with amd-pmf the firmware \
+may change the mode on its own way). Off: their changes are told with the name of the program. Switching it off is asked \
 first, the status bar then warns. The description tells why it is not active (e.g. an older kernel module: restart \
 the computer after an update); the notification agent tells it once at the login
 - Debug and trace logging of the daemon

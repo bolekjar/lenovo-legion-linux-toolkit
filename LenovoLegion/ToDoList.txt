@@ -139,3 +139,20 @@
    ignoring the UCSI connector without a bound USB port (ucsi-source-psy-USBC000:00N -> typec port(N-1), no usb2/usb3/
    usb4 port link); not a general rule (a power-only USB-C port may have no USB port either). The daemon must not
    reload ucsi_acpi itself.
+24) Exclusive power mode control on AMD with amd-pmf (found 2027-01-01 in the kernel code, not measured: no such notebook).
+   Only one driver binds a WMI GUID, so no other driver reaches SetSmartFanMode by WMI. But amd-pmf (ACPI AMDI0100,
+   0102, 0103, 0105, 0107, 0108, 0109, 0112; platform_profile "amd-pmf" with APMF static slider / OS power slider update)
+   is a second handler of platform_profile: an aggregate write (/sys/firmware/acpi/platform_profile) goes to the handlers
+   in the order of their registration and stops at the first error without a rollback (drivers/platform/profile/core.c),
+   so a write of power-profiles-daemon / tuned refused by lenovo_legion may already have set amd-pmf (mixed state, the
+   aggregate reads "custom"); a write of the class file of amd-pmf always sets it. amd_pmf_profile_set also notifies the
+   BIOS (APMF OS power slider update): if the BIOS switches the mode of the EC on it, the power mode changes outside of
+   lenovo_legion and the exclusive control can not refuse it. Legion 5 15ACH6H (Gen 6) has no PMF device (ACPI tables of
+   the diagnostics 2026-12-10): not affected. Gen 8+ AMD (e.g. Slim 5 16APH8) unknown.
+   Possible when a user with such a notebook reports it: detect a thermal mode event shortly (about 1 s) after a refused
+   write of the same mode without a write by lenovo_legion and tell it as "changed by the firmware after the refused write
+   of <program> (another driver, e.g. amd-pmf)"; check ls /sys/class/platform-profile/ (names) in the diagnostics first.
+25) Power mode source by the value of the event: ModulePowerProfile reads the power mode when it handles the thermal mode
+   event and compares it with smart_fan/last_writer. The events carry the mode (EVENT_VALUE: type 3 smart fan mode = Fn+Q,
+   type 1 thermal mode); using it would not depend on the time of the read (a write of another program right after Fn+Q
+   could be read first). No wrong source seen in the logs so far (Fedora + tuned, 2027-01-01): do it when one is seen.
