@@ -607,7 +607,7 @@ void DaemonSettingsManager::setActiveProfile(const QString &name)
     }
 }
 
-void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module)
+void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module,bool outside)
 {
     Q_UNUSED(dataProviderManager)
 
@@ -661,8 +661,15 @@ void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManag
     differencer.ReportDifferencesToString(&differences);
 
     if (!differencer.Compare(*profile,*current)) {
-        LOG_D(QString("DaemonSettingsManager - ").append(module.info().name).append(" does not match the active profile ").append(active)
-              .append(": ").append(QString::fromStdString(differences).simplified().left(300)));
+        const QString changes = QString::fromStdString(differences).simplified().left(300);
+
+        if (outside) {
+            LOG_I(QString("Active profile ").append(active).append(" left: ").append(module.info().name)
+                  .append(" changed outside of the application (").append(changes).append(')'));
+        } else {
+            LOG_D(QString("DaemonSettingsManager - ").append(module.info().name).append(" does not match the active profile ").append(active)
+                  .append(": ").append(changes));
+        }
 
         if (module.m_dataType == legion::messages::DataType::POWER_PROFILE && !active.startsWith("__")) {
             m_leftByPowerMode = active;

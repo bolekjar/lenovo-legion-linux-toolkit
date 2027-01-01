@@ -256,7 +256,8 @@ void DataProviderProfiles::providerNotification(const QByteArray &payload)
                 continue;
             }
 
-            settings.moduleChanged(m_dataProviderManager,*module);
+            // Not a change of a client: also of another program or of the firmware (logged as info when it leaves)
+            settings.moduleChanged(m_dataProviderManager,*module,true);
         }
         catch(...)
         {

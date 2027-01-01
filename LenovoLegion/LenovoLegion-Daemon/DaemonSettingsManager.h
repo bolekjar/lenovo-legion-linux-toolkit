@@ -179,9 +179,10 @@ public:
 
     /*
      * The module was changed: the active profile is cleared when its saved settings of the module (only the fields of
-     * the profile) differ from the current state
+     * the profile) differ from the current state. outside: not by a client (a change the module found, e.g. of another
+     * program): the clear is logged as info with the differences (the diagnostics tell why the profile was left)
      */
-    void moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module);
+    void moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module,bool outside = false);
 
     /*
      * The active profile cleared by a change of the power mode (moduleChanged of the power profile module) at most
