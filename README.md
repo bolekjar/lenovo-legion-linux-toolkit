@@ -630,6 +630,14 @@ With the exclusive power mode control power-profiles-daemon keeps showing the pr
 differ then, the power mode of the notebook is the one of the application. Switch the power mode in the application
 (or by Fn+Q), or switch the exclusive control off to let the desktop control it.
 
+**The light of the power mode shows another mode than the application**
+With the exclusive power mode control switched off tuned (Fedora, `sysfs_acpi_monitor=true`) writes two power modes
+after every change (its previous one and then the new one, about 30 ms apart). The firmware then runs the second one
+but its light (and the next mode of Fn+Q) stays at the first one, e.g. the light Performance while the notebook runs
+Balanced: the GPU gets the power limit of Balanced. The mode in the application is the real one. Switch the exclusive
+control on again (Settings → Daemon), or set `sysfs_acpi_monitor=false` in `/etc/tuned/ppd.conf`; choosing the power
+mode again puts the light right.
+
 **Exclusive power mode control: not active**
 Settings → Daemon and the system check on the Help page tell why. `/dev/legion-power-mode` does not exist: the kernel
 module `lenovo_legion` is not loaded or is older (restart the computer after an update). Held by another process:

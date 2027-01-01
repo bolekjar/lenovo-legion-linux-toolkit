@@ -69,6 +69,7 @@ public:
 
     static constexpr std::chrono::milliseconds EXTERNAL_SETTLE{3000};
     static constexpr std::chrono::milliseconds WRITER_WINDOW{1000};
+    static constexpr std::chrono::milliseconds REFUSED_REPEAT{1000};
 
     void init() override
     {
@@ -238,7 +239,20 @@ private:
         const pid_t   pid     = value.section(' ',1,1).toInt();
         const QString program = processName("/proc",pid,value.section(' ',2));
 
-        LOG_I(QString("The power mode %1 by %2 (%3) refused: the daemon controls the power mode (exclusive power mode control)").arg(mode).arg(program).arg(pid));
+        /*
+         * One line for the same refusal again within REFUSED_REPEAT (tuned writes /sys/firmware/acpi/platform_profile
+         * and the profile of its class: two refusals in 1 ms)
+         */
+        const auto now      = std::chrono::steady_clock::now();
+        const bool repeated = m_lastRefused.has_value() && m_lastRefused->pid == pid && m_lastRefused->mode == mode &&
+                              now - m_lastRefused->time < REFUSED_REPEAT;
+
+        m_lastRefused = LastRefused{ .pid = pid, .mode = mode, .time = now };
+
+        if(!repeated)
+        {
+            LOG_I(QString("The power mode %1 by %2 (%3) refused: the daemon controls the power mode (exclusive power mode control)").arg(mode).arg(program).arg(pid));
+        }
 
         if(m_refusedTold.contains(program))
         {
@@ -329,6 +343,14 @@ private:
     ThermalMode                     m_externalFrom = ThermalMode::Balanced;    // the mode before them
     QString                         m_externalWriter;   // the last of them
     QSet<QString>                   m_refusedTold;      // the programs refused told to the user (once per run)
+
+    struct LastRefused {
+        pid_t                                 pid  = 0;
+        int                                   mode = 0;
+        std::chrono::steady_clock::time_point time;
+    };
+
+    std::optional<LastRefused>      m_lastRefused;      // the last refusal logged (the same one again not logged)
 };
 
 }

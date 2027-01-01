@@ -28,7 +28,7 @@ struct device;
  * struct legion_wmi_gz_writer - A process which changed or was refused to
  *                               change the thermal mode.
  * @tgid: The process, 0: none.
- * @comm: Its name.
+ * @comm: The name of the process (its main thread).
  * @time_ns: The time of the change (CLOCK_BOOTTIME).
  * @mode: The thermal mode.
  */

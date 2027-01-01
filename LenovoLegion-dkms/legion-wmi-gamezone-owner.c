@@ -28,12 +28,15 @@ static struct legion_wmi_gz_owner *legion_wmi_gz_owner_of(struct file *file)
 	return container_of(file->private_data, struct legion_wmi_gz_owner, dev);
 }
 
-/* The caller holds the lock */
+/*
+ * The caller holds the lock. The name of the process (its main thread), not of
+ * the thread which wrote (e.g. "Thread-24 (_thr" of tuned).
+ */
 static void legion_wmi_gz_owner_record(struct legion_wmi_gz_writer *writer,
 				       const unsigned int mode)
 {
 	writer->tgid = task_tgid_nr(current);
-	get_task_comm(writer->comm, current);
+	get_task_comm(writer->comm, current->group_leader);
 	writer->time_ns = ktime_get_boottime_ns();
 	writer->mode = mode;
 }
@@ -153,11 +156,11 @@ static int legion_wmi_gz_owner_open(struct inode *inode, struct file *file)
 			return -EBUSY;
 
 		owner->tgid = tgid;
-		get_task_comm(owner->comm, current);
+		get_task_comm(owner->comm, current->group_leader);
 	}
 
 	dev_info(owner->parent, "Thermal mode owned by %s (%d)\n",
-		 current->comm, tgid);
+		 current->group_leader->comm, tgid);
 
 	return 0;
 }

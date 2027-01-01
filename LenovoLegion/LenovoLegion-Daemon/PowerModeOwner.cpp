@@ -92,12 +92,14 @@ void PowerModeOwner::update(DataProviderManager* dataProviderManager)
 
     retryLater(state == DaemonSettings::EXCLUSIVE_POWER_MODE_BUSY);
 
-    if(state == m_state && error == m_error)
+    // The first state logged also when it is the default one (the start with the control switched off)
+    if(m_stateKnown && state == m_state && error == m_error)
     {
         return;
     }
 
-    m_state = state;
+    m_stateKnown = true;
+    m_state      = state;
     m_error = error;
 
     switch(state)

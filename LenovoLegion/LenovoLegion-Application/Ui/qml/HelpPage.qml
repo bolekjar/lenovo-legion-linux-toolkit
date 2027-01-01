@@ -502,6 +502,14 @@ bring the rest of the profile back) or to set the previous mode. Change the sett
 widget of the desktop shows it. The power mode of the notebook is the one of the application: switch it here (or by \
 Fn+Q), or switch the exclusive control off (Settings → Daemon) to let the desktop control it.
 
+**The light of the power mode shows another mode than the application**
+
+- With the exclusive power mode control switched off tuned (Fedora) writes two power modes after every change, about \
+30 ms apart: the firmware runs the second one, its light (and the next mode of Fn+Q) stays at the first one. The mode \
+in the application is the real one (e.g. the light Performance, the GPU limited as in Balanced). Switch the exclusive \
+control on again (Settings → Daemon), or set `sysfs_acpi_monitor=false` in /etc/tuned/ppd.conf; choosing the power \
+mode again puts the light right.
+
 **Reloading the kernel module: lenovo_legion is in use**
 
 - The daemon holds /dev/legion-power-mode of the module (exclusive power mode control): stop it first \

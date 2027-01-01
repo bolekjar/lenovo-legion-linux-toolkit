@@ -596,6 +596,16 @@ void DataSource::reload()
         return;
     }
 
+    /*
+     * A read in the background runs: its older answer would come after this one and replace it (e.g. the modes written
+     * quickly one after another by tuned), it reads again when it is done
+     */
+    if(m_reloading)
+    {
+        m_reloadAgain = true;
+        return;
+    }
+
     if(s_dataProvider == nullptr || m_message == nullptr || skipNotConnected() || skipNotProvided())
     {
         return;

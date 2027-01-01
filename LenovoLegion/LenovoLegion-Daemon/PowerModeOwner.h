@@ -72,6 +72,7 @@ private:
     int     m_fd    = -1;
     State   m_state = legion::messages::DaemonSettings::EXCLUSIVE_POWER_MODE_OFF;
     QString m_error;
+    bool    m_stateKnown = false;   // the state was logged once
 
     DataProviderManager* m_dataProviderManager = nullptr;
     QPointer<QTimer>     m_retry;           // child of the application: deleted with it
