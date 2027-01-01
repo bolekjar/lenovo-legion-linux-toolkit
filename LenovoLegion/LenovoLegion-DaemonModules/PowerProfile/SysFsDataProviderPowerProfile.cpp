@@ -119,8 +119,7 @@ QByteArray SysFsDataProviderPowerProfile::deserializeAndSetData(const QByteArray
     settable(powerProfile,Origin::REQUEST);
 
     if(powerProfile.has_current_value()) {
-        m_requested = static_cast<ThermalMode>(powerProfile.current_value());
-        gameZone.smartFan().setMode(*m_requested);
+        gameZone.smartFan().setMode(static_cast<ThermalMode>(powerProfile.current_value()));
     }
 
     /*
@@ -139,24 +138,6 @@ std::optional<ThermalMode> SysFsDataProviderPowerProfile::currentMode() const
     const auto gameZone = m_sysFsDriverManager->find<SysFsDriverLegionGameZone>();
 
     return gameZone ? gameZone->smartFan().optionalMode() : std::nullopt;
-}
-
-bool SysFsDataProviderPowerProfile::restoreRequested()
-{
-    const auto gameZone = m_sysFsDriverManager->find<SysFsDriverLegionGameZone>();
-
-    if(!m_requested.has_value() || !gameZone)
-    {
-        return false;
-    }
-
-    if(gameZone->smartFan().mode() == *m_requested)
-    {
-        return false;
-    }
-
-    gameZone->smartFan().setMode(*m_requested);
-    return true;
 }
 
 QByteArray SysFsDataProviderPowerProfile::settableData(const QByteArray &data, Origin origin)

@@ -72,8 +72,8 @@ public:
     virtual void hardwareAvailable() = 0;
 
     /*
-     * The module sets the hardware now (e.g. waits for power-profiles-daemon to restore the power mode after its start):
-     * the profiles of the automation wait until it ends (hold false); a profile asked by a client is not held
+     * The module sets the hardware now: the profiles of the automation wait until it ends (hold false); a profile asked
+     * by a client is not held
      */
     virtual void holdAutomation(bool hold) = 0;
 

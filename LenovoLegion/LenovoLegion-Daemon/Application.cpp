@@ -179,7 +179,8 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
     DaemonSettingsManager::getInstance().loadDaemonSettings();
 
     /*
-     * The power mode owned before anything sets it (the saved settings, power-profiles-daemon starting meanwhile)
+     * The power mode owned before anything sets it (the saved settings; power-profiles-daemon, tuned starting after the
+     * daemon are refused)
      */
     PowerModeOwner::getInstance().update(m_dataProviderManager);
 
@@ -194,7 +195,7 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
 
 
     /*
-     * A module may hold the profiles of the automation from its init (e.g. PowerProfile waits for power-profiles-daemon)
+     * A module may hold the profiles of the automation from its init (IModuleHost::holdAutomation)
      */
     ModuleDataProviderAdapter::setAutomationHoldHandler([this](ModuleDataProviderAdapter& module,bool hold) {
         m_dataProviderAutomation->hold(module.info().name,hold);

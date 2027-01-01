@@ -22,7 +22,6 @@
 #include <Drivers/SysFsDriverGPURuntimePM.h>
 #include <Drivers/SysFsDriverIGpuFrequency.h>
 #include <Drivers/SysFsDriverPcieAspm.h>
-#include <Drivers/SysFsDriverPowerProfilesDaemon.h>
 #include <Drivers/LegionFirmwareSwitch.h>
 #include <Drivers/SysFsDriverLegionCpuGpu.h>
 #include <Drivers/SysFsDriverLegionFanMode.h>
@@ -1491,34 +1490,6 @@ private slots:
         // A value which is not a number is not reported
         writeFile(battery / "capacity","unknown\n");
         QVERIFY(!view.capacity().has_value());
-    }
-
-    void powerProfilesDaemon()
-    {
-        const std::filesystem::path root = std::filesystem::path(m_dir.path().toStdString());
-
-        SysFsDriver::DescriptorType descriptor;
-
-        descriptor["proc"]        = root / "proc";
-        descriptor["systemd_etc"] = root / "etc" / "systemd" / "system";
-
-        std::filesystem::create_directories(root / "proc" / "1");
-        std::filesystem::create_directories(root / "etc" / "systemd" / "system" / "multi-user.target.wants");
-
-        QVERIFY(!SysFsDriverPowerProfilesDaemon::Ppd(descriptor).enabled());
-        QVERIFY(!SysFsDriverPowerProfilesDaemon::Ppd(descriptor).running());
-
-        // Enabled: linked to a target; running: a process with its executable
-        writeFile(root / "etc" / "systemd" / "system" / "multi-user.target.wants" / "power-profiles-daemon.service","");
-        std::filesystem::create_directories(root / "proc" / "1234");
-        std::filesystem::create_symlink("/usr/lib/power-profiles-daemon",root / "proc" / "1234" / "exe");
-
-        QVERIFY(SysFsDriverPowerProfilesDaemon::Ppd(descriptor).enabled());
-        QVERIFY(SysFsDriverPowerProfilesDaemon::Ppd(descriptor).running());
-
-        // Without systemd: never enabled
-        descriptor.remove("systemd_etc");
-        QVERIFY(!SysFsDriverPowerProfilesDaemon::Ppd(descriptor).enabled());
     }
 
     void pcieAspm()
