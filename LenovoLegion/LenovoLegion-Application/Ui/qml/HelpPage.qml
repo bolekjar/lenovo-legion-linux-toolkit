@@ -122,8 +122,8 @@ SettingsPage {
           failText: !page.daemonConnected ? "Unknown, the daemon is not connected."
                   : "Not active: " + (page.exclusiveError.length > 0 ? page.exclusiveError : "the daemon does not report it (older version of the daemon)")
                     + (page.exclusiveState === 3
-                       ? ". End that program (e.g. a second daemon started by hand): the daemon takes the control within a few seconds."
-                       : ". After an update restart the computer, or reload the kernel module with the daemon stopped: "
+                       ? ".\nEnd that program (e.g. a second daemon started by hand): the daemon takes the control within a few seconds."
+                       : ".\nAfter an update restart the computer, or reload the kernel module with the daemon stopped: "
                          + "sudo systemctl stop lenovo-legion-daemon.service; sudo modprobe -r lenovo_legion; sudo modprobe lenovo_legion; "
                          + "sudo systemctl start lenovo-legion-daemon.service") },
         { name: "Intel CPU voltage", ok: msrCheck.available, required: false,
@@ -771,10 +771,13 @@ Source code, issues and releases: [github.com/bolekjar/lenovo-legion-linux-toolk
                                         }
                                     }
 
+                                    // A long name wraps in its column (e.g. Exclusive power mode control)
                                     Label {
                                         Layout.alignment: Qt.AlignTop
                                         Layout.preferredWidth: 150
+                                        Layout.maximumWidth: 150
                                         text: checkRow.modelData.name
+                                        wrapMode: Text.Wrap
                                         font.bold: true
                                         color: checkHover.hovered ? theme.itemHoverText : theme.text
                                     }
