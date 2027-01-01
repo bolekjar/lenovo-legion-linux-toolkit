@@ -50,7 +50,8 @@ namespace LenovoLegionAgent {
  * It also tells when the daemon is not running: its name left the system bus and did not come back in DAEMON_RESTART_MS
  * (a restart), the service is not active by systemd (stopped, failed). The notification stays until the daemon runs
  * again, then "runs again" replaces it. Checked also after DAEMON_START_MS at the login, together with the releases of the
- * daemon and the kernel modules (restart needed after an update). Not while the system shuts down
+ * daemon and the kernel modules (restart needed after an update) and the exclusive power mode control (not working).
+ * Not while the system shuts down
  * (systemd stops the daemon before the session of the user: the notification would be kept by the notification server
  * and shown after the next login).
  *
@@ -107,6 +108,7 @@ public:
     static constexpr const char* const DAEMON_UNIT     = "lenovo-legion-daemon.service";
     static constexpr const char* const DAEMON_KEY      = "daemon";
     static constexpr const char* const VERSIONS_KEY    = "versions";
+    static constexpr const char* const EXCLUSIVE_KEY   = "exclusive-power-mode";
     static constexpr int               DAEMON_RESTART_MS = 3000;
     static constexpr int               DAEMON_START_MS   = 15000;
 
@@ -179,6 +181,14 @@ private slots:
      * release = the system was not restarted after an update, told once
      */
     void checkVersions();
+
+    /*
+     * The exclusive power mode control switched on but not working (D-Bus Data.Get DAEMON_SETTINGS: no device, held by
+     * another process, an error): told once per login (category power-mode-external; the notifications of the start of
+     * the system are lost, the agent was not running). Switched off by the user: not told, the status bar of the GUI
+     * shows it
+     */
+    void checkExclusivePowerMode();
 
     /*
      * The notification server of the desktop came: the waiting notifications
@@ -270,6 +280,7 @@ private:
     QTimer                m_daemonCheck;
     bool                  m_daemonDown = false;
     bool                  m_versionsTold = false;
+    bool                  m_exclusiveTold = false;
     bool                  m_loginCommandDone = false;
     QHash<QString,QProcess*> m_commands;   // the running command of a profile
 };

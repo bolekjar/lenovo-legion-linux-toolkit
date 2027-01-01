@@ -583,7 +583,19 @@ SettingsPage {
                          + "power-profiles-daemon, tuned) are refused and told. Fn+Q and the firmware still change it."
                          + (checked && ownerState !== 1 && ownerError.length > 0 ? "\nNot active: " + ownerError : "")
             checked: page.daemonValue("exclusive_power_mode")
-            onToggled: value => page.sendDaemon({ "exclusive_power_mode": value })
+            // Switching off asked first (the switch shows the state of the daemon: nothing changes on Cancel)
+            onToggled: value => {
+                if (value) {
+                    page.sendDaemon({ "exclusive_power_mode": true })
+                    return
+                }
+
+                confirm.ask("Switch Off Exclusive Power Mode Control",
+                            "Other programs (power-profiles-daemon, tuned, the power profiles of the desktop) will be able to "
+                            + "change the power mode: they may replace the mode set here or by Fn+Q, with tuned the light of the "
+                            + "mode may show a wrong mode. Their changes are told with the name of the program.",
+                            "Switch Off", true, () => page.sendDaemon({ "exclusive_power_mode": false }))
+            }
         }
 
         SwitchRow {

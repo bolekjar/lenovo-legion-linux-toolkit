@@ -503,6 +503,7 @@ void AgentApplication::daemonRegistered()
     m_daemonCheck.stop();
 
     checkVersions();
+    checkExclusivePowerMode();
 
     // The daemon started after the login: the command of its active profile once
     runLoginCommand();
@@ -520,6 +521,7 @@ void AgentApplication::checkDaemon()
     if(!m_daemonDown && QDBusConnection::systemBus().interface()->isServiceRegistered(SERVICE))
     {
         checkVersions();
+        checkExclusivePowerMode();
         return;
     }
 
@@ -629,6 +631,46 @@ void AgentApplication::checkVersions()
     showNotification("warning","Lenovo Legion: restart the system",
                      QString("The update to ").append(agent).append(" is installed, but ").append(others.join(", "))
                      .append(" still runs. Restart the system to use the new version."),VERSIONS_KEY,0);
+}
+
+void AgentApplication::checkExclusivePowerMode()
+{
+    if(m_exclusiveTold || !categoryEnabled("power-mode-external"))
+    {
+        return;
+    }
+
+    QDBusMessage get = QDBusMessage::createMethodCall(SERVICE,PATH,"io.github.bolekjar.LenovoLegion.Data","Get");
+
+    get << QString("DAEMON_SETTINGS");
+
+    const QDBusReply<QString> reply = QDBusConnection::systemBus().call(get);
+
+    if(!reply.isValid())
+    {
+        LOG_D(QString("The exclusive power mode control not known: ").append(reply.error().message()));
+        return;
+    }
+
+    // An older daemon has no state, switched off by the user: nothing to tell
+    const QJsonObject settings = QJsonDocument::fromJson(reply.value().toUtf8()).object();
+    const QString     state    = settings.value("exclusive_power_mode_state").toString();
+
+    if(!settings.value("exclusive_power_mode").toBool() || state.isEmpty() || state == "EXCLUSIVE_POWER_MODE_OWNED")
+    {
+        return;
+    }
+
+    m_exclusiveTold = true;
+
+    const QString error = settings.value("exclusive_power_mode_error").toString();
+
+    LOG_W(QString("The exclusive power mode control is not active: ").append(error));
+
+    showNotification("warning","Power mode not protected",
+                     QString("The exclusive power mode control of Lenovo Legion Linux Toolkit is not active")
+                     .append(error.isEmpty() ? QString() : QString(": ").append(error))
+                     .append(". Other programs may change the power mode. See Help, System check."),EXCLUSIVE_KEY,0);
 }
 
 QString AgentApplication::daemonUnitState()

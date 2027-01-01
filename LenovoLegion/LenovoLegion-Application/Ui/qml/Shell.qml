@@ -603,6 +603,71 @@ Control {
                     }
                 }
 
+                /*
+                 * The power mode not owned by the daemon (DAEMON_SETTINGS exclusive_power_mode_state, OWNED = 1):
+                 * switched off in Settings (orange) or not working (red: no device, held by another process, an
+                 * error); hidden with the control, without the daemon and with an older daemon (no state)
+                 */
+                Row {
+                    id: exclusiveState
+
+                    readonly property bool   reported: appState.connected && daemonSettings.available &&
+                                                       daemonSettings.present("exclusive_power_mode_state", daemonSettings.revision)
+                    readonly property bool   switchedOn: daemonSettings.value("exclusive_power_mode", daemonSettings.revision) === true
+                    readonly property int    ownerState: Number(daemonSettings.value("exclusive_power_mode_state", daemonSettings.revision) ?? 0)
+                    readonly property string ownerError: String(daemonSettings.value("exclusive_power_mode_error", daemonSettings.revision) ?? "")
+                    readonly property bool   failed: switchedOn && ownerState !== 1
+                    readonly property color  stateColor: failed ? "#e5534b" : "#ffb347"
+
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: reported && (!switchedOn || failed)
+                    spacing: 6
+
+                    DataSource {
+                        id: daemonSettings
+
+                        dataType: "DAEMON_SETTINGS"
+                    }
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "⚠"
+                        color: exclusiveState.stateColor
+                    }
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        // EXCLUSIVE_POWER_MODE_BUSY = 3: held by another process (the error names it)
+                        text: exclusiveState.failed && exclusiveState.ownerState === 3 ? "Power mode held by another process" : "Power mode not protected"
+                        font.bold: true
+                        font.underline: exclusiveHover.hovered
+                        color: exclusiveState.stateColor
+
+                        HoverHandler {
+                            id: exclusiveHover
+
+                            cursorShape: Qt.PointingHandCursor
+                        }
+
+                        TapHandler {
+                            onTapped: shell.currentPage = shell.pages.findIndex(page => page.name === "Settings")
+                        }
+
+                        ThemedToolTip {
+                            visible: exclusiveHover.hovered
+                            delay: 300
+                            text: (exclusiveState.failed
+                                   ? "Exclusive power mode control is not active: " + exclusiveState.ownerError
+                                     + (exclusiveState.ownerState === 3 ? "\nThe application can not change the power mode until that program ends."
+                                                                   : "\nRestart the computer after an update.")
+                                   : "Exclusive power mode control is switched off: other programs (power-profiles-daemon, tuned, "
+                                     + "the power profiles of the desktop) may change the power mode; with tuned the light of the "
+                                     + "mode may show a wrong mode.")
+                                  + "\nClick to open Settings."
+                        }
+                    }
+                }
+
                 // Power profile (Lenovo Legion driver)
                 Row {
                     id: profileState

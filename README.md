@@ -52,7 +52,8 @@
 - `platform_profile` support, so other tools (e.g. power-profiles-daemon) see the power profile as well.
 - Exclusive power mode control (on by default, Settings → Daemon): only the application, Fn+Q and the firmware change
   the power mode; power-profiles-daemon, tuned and the power profiles of the desktop are refused and told once. Off:
-  a change by another program is told with its name.
+  a change by another program is told with its name. Switched off or not working: a warning in the status bar, the
+  system check of Help and a notification at the login (not working).
 
 **Fans**
 - Custom fan curve with 10 points, editable in the Custom profile. The points are kept in the limits of the firmware
