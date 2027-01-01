@@ -16,6 +16,8 @@
 #include <chrono>
 #include <optional>
 
+#include <sys/types.h>
+
 namespace LenovoLegionDaemon::Kit {
 
 class SysFsDriverLegionGameZone : public SysFsDriver
@@ -84,7 +86,9 @@ public:
         public:
             explicit SmartFan(const SysFsDriver::DescriptorType& descriptor) :
                 m_attribute(descriptor,"smart_fan"),
-                m_extreme_supported(descriptor.value("smart_fan_extreme_supported"))
+                m_extreme_supported(descriptor.value("smart_fan_extreme_supported")),
+                m_last_writer(descriptor.value("smart_fan_last_writer")),
+                m_last_refused(descriptor.value("smart_fan_last_refused"))
             {}
 
             bool exists() const    { return m_attribute.exists(); }
@@ -99,9 +103,31 @@ public:
             // The extreme mode is supported (throws when it can not be read)
             bool extremeSupported() const;
 
+            /*
+             * A process which changed or was refused to change the thermal mode (smart_fan/last_writer, last_refused
+             * of the kernel module)
+             */
+            struct Writer {
+                pid_t       tgid = 0;
+                quint64     timeNs = 0;     // CLOCK_BOOTTIME
+                ThermalMode mode = ThermalMode::Balanced;
+                QString     comm;
+            };
+
+            // The kernel module records the writers (an older one does not)
+            bool writersSupported() const { return !m_last_writer.empty(); }
+
+            // Empty without a writer, without the attribute or when it can not be read
+            std::optional<Writer> lastWriter() const  { return readWriter(m_last_writer); }
+            std::optional<Writer> lastRefused() const { return readWriter(m_last_refused); }
+
         private:
+            static std::optional<Writer> readWriter(const std::filesystem::path& path);
+
             const Attribute             m_attribute;
             const std::filesystem::path m_extreme_supported;
+            const std::filesystem::path m_last_writer;
+            const std::filesystem::path m_last_refused;
         };
 
         /*

@@ -11,7 +11,6 @@
 
 #include <QDBusAbstractAdaptor>
 #include <QDBusContext>
-#include <QElapsedTimer>
 #include <QObject>
 #include <QStringList>
 #include <QVariantMap>
@@ -79,16 +78,10 @@ public:
     bool authorize(const QString& action = "change the settings");
 
     /*
-     * A client (the GUI, D-Bus, a profile) changed something: the events of the firmware which follow are its
-     * changes, not the ones of the keys (CLIENT_CHANGE_MS)
-     */
-    void clientChange();
-    bool recentClientChange() const;
-
-    /*
      * Notification to the clients of the socket (the GUI reads the data again)
      */
     void broadcast(legion::messages::Notification_Action action,int dataType = -1);
+    void broadcast(const legion::messages::Notification& notification);
 
     /*
      * Current values (also for the properties)
@@ -148,15 +141,11 @@ private:
      */
     int keyLockState() const;
 
-public:
-    static constexpr qint64 CLIENT_CHANGE_MS = 3000;
-
 private:
     DataProviderManager* m_dataProviderManager;
     bool                 m_registered = false;
     bool                 m_onBattery  = false;
     bool                 m_lowWattage = false;
-    QElapsedTimer        m_clientChange;
     QString              m_powerProfile;          // the last power profile told by Event
     int                  m_keyLock    = -1;       // the keys disabled by the firmware, -1 not known
 };

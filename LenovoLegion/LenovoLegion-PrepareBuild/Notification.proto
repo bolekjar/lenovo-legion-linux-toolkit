@@ -73,9 +73,19 @@ message Notification
         DATA_CHANGED                            = 21;   // data of data_type set by D-Bus: the type read again (and its legion.ui.reload_after_set)
         DGPU_PRESENCE_CHANGED                   = 22 [(legion.ui.reload) = "OTHER_GPU_SWITCH,GPU_RUNTIME_PM,GPU_CONFIG,NVIDIA_NWML,POWER_STATISTICS"];   // the dGPU removed from / plugged into the PCI bus by the firmware
         NVIDIA_GPU_AVAILABLE                    = 23 [(legion.ui.reload) = "NVIDIA_NWML"];   // NVML opened for the first time (the dGPU back after iGPU only, its driver bound later than the PCI event)
-        POWER_MODE_CHANGED_EXTERNALLY           = 24 [(legion.ui.reload) = "POWER_PROFILE,CPU_POWER,GPU_POWER,FAN_CURVE,FAN_OPTION"];   // another program set the power mode (not the daemon, not Fn+Q): power_mode, previous_power_mode
+        POWER_MODE_CHANGED_EXTERNALLY           = 24 [(legion.ui.reload) = "POWER_PROFILE,CPU_POWER,GPU_POWER,FAN_CURVE,FAN_OPTION"];   // another program set the power mode (not the daemon, not Fn+Q): power_mode, previous_power_mode, power_mode_writer
         IGPU_FREQUENCY_CHANGED                  = 25 [(legion.ui.reload) = "IGPU_FREQUENCY"];   // the card of the iGPU found (its driver registered it after the start of the daemon) or gone
         DGPU_NOT_BACK_CHANGED                   = 26 [(legion.ui.reload) = "OTHER_GPU_SWITCH"];   // the dGPU did not come back to the PCI bus after the rescan (dgpu_not_back), or the state ended
+    }
+
+
+    // Who changed the power mode (the writer of the kernel module, smart_fan/last_writer)
+    enum PowerModeSource
+    {
+        POWER_MODE_SOURCE_UNKNOWN               = 0;   // older kernel module without the writer, or not a change of the firmware
+        POWER_MODE_SOURCE_DAEMON                = 1;
+        POWER_MODE_SOURCE_KEYS_OR_FIRMWARE      = 2;   // Fn+Q, the power adapter, the firmware itself
+        POWER_MODE_SOURCE_OTHER_PROGRAM         = 3;   // power_mode_writer
     }
 
 
@@ -93,4 +103,6 @@ message Notification
     optional uint32                               data_type                               = 6;   // DATA_CHANGED: DataType
     optional uint32                               power_mode                              = 7;   // POWER_MODE_CHANGED_EXTERNALLY: PowerProfile.Profiles set
     optional uint32                               previous_power_mode                     = 8;   // POWER_MODE_CHANGED_EXTERNALLY: PowerProfile.Profiles before
+    optional PowerModeSource                      power_mode_source                       = 9;   // THERMAL_MODE_CHANGE, POWER_MODE_CHANGED_EXTERNALLY
+    optional string                               power_mode_writer                       = 10;  // POWER_MODE_SOURCE_OTHER_PROGRAM: the name of the program (comm)
 }

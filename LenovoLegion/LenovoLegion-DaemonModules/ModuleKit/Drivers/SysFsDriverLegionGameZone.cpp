@@ -47,6 +47,14 @@ void SysFsDriverLegionGameZone::init()
         m_descriptor["smart_fan_display_name"] = std::filesystem::path(path).append("display_name");
         m_descriptor["smart_fan_supported"] = std::filesystem::path(path).append("supported");
         m_descriptor["smart_fan_extreme_supported"] = std::filesystem::path(path).append("extreme_supported");
+
+        // The writers of the thermal mode (an older kernel module has not them)
+        if(std::filesystem::exists(std::filesystem::path(path).append("last_writer")))
+        {
+            m_descriptor["smart_fan_owner"] = std::filesystem::path(path).append("owner");
+            m_descriptor["smart_fan_last_writer"] = std::filesystem::path(path).append("last_writer");
+            m_descriptor["smart_fan_last_refused"] = std::filesystem::path(path).append("last_refused");
+        }
     }
 
     path = std::filesystem::path(m_path).append("disable_tp");
@@ -237,6 +245,34 @@ std::optional<ThermalMode> SysFsDriverLegionGameZone::GameZone::SmartFan::option
 bool SysFsDriverLegionGameZone::GameZone::SmartFan::extremeSupported() const
 {
     return FileIO::read(m_extreme_supported).trimmed().toUShort() == 1;
+}
+
+std::optional<SysFsDriverLegionGameZone::GameZone::SmartFan::Writer> SysFsDriverLegionGameZone::GameZone::SmartFan::readWriter(const std::filesystem::path& path)
+{
+    if(path.empty())
+    {
+        return std::nullopt;
+    }
+
+    // "<tgid> <boottime ns> <mode> <comm>", an empty line without a writer (the name may contain spaces)
+    const QStringList parts = FileIO::readOptional(path).value_or(QString()).trimmed().split(' ');
+
+    if(parts.size() < 4)
+    {
+        return std::nullopt;
+    }
+
+    bool   tgidOk = false;
+    bool   timeOk = false;
+    bool   modeOk = false;
+    Writer writer;
+
+    writer.tgid   = parts.at(0).toInt(&tgidOk);
+    writer.timeNs = parts.at(1).toULongLong(&timeOk);
+    writer.mode   = static_cast<ThermalMode>(parts.at(2).toInt(&modeOk));
+    writer.comm   = parts.mid(3).join(' ');
+
+    return tgidOk && timeOk && modeOk && writer.tgid > 0 ? std::optional<Writer>(writer) : std::nullopt;
 }
 
 std::optional<int> SysFsDriverLegionGameZone::GameZone::Other::powerChargeMode() const

@@ -16,10 +16,12 @@
 #include <Drivers/SysFsDriverPowerSuplyBattery0.h>
 #include <Drivers/SysFsDriverPowerProfilesDaemon.h>
 
-#include <PowerSource.h>
 #include <KitLog.h>
 
 #include <PowerProfile.pb.h>
+
+#include <ctime>
+#include <unistd.h>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -32,13 +34,17 @@ namespace LenovoLegionDaemon::Kit {
  * not run yet at the start of the daemon, its start is awaited (PPD_WAIT, checked every PPD_CHECK) and the power mode set
  * by the daemon written again PPD_SETTLE later. A change by the keys (Fn+Q) before it is kept.
  *
- * A power mode set by another program (power-profiles-daemon for a desktop, e.g. Omarchy at the login and at a change of
- * the power adapter) is told to the user (POWER_MODE_CHANGED_EXTERNALLY, the agent offers the previous mode again), it is
- * not changed back: who set it can not be known. The firmware reports every change by its thermal mode event (0xE7, also
- * the writes of the daemon), Fn+Q also by the smart fan mode event (0xE3, EC query _Q13, DSDT of 16IAX10H). Checked
- * EXTERNAL_SETTLE after the thermal mode event (the events of the firmware come in any order, the automation loads its
- * profile ~2 s after the power adapter): another mode than the last one seen, not the one the daemon set, no Fn+Q, no
- * change of the power adapter in AC_WINDOW (the firmware itself), not while power-profiles-daemon is awaited.
+ * The source of every change: the firmware reports every change by its thermal mode event (0xE7, also the writes of the
+ * daemon), the kernel module records the process of the last write (smart_fan/last_writer, recorded before the event can
+ * be read). A write not used yet, of the current mode, at most WRITER_WINDOW old is the source: the daemon or another
+ * program (its name), otherwise the keys (Fn+Q) or the firmware (the power adapter). THERMAL_MODE_CHANGE carries the
+ * source (an older kernel module: unknown).
+ *
+ * A power mode set by another program (power-profiles-daemon for a desktop, tuned) is told to the user
+ * (POWER_MODE_CHANGED_EXTERNALLY with its name, the agent offers the previous mode again), it is not changed back. The
+ * changes by other programs are told once EXTERNAL_SETTLE after the last one (tuned puts 'balanced' back before it sets
+ * the new profile, the profile left is found by the time of the change): not when the mode is the one before them, not
+ * when the daemon or the keys changed the mode meanwhile, not while power-profiles-daemon is awaited.
  */
 class ModulePowerProfile : public ProviderModule
 {
@@ -64,15 +70,13 @@ public:
     static constexpr std::chrono::milliseconds PPD_SETTLE{3000};
     static constexpr std::chrono::seconds      PPD_WAIT{90};
     static constexpr std::chrono::milliseconds EXTERNAL_SETTLE{3000};
-    static constexpr std::chrono::milliseconds KEY_WINDOW{EXTERNAL_SETTLE + std::chrono::milliseconds(1000)};
-    static constexpr std::chrono::milliseconds AC_WINDOW{EXTERNAL_SETTLE + std::chrono::milliseconds(2000)};
+    static constexpr std::chrono::milliseconds WRITER_WINDOW{1000};
 
     void init() override
     {
         ProviderModule::init();
 
         m_lastSeen = m_powerProfile->currentMode();
-        m_fullAdapter = PowerSource::fullAdapter(drivers());
 
         if(const auto ppd = drivers().find<SysFsDriverPowerProfilesDaemon>())
         {
@@ -90,12 +94,17 @@ public:
                 host().holdAutomation(true);
             }
         }
+
+        if(const auto gameZone = drivers().find<SysFsDriverLegionGameZone>(); gameZone && !gameZone->smartFan().writersSupported())
+        {
+            LOG_W("The kernel module lenovo_legion does not record the writers of the power mode (older module): the changes by other programs are not told");
+        }
     }
 
     void clean() override
     {
         cancelPpd();
-        cancelExternalCheck();
+        cancelExternal();
 
         ProviderModule::clean();
     }
@@ -109,37 +118,10 @@ protected:
 
     void onDriverEvent(const SysFsDriver::SubsystemEvent& event) override
     {
-        if(event.m_driverName == SysFsDriverLegionEvents::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::CHANGED)
+        if(event.m_driverName == SysFsDriverLegionEvents::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::CHANGED &&
+           eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_THERMAL_MODE)
         {
-            if(eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_SMART_FAN_MODE)
-            {
-                m_keyChange = std::chrono::steady_clock::now();     // Fn+Q
-            }
-            else if(eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_THERMAL_MODE)
-            {
-                scheduleExternalCheck();
-            }
-            else if(eventType(event) == SysFsDriverLegionEvents::LegionVmiEventType::LEGION_WMI_EVENT_POWER_CHARGE_MODE)
-            {
-                powerSourceChanged();   // the full adapter of the firmware
-            }
-        }
-        else if(event.m_driverName == SysFsDriverPowerSuplyBattery0::DRIVER_NAME)
-        {
-            powerSourceChanged();
-        }
-    }
-
-    /*
-     * The full power adapter connected / disconnected (PowerSource; the battery reports its changes too): the firmware
-     * changes the power mode itself then
-     */
-    void powerSourceChanged()
-    {
-        if(const bool online = PowerSource::fullAdapter(drivers()); online != m_fullAdapter)
-        {
-            m_fullAdapter = online;
-            m_acChange = std::chrono::steady_clock::now();
+            thermalModeChanged();
         }
     }
 
@@ -154,7 +136,17 @@ protected:
                 m_powerProfile->forgetRequested();
             }
 
-            return notification(legion::messages::Notification::THERMAL_MODE_CHANGE);
+            // The source found by onDriverEvent
+            auto message = notification(legion::messages::Notification::THERMAL_MODE_CHANGE);
+
+            message.set_power_mode_source(m_source);
+
+            if(m_source == legion::messages::Notification::POWER_MODE_SOURCE_OTHER_PROGRAM)
+            {
+                message.set_power_mode_writer(m_sourceWriter.toStdString());
+            }
+
+            return message;
         }
 
         return {};
@@ -179,6 +171,8 @@ protected:
     }
 
 private:
+
+    using Source = legion::messages::Notification::PowerModeSource;
 
     void checkPpd()
     {
@@ -213,26 +207,118 @@ private:
         }
     }
 
-    void scheduleExternalCheck()
+    /*
+     * The thermal mode event: its source (m_source, m_sourceWriter), the changes by other programs collected
+     */
+    void thermalModeChanged()
     {
-        cancelExternalCheck();
+        const std::optional<ThermalMode> current  = m_powerProfile->currentMode();
+        const std::optional<ThermalMode> previous = current.has_value() ? std::exchange(m_lastSeen,current) : m_lastSeen;
 
-        m_externalCheck = host().addTimer(EXTERNAL_SETTLE,[this] {
-            cancelExternalCheck();
-            checkExternalChange();
-        });
-    }
+        m_source       = current.has_value() ? sourceOf(*current) : legion::messages::Notification::POWER_MODE_SOURCE_UNKNOWN;
+        m_sourceWriter = m_source == legion::messages::Notification::POWER_MODE_SOURCE_OTHER_PROGRAM ? m_writer.comm : QString();
 
-    void cancelExternalCheck()
-    {
-        if(m_externalCheck.has_value())
+        if(!current.has_value() || !previous.has_value() || *previous == *current)
         {
-            host().removeTimer(*m_externalCheck);
-            m_externalCheck.reset();
+            return;
+        }
+
+        switch(m_source)
+        {
+        case legion::messages::Notification::POWER_MODE_SOURCE_OTHER_PROGRAM:
+            LOG_I(QString("The power mode was set by %1 (%2): %3 -> %4").arg(m_writer.comm).arg(m_writer.tgid).arg(static_cast<int>(*previous)).arg(static_cast<int>(*current)));
+
+            if(!m_externalTimer.has_value())
+            {
+                m_externalFrom = *previous;
+            }
+
+            m_externalWriter = m_writer.comm;
+
+            restartExternal();
+            break;
+        case legion::messages::Notification::POWER_MODE_SOURCE_DAEMON:
+        case legion::messages::Notification::POWER_MODE_SOURCE_KEYS_OR_FIRMWARE:
+            LOG_D(QString("Power mode %1 -> %2 by %3").arg(static_cast<int>(*previous)).arg(static_cast<int>(*current))
+                      .arg(m_source == legion::messages::Notification::POWER_MODE_SOURCE_DAEMON ? "the daemon" : "the keys or the firmware"));
+
+            // The mode is not the one of the other programs any more
+            if(m_externalTimer.has_value())
+            {
+                LOG_I(QString("The power mode set by %1 replaced meanwhile: not told").arg(m_externalWriter));
+                cancelExternal();
+            }
+            break;
+        default:
+            break;
         }
     }
 
-    void checkExternalChange()
+    /*
+     * The source of the change to the current mode: the last write of the kernel module when it is not used yet, of the
+     * current mode and at most WRITER_WINDOW old (one write explains one event)
+     */
+    Source sourceOf(ThermalMode current)
+    {
+        const auto gameZone = drivers().find<SysFsDriverLegionGameZone>();
+
+        if(!gameZone || !gameZone->smartFan().writersSupported())
+        {
+            return legion::messages::Notification::POWER_MODE_SOURCE_UNKNOWN;
+        }
+
+        const auto writer = gameZone->smartFan().lastWriter();
+        const auto now    = bootTimeNs();
+
+        if(!writer.has_value() || writer->timeNs == m_writer.timeNs || writer->mode != current || writer->timeNs > now ||
+           std::chrono::nanoseconds(now - writer->timeNs) > WRITER_WINDOW)
+        {
+            return legion::messages::Notification::POWER_MODE_SOURCE_KEYS_OR_FIRMWARE;
+        }
+
+        m_writer = *writer;
+
+        return writer->tgid == getpid() ? legion::messages::Notification::POWER_MODE_SOURCE_DAEMON :
+                                          legion::messages::Notification::POWER_MODE_SOURCE_OTHER_PROGRAM;
+    }
+
+    // CLOCK_BOOTTIME of the writers of the kernel module
+    static quint64 bootTimeNs()
+    {
+        timespec time{};
+
+        clock_gettime(CLOCK_BOOTTIME,&time);
+
+        return static_cast<quint64>(time.tv_sec) * 1000000000ULL + static_cast<quint64>(time.tv_nsec);
+    }
+
+    void restartExternal()
+    {
+        if(m_externalTimer.has_value())
+        {
+            host().removeTimer(*m_externalTimer);
+        }
+
+        m_externalTimer = host().addTimer(EXTERNAL_SETTLE,[this] {
+            const ThermalMode from   = m_externalFrom;
+            const QString     writer = m_externalWriter;
+
+            cancelExternal();
+            tellExternal(from,writer);
+        });
+    }
+
+    void cancelExternal()
+    {
+        if(m_externalTimer.has_value())
+        {
+            host().removeTimer(*m_externalTimer);
+            m_externalTimer.reset();
+        }
+    }
+
+    // EXTERNAL_SETTLE after the last change by another program
+    void tellExternal(ThermalMode from,const QString& writer)
     {
         const std::optional<ThermalMode> current = m_powerProfile->currentMode();
 
@@ -241,28 +327,26 @@ private:
             return;
         }
 
-        const std::optional<ThermalMode> previous = std::exchange(m_lastSeen,current);
-        const auto                  now      = std::chrono::steady_clock::now();
-        const auto                  recent   = [now](const auto& time,std::chrono::milliseconds window) { return time.has_value() && now - *time < window; };
-        const std::optional<ThermalMode> own      = m_powerProfile->requested();
-
-        if(!previous.has_value() || *previous == *current || (own.has_value() && *own == *current))
+        if(*current == from)
         {
+            LOG_I(QString("The power mode set by %1 is back at %2: not told").arg(writer).arg(static_cast<int>(from)));
             return;
         }
 
-        if(recent(m_keyChange,KEY_WINDOW) || recent(m_acChange,AC_WINDOW) || m_ppdTimer.has_value())
+        if(m_ppdTimer.has_value())
         {
-            LOG_D(QString("Power mode %1 -> %2: by the keys, the power adapter or the start of power-profiles-daemon").arg(static_cast<int>(*previous)).arg(static_cast<int>(*current)));
+            LOG_D(QString("Power mode %1 -> %2 by %3 while power-profiles-daemon is awaited: not told").arg(static_cast<int>(from)).arg(static_cast<int>(*current)).arg(writer));
             return;
         }
 
-        LOG_I(QString("The power mode was set by another program: %1 -> %2 (not changed back, the user is told)").arg(static_cast<int>(*previous)).arg(static_cast<int>(*current)));
+        LOG_I(QString("The power mode was set by %1: %2 -> %3 (not changed back, the user is told)").arg(writer).arg(static_cast<int>(from)).arg(static_cast<int>(*current)));
 
         auto message = notification(legion::messages::Notification::POWER_MODE_CHANGED_EXTERNALLY);
 
         message.set_power_mode(static_cast<int>(*current));
-        message.set_previous_power_mode(static_cast<int>(*previous));
+        message.set_previous_power_mode(static_cast<int>(from));
+        message.set_power_mode_source(legion::messages::Notification::POWER_MODE_SOURCE_OTHER_PROGRAM);
+        message.set_power_mode_writer(writer.toStdString());
 
         notify(message);
     }
@@ -278,16 +362,20 @@ private:
         }
     }
 
+    using Writer = SysFsDriverLegionGameZone::GameZone::SmartFan::Writer;
+
     SysFsDataProviderPowerProfile*  m_powerProfile = nullptr;
     std::optional<Module::TimerId>  m_ppdTimer;
     int                             m_ppdChecks  = 0;
     bool                            m_ppdStarted = false;
     std::chrono::milliseconds       m_ppdSettle{0};
-    std::optional<Module::TimerId>  m_externalCheck;
-    std::optional<ThermalMode>           m_lastSeen;     // the power mode at the last thermal mode event
-    std::optional<std::chrono::steady_clock::time_point> m_keyChange;   // the last smart fan mode event (Fn+Q)
-    std::optional<std::chrono::steady_clock::time_point> m_acChange;    // the last change of the power adapter
-    std::optional<bool>             m_fullAdapter;      // on the full power adapter (PowerSource)
+    std::optional<ThermalMode>      m_lastSeen;         // the power mode at the last thermal mode event
+    Writer                          m_writer;           // the last write used as the source of an event
+    Source                          m_source = legion::messages::Notification::POWER_MODE_SOURCE_UNKNOWN;  // of the last event
+    QString                         m_sourceWriter;     // of the last event by another program
+    std::optional<Module::TimerId>  m_externalTimer;    // the changes by other programs are told
+    ThermalMode                     m_externalFrom = ThermalMode::Balanced;    // the mode before them
+    QString                         m_externalWriter;   // the last of them
 };
 
 }

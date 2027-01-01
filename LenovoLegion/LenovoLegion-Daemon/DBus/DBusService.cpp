@@ -145,8 +145,6 @@ DBusService::DBusService(DataProviderManager *dataProviderManager, QObject *pare
             return;
         }
 
-        clientChange();
-
         if(dataType == legion::messages::DataType::OTHER)
         {
             m_keyLock = keyLockState();
@@ -200,9 +198,6 @@ bool DBusService::start()
     m_powerProfile = powerProfile();
     m_keyLock      = keyLockState();
 
-    // The saved settings applied at the start
-    clientChange();
-
     LOG_I(QString("D-Bus: ").append(SERVICE).append(" on the system bus"));
     return true;
 }
@@ -243,6 +238,11 @@ void DBusService::broadcast(legion::messages::Notification_Action action,int dat
         notification.set_data_type(static_cast<uint32_t>(dataType));
     }
 
+    broadcast(notification);
+}
+
+void DBusService::broadcast(const legion::messages::Notification &notification)
+{
     QByteArray payload;
 
     payload.resize(notification.ByteSizeLong());
@@ -301,16 +301,6 @@ QStringList DBusService::supportedPowerProfiles() const
     return names;
 }
 
-void DBusService::clientChange()
-{
-    m_clientChange.start();
-}
-
-bool DBusService::recentClientChange() const
-{
-    return m_clientChange.isValid() && m_clientChange.elapsed() < CLIENT_CHANGE_MS;
-}
-
 int DBusService::keyLockState() const
 {
     legion::messages::OtherSettings other;
@@ -348,16 +338,21 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
     case Notification::THERMAL_MODE_CHANGE:
     {
         /*
-         * Fn+Q or the firmware (e.g. the power adapter); also the event again after a resume (the same mode: nothing).
-         * Not told while the daemon applies a profile or the saved settings (the automation, a client, the start): the
-         * event of its own write comes meanwhile, the load of the profile is told
+         * Told when Fn+Q or the firmware (e.g. the power adapter) changed it (ModulePowerProfile by the writer of the
+         * kernel module); also the event again after a resume (the same mode: nothing). The writes of the daemon are not
+         * told (a client, a profile, the saved settings: the load of the profile is told), the ones of another program
+         * by POWER_MODE_CHANGED_EXTERNALLY. An older kernel module (the source unknown): not told while the daemon
+         * applies a profile or the saved settings
          */
         const QString profile = powerProfile();
         const bool    changed = profile != m_powerProfile;
+        const auto    source  = notification.power_mode_source();
+        const bool    byKeys  = source == Notification::POWER_MODE_SOURCE_KEYS_OR_FIRMWARE ||
+                                (source == Notification::POWER_MODE_SOURCE_UNKNOWN && !DaemonSettingsManager::getInstance().applying());
 
         m_powerProfile = profile;
 
-        if(changed && profile != "unknown" && !recentClientChange() && !DaemonSettingsManager::getInstance().applying())
+        if(changed && profile != "unknown" && byKeys)
         {
             emit userEvent("power-mode","info","Power mode",displayName(profile));
         }
@@ -376,7 +371,10 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
 
         m_powerProfile = powerProfile();
 
-        QString     text = QString("%1 (was %2): not by Lenovo Legion Linux Toolkit or Fn+Q").arg(displayName(current),displayName(previous));
+        const QString writer = QString::fromStdString(notification.power_mode_writer());
+
+        QString     text = writer.isEmpty() ? QString("%1 (was %2): not by Lenovo Legion Linux Toolkit or Fn+Q").arg(displayName(current),displayName(previous)) :
+                                              QString("%1 (was %2): set by %3").arg(displayName(current),displayName(previous),writer);
         QStringList actions;
 
         if(!profile.isEmpty())
@@ -469,15 +467,11 @@ void DBusService::providerNotification(const QByteArray &payload)
 
     const QString profile = QString::fromStdString(std::string(notification.profile()));
 
-    /*
-     * Changes of a client: the events of the firmware which follow are not the ones of the keys
-     */
     switch(notification.action())
     {
     case legion::messages::Notification::DATA_CHANGED:
     case legion::messages::Notification::PROFILE_LOADED:
     case legion::messages::Notification::PROFILE_LOADED_AUTOMATICALLY:
-        clientChange();
         m_keyLock = keyLockState();
         break;
     default:
@@ -722,9 +716,6 @@ void DBusService::setJson(const QString &type, const QString &json)
         DaemonSettingsManager::getInstance().clientSet(provider->m_dataType);
     }
 
-    // A change of a client: the event of the firmware of its own write is not told (e.g. the power mode)
-    clientChange();
-
     broadcast(legion::messages::Notification::DATA_CHANGED,provider->m_dataType);
 
     LOG_D(QString("D-Bus: set %1: %2 ms (set %3 ms, active profile and clients %4 ms)").arg(type).arg(setMs + timer.elapsed()).arg(setMs).arg(timer.elapsed()));
@@ -825,9 +816,6 @@ void DBusProfilesAdaptor::Load(const QString &name)
         const std::string data = command.SerializeAsString();
 
         m_service->dataProviderManager()->getDataProvider(legion::messages::DataType::PROFILES).deserializeAndSetData(QByteArray::fromStdString(data));
-
-        // A change of a client: the events of the firmware coming after the load are not told
-        m_service->clientChange();
     }
     catch(...)
     {
@@ -976,8 +964,13 @@ void DBusPowerAdaptor::SetPowerProfile(const QString &name)
             DaemonSettingsManager::getInstance().moduleChanged(m_service->dataProviderManager(),*module);
         }
 
-        m_service->clientChange();
-        m_service->broadcast(legion::messages::Notification::THERMAL_MODE_CHANGE);
+        // Its own write: not told as a change by the keys
+        legion::messages::Notification notification;
+
+        notification.set_action(legion::messages::Notification::THERMAL_MODE_CHANGE);
+        notification.set_power_mode_source(legion::messages::Notification::POWER_MODE_SOURCE_DAEMON);
+
+        m_service->broadcast(notification);
     }
     catch(...)
     {
