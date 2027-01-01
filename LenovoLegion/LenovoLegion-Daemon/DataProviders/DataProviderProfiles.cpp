@@ -222,19 +222,41 @@ void DataProviderProfiles::providerNotification(const QByteArray &payload)
     const auto change = std::find_if(std::begin(PROFILE_COMPARE_CHANGES),std::end(PROFILE_COMPARE_CHANGES),
                                      [&notification](const ProfileCompareChange& known) { return known.action == notification.action(); });
 
-    if(change == std::end(PROFILE_COMPARE_CHANGES))
+    DaemonSettingsManager& settings = DaemonSettingsManager::getInstance();
+
+    /*
+     * Not while a profile or the saved settings are applied: the state is written half, the load sets the active
+     * profile itself at its end (the periodic reads and the kernel events come also meanwhile)
+     */
+    if(change == std::end(PROFILE_COMPARE_CHANGES) || settings.applying())
     {
         return;
     }
+
+    // The settings of the active profile not applied at its load ("CPUFrequency: CPU16 ... (CPU is offline)")
+    const QStringList skipped = settings.lastSkipped(settings.activeProfile());
 
     for(const legion::messages::DataType type : change->types)
     {
         try
         {
-            if(auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&m_dataProviderManager->getDataProvider(type)))
+            auto* module = dynamic_cast<ModuleDataProviderAdapter*>(&m_dataProviderManager->getDataProvider(type));
+
+            if(module == nullptr)
             {
-                DaemonSettingsManager::getInstance().moduleChanged(m_dataProviderManager,*module);
+                continue;
             }
+
+            // A module with a setting not applied never matches the profile: not compared (a change of a client is)
+            const QString prefix = QString(module->info().name).append(": ");
+
+            if(std::any_of(skipped.begin(),skipped.end(),[&prefix](const QString& setting) { return setting.startsWith(prefix); }))
+            {
+                LOG_T(QString("Profiles: ").append(module->info().name).append(" not compared with the active profile, settings of it not applied at its load"));
+                continue;
+            }
+
+            settings.moduleChanged(m_dataProviderManager,*module);
         }
         catch(...)
         {
