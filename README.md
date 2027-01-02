@@ -56,6 +56,11 @@
   system check of Help and a notification at the login (not working). It covers every change through `lenovo_legion`;
   on AMD notebooks with `amd-pmf` (a second handler of `platform_profile`, newer generations) the firmware may change
   the mode on its own way, which the toolkit can not refuse.
+- Follow the power profile of the desktop (off by default, Settings → Daemon): the widget of the desktop (and
+  `powerprofilesctl`; power-profiles-daemon, tuned-ppd, tlp-pd) sets the power mode (power-saver Quiet, balanced
+  Balanced, performance Performance, also with the exclusive control: the daemon sets it), the desktop shows the mode
+  set by the application or Fn+Q (Extreme and Custom as performance). A desktop which switches its profile itself (at
+  the login, on the charger, on a low battery) changes the power mode then too.
 
 **Fans**
 - Custom fan curve with 10 points, editable in the Custom profile. The points are kept in the limits of the firmware
@@ -675,8 +680,8 @@ the keyboard back to `on` (`power/control` of the device) or do not run `--auto-
 **The power profile of the desktop differs from the one of the application**
 With the exclusive power mode control power-profiles-daemon keeps showing the profile it was refused to set (e.g.
 *balanced* while the notebook runs Quiet): its widget of the desktop shows it. The application and `powerprofilesctl`
-differ then, the power mode of the notebook is the one of the application. Switch the power mode in the application
-(or by Fn+Q), or switch the exclusive control off to let the desktop control it.
+differ then, the power mode of the notebook is the one of the application. Switch on *Follow the power profile of the
+desktop* (Settings → Daemon): the desktop then sets the power mode and shows the one of the application.
 
 **The light of the power mode shows another mode than the application**
 With the exclusive power mode control switched off tuned (Fedora, `sysfs_acpi_monitor=true`) writes two power modes

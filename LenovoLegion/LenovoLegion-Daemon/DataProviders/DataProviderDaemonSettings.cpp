@@ -9,6 +9,7 @@
 #include "DataProviderDaemonSettings.h"
 #include "DaemonSettingsManager.h"
 #include "DataProviderManager.h"
+#include "DesktopPowerProfile.h"
 #include "PowerModeOwner.h"
 
 #include <Core/LoggerHolder.h>
@@ -65,6 +66,11 @@ QByteArray DataProviderDaemonSettings::deserializeAndSetData(const QByteArray& d
     if(!newSettings.has_exclusive_power_mode())
     {
         newSettings.set_exclusive_power_mode(oldSettings.exclusive_power_mode());
+    }
+
+    if(!newSettings.has_desktop_power_profile())
+    {
+        newSettings.set_desktop_power_profile(oldSettings.desktop_power_profile());
     }
 
     newSettings.clear_exclusive_power_mode_state();
@@ -125,6 +131,11 @@ QByteArray DataProviderDaemonSettings::deserializeAndSetData(const QByteArray& d
     if(newSettings.exclusive_power_mode() != oldSettings.exclusive_power_mode())
     {
         PowerModeOwner::getInstance().update(m_dataProviderManager);
+    }
+
+    if(auto* desktop = DesktopPowerProfile::instance(); desktop != nullptr && newSettings.desktop_power_profile() != oldSettings.desktop_power_profile())
+    {
+        desktop->update();
     }
 
     return {};

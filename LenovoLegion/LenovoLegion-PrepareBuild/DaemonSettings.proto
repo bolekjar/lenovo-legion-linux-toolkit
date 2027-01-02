@@ -38,6 +38,10 @@ message DaemonSettings
 
     optional ExclusivePowerModeState exclusive_power_mode_state = 7;
     optional string                  exclusive_power_mode_error = 8;    // not owned while switched on: why
+
+    // The power profile of the desktop (power-profiles-daemon, tuned-ppd, tlp-pd: the widget of the desktop) sets the
+    // power mode and follows it (DesktopPowerProfile), off by default. Not set in a request: not changed
+    optional bool desktop_power_profile = 9;
 }
 
 

@@ -9,6 +9,7 @@
 #include "Paths.h"
 #include "Authorization.h"
 #include "DBus/DBusService.h"
+#include "DesktopPowerProfile.h"
 
 #include "ProtocolProcessor.h"
 #include "ProtocolProcessorNotifier.h"
@@ -211,6 +212,12 @@ void Application::appInitImpl(std::unique_ptr<ApplicationModulesHandler_T> modul
      * Load settings
      */
     DaemonSettingsManager::getInstance().loadAllSettings(m_dataProviderManager);
+
+    /*
+     * The power profile of the desktop follows the power mode restored (when it is switched on)
+     */
+    m_desktopPowerProfile = new DesktopPowerProfile(m_dataProviderManager,m_dbusService,this);
+    m_desktopPowerProfile->update();
 
     /*
      * The drivers of a module came later (a kernel module, a device registered later): its settings applied again

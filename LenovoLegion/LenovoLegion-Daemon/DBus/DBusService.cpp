@@ -10,6 +10,7 @@
 #include "../Authorization.h"
 #include "../DaemonSettingsManager.h"
 #include "../DataProviderManager.h"
+#include "../DesktopPowerProfile.h"
 #include "../Modules/ModuleDataProviderAdapter.h"
 
 #include "../LenovoLegion-PrepareBuild/Battery.pb.h"
@@ -75,6 +76,17 @@ int powerProfileValue(const QString& name)
     const auto* descriptor = legion::messages::PowerProfile::Profiles_descriptor()->FindValueByName(QString("POWER_PROFILE_").append(name.toUpper()).toStdString());
 
     return descriptor != nullptr ? descriptor->number() : -1;
+}
+
+/*
+ * A power mode written by the program of the power profiles of the desktop while the daemon follows them
+ * (DesktopPowerProfile): refused or set, the daemon sets the mode of the profile itself
+ */
+bool desktopApiProgram(const QString& writer)
+{
+    const auto* desktop = DesktopPowerProfile::instance();
+
+    return desktop != nullptr && desktop->enabled() && DesktopPowerProfile::apiProgram(writer);
 }
 
 template<class Message>
@@ -375,6 +387,12 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
 
         const QString writer = QString::fromStdString(notification.power_mode_writer());
 
+        // The program of the power profiles of the desktop followed by the daemon: expected, not told
+        if(desktopApiProgram(writer))
+        {
+            break;
+        }
+
         QString     text = writer.isEmpty() ? QString("%1 (was %2): not by Lenovo Legion Linux Toolkit or Fn+Q").arg(displayName(current),displayName(previous)) :
                                               QString("%1 (was %2): set by %3").arg(displayName(current),displayName(previous),writer);
         QStringList actions;
@@ -430,6 +448,12 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
          */
         const QString mode    = powerProfileName(static_cast<int>(notification.power_mode()));
         const QString program = QString::fromStdString(notification.power_mode_writer());
+
+        // The program of the power profiles of the desktop: the daemon sets the mode of its profile itself
+        if(desktopApiProgram(program))
+        {
+            break;
+        }
 
         emit userEvent("power-mode-external","info","Power mode change refused",
                        QString("%1 tried to set %2: Lenovo Legion Linux Toolkit controls the power mode "

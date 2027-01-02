@@ -27,6 +27,7 @@ class DataProviderManager;
 class DataProviderModules;
 class DataProviderAutomation;
 class DBusService;
+class DesktopPowerProfile;
 class SysFsDriverManager;
 class ModuleDataProviderAdapter;
 
@@ -154,6 +155,7 @@ private:
     DataProviderModules*            m_dataProviderModules;     // owned by m_dataProviderManager
     DataProviderAutomation*         m_dataProviderAutomation = nullptr;   // owned by m_dataProviderManager
     DBusService*                    m_dbusService;                        // child, registered on the bus by appInitImpl
+    DesktopPowerProfile*            m_desktopPowerProfile = nullptr;      // child, created by appInitImpl
 
     /*
      * Modules whose drivers came after the start, their settings applied HARDWARE_SETTLE after the first one (the

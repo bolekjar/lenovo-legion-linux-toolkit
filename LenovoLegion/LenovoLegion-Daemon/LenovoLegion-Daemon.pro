@@ -27,6 +27,7 @@ SOURCES +=  \
         Settings.cpp \
         Paths.cpp \
         PowerModeOwner.cpp \
+        DesktopPowerProfile.cpp \
         main.cpp
 
 # Data providers of the framework
@@ -53,6 +54,7 @@ HEADERS += \
         DaemonSettingsManager.h \
         DataProvider.h \
         PowerModeOwner.h \
+        DesktopPowerProfile.h \
         ProfileKeeper.h \
         DataProviderManager.h \
         Message.h \

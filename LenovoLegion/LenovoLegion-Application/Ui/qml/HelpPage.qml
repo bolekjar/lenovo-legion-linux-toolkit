@@ -550,8 +550,8 @@ the autosuspend of the keyboard back to on (`power/control` of the device) or do
 **The power profile of the desktop differs from the one of the application**
 
 - With the exclusive power mode control power-profiles-daemon keeps showing the profile it was refused to set, its \
-widget of the desktop shows it. The power mode of the notebook is the one of the application: switch it here (or by \
-Fn+Q), or switch the exclusive control off (Settings → Daemon) to let the desktop control it.
+widget of the desktop shows it. The power mode of the notebook is the one of the application. Switch on Follow the \
+power profile of the desktop (Settings → Daemon): the widget then sets the power mode and shows the one of the application.
 
 **The light of the power mode shows another mode than the application**
 

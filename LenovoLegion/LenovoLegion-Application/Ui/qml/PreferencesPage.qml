@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 // Page of the generic GUI (toolbar page "Settings"): appearance (theme cards with a preview), the application
 // (appSettings: tray, logging; saved at once to LenovoLegionGui.ini) and the daemon (DAEMON_SETTINGS: apply / save the
-// settings, exclusive power mode control, logging; the daemon replaces its settings by the whole message, so all values
+// settings, exclusive power mode control, the power profile of the desktop, logging; the daemon replaces its settings by the whole message, so all values
 // are always sent), Save Current Configuration, Reconnect, Reset to Defaults. Questions in ConfirmDialog, results in
 // Notifications.
 import QtQuick
@@ -33,7 +33,8 @@ SettingsPage {
             "save_settings_on_exit":   daemonValue("save_settings_on_exit"),
             "debug_logging":           daemonValue("debug_logging"),
             "trace_logging":           daemonValue("trace_logging"),
-            "exclusive_power_mode":    daemonValue("exclusive_power_mode")
+            "exclusive_power_mode":    daemonValue("exclusive_power_mode"),
+            "desktop_power_profile":   daemonValue("desktop_power_profile")
         }
 
         for (const key in changes)
@@ -600,6 +601,17 @@ SettingsPage {
 
         SwitchRow {
             enabled: daemon.available
+            title: "Follow the power profile of the desktop"
+            description: "The power profile of the desktop (its widget, powerprofilesctl: power-profiles-daemon, tuned-ppd, "
+                         + "tlp-pd) sets the power mode: power-saver Quiet, balanced Balanced, performance Performance; the "
+                         + "desktop shows the power mode set here or by Fn+Q. A desktop which switches its profile itself (at "
+                         + "the login, on the charger, on a low battery) changes the power mode then too."
+            checked: page.daemonValue("desktop_power_profile")
+            onToggled: value => page.sendDaemon({ "desktop_power_profile": value })
+        }
+
+        SwitchRow {
+            enabled: daemon.available
             title: "Debug logging"
             description: "More messages in the log of the daemon (journalctl -u lenovo-legion-daemon.service)."
             checked: page.daemonValue("debug_logging")
@@ -821,7 +833,7 @@ SettingsPage {
 
             Label {
                 Layout.fillWidth: true
-                text: "Reset the settings of the application (theme, tray, logging), of the power assistant (on, no ignored findings, statistics collected every 1 s and read every 5 s) and of the daemon (apply the settings on start, save them on exit, exclusive power mode control, no debug logging) to their defaults. The hardware settings and the saved profiles are not changed."
+                text: "Reset the settings of the application (theme, tray, logging), of the power assistant (on, no ignored findings, statistics collected every 1 s and read every 5 s) and of the daemon (apply the settings on start, save them on exit, exclusive power mode control, the power profile of the desktop not followed, no debug logging) to their defaults. The hardware settings and the saved profiles are not changed."
                 color: theme.disabledText
                 wrapMode: Text.Wrap
             }
@@ -836,7 +848,8 @@ SettingsPage {
                     // The daemon only while connected (the page opens also without it)
                     if (daemon.available)
                         page.sendDaemon({ "apply_settings_on_start": true, "save_settings_on_exit": true,
-                                          "exclusive_power_mode": true, "debug_logging": false, "trace_logging": false })
+                                          "exclusive_power_mode": true, "desktop_power_profile": false,
+                                          "debug_logging": false, "trace_logging": false })
 
                     notifications.notify("Settings", daemon.available ? "Settings reset to defaults"
                                                                       : "Settings of the application reset to defaults\nThe daemon is not connected, its settings were not reset.",
