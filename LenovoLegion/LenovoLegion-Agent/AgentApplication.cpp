@@ -25,7 +25,6 @@
 #include <QDBusPendingReply>
 #include <QDir>
 #include <QFile>
-#include <QRegularExpression>
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -577,10 +576,12 @@ void AgentApplication::checkVersions()
         return;
     }
 
-    const auto release = [](const QString& version) {
-        static const QRegularExpression pattern("^\\d+\\.\\d+\\.\\d+");
-        return pattern.match(version).captured();
-    };
+    /*
+     * The whole versions (2.34.0.beta.5 is not 2.34.0.beta.6), a daemon or a kernel module of a development build
+     * (0.0.0, 2.34.0.beta.5.r10.g3b41e65) is another version too; not for a development build of the agent
+     */
+    const auto release = [](const QString& version) { return version.trimmed(); };
+    const auto shown   = [](const QString& version) { return version == "0.0.0" ? QString("(a development build)") : version; };
 
     const QString agent = release(bj::framework::Application::app_version);
 
@@ -604,18 +605,18 @@ void AgentApplication::checkVersions()
     const QJsonObject modules = QJsonDocument::fromJson(reply.value().toUtf8()).object();
     QStringList       others;
 
-    if(const QString daemon = release(modules.value("daemon_version").toString()); !daemon.isEmpty() && daemon != "0.0.0" && daemon != agent)
+    if(const QString daemon = release(modules.value("daemon_version").toString()); !daemon.isEmpty() && daemon != agent)
     {
-        others.append(QString("the daemon ").append(daemon));
+        others.append(QString("the daemon ").append(shown(daemon)));
     }
 
     for(const QJsonValue& module : modules.value("kernel_modules").toArray())
     {
         const QString loaded = release(module.toObject().value("version").toString());
 
-        if(!loaded.isEmpty() && loaded != "0.0.0" && loaded != agent)
+        if(!loaded.isEmpty() && loaded != agent)
         {
-            others.append(QString("the kernel module ").append(module.toObject().value("name").toString()).append(' ').append(loaded));
+            others.append(QString("the kernel module ").append(module.toObject().value("name").toString()).append(' ').append(shown(loaded)));
         }
     }
 
