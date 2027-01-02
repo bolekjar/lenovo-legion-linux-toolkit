@@ -642,8 +642,11 @@ Power page finds them; its **Fix** starts power-profiles-daemon with its CPU dri
 `/etc/systemd/system/power-profiles-daemon.service.d/90-lenovo-legion.conf` with `--block-driver`, remove it to undo),
 then load the profile again. TLP (also with tlp-pd) keeps running with its other power savings: its **Fix** writes
 `/etc/tlp.d/90-lenovo-legion.conf` with the settings of the CPU, the power mode, the iGPU frequency and PCIe ASPM
-empty (`CPU_BOOST_ON_AC=""`, ...; settings of `/etc/tlp.conf` take precedence, the check lists them). For tuned and
-system76-power it tells what to change in their configuration, the programs which only change the settings of the toolkit (auto-cpufreq, auto-epp, watt, cpupower, thermald,
+empty (`CPU_BOOST_ON_AC=""`, ...; settings of `/etc/tlp.conf` take precedence, the check lists them). tuned (also
+with tuned-ppd, the power profile of the desktop on Fedora) keeps running: its **Fix** writes tuned profiles of the
+toolkit (`/etc/tuned/profiles/lenovo-legion-<profile>`: `include=` the profile, its plugins cpu and acpi
+`enabled=false`), uses them in `/etc/tuned/ppd.conf` (the prefix `lenovo-legion-`) and as the active profile. For
+system76-power it tells what to change in its configuration, the programs which only change the settings of the toolkit (auto-cpufreq, auto-epp, watt, cpupower, thermald,
 throttled, intel-undervolt, legiond) its **Fix** stops (their services disabled, masked when the desktop starts them
 through D-Bus). The changes are recorded (`/var/lib/lenovo-legion/system-changes`) and listed below the checks with
 their **Undo**. The notifications and the log of a profile left or kept name the programs it found (*probably by ...*).
@@ -679,8 +682,8 @@ With the exclusive power mode control switched off tuned (Fedora, `sysfs_acpi_mo
 after every change (its previous one and then the new one, about 30 ms apart). The firmware then runs the second one
 but its light (and the next mode of Fn+Q) stays at the first one, e.g. the light Performance while the notebook runs
 Balanced: the GPU gets the power limit of Balanced. The mode in the application is the real one. Switch the exclusive
-control on again (Settings → Daemon), or set `sysfs_acpi_monitor=false` in `/etc/tuned/ppd.conf`; choosing the power
-mode again puts the light right.
+control on again (Settings → Daemon), or use the fix of tuned in **Power Configuration** (its profiles without the
+power mode); choosing the power mode again puts the light right.
 
 **Exclusive power mode control: not active**
 Settings → Daemon and the system check on the Help page tell why. `/dev/legion-power-mode` does not exist: the kernel
@@ -723,7 +726,8 @@ sudo rm -f /etc/modules-load.d/lenovo-legion.conf     # installed by versions be
 
 The packages undo the changes of the system which would stay without the toolkit (`lenovo-legion-cleanup.sh`, at the
 removal, not at an upgrade): the drop-ins of the toolkit (the fixes of Power Configuration for power-profiles-daemon
-and TLP) are removed and their services restarted (the settings of TLP applied again), the services masked by a fix are unmasked (the disabled ones stay disabled,
+and TLP) are removed and their services restarted (the settings of TLP applied again), tuned is switched back to its
+own profiles and the tuned profiles of the toolkit are removed, the services masked by a fix are unmasked (the disabled ones stay disabled,
 the script tells how to enable them), and the iGPU mode of the firmware (iGPU only, Auto) is set back to Default
 (without the daemon the firmware would eject the discrete GPU, which the NVIDIA driver does not survive); the dGPU
 comes back, the NVIDIA services are started again. The fixes of GPU Configuration repair the system and stay.

@@ -98,6 +98,100 @@ QStringList tlpSettingsSet(const std::vector<std::filesystem::path>& files)
     return result;
 }
 
+/*
+ * The plugins of tuned which change what the toolkit and its profiles set (cpu: the governor, the energy performance
+ * preference, the turbo; acpi: the power mode): their instances disabled in the tuned profiles of the toolkit
+ */
+constexpr const char* TUNED_PLUGINS[] = { "cpu", "acpi" };
+
+// The instances of TUNED_PLUGINS of the tuned profile and of the profiles it includes (the chain limited: a loop)
+void tunedInstances(const SysFsDriverPowerConfig::Config& system,const QString& name,QStringList& result,int depth = 0)
+{
+    const auto profile = depth < 10 ? system.tunedProfile(name) : std::nullopt;
+
+    if(!profile)
+    {
+        return;
+    }
+
+    for(const QString& include : profile->includes)
+    {
+        tunedInstances(system,include,result,depth + 1);
+    }
+
+    for(const auto& [instance,type] : profile->instances)
+    {
+        if(std::find(std::begin(TUNED_PLUGINS),std::end(TUNED_PLUGINS),type) != std::end(TUNED_PLUGINS) && !result.contains(instance))
+        {
+            result << instance;
+        }
+    }
+}
+
+/*
+ * tuned and the profiles it uses: the ones of ppd.conf (tuned-ppd: the power profiles of the desktop) and the active
+ * ones, their names without TUNED_PREFIX, the ones which are not the profiles of the toolkit (not prefixed, or its
+ * file missing)
+ */
+struct Tuned {
+    bool                  running = false;
+    std::filesystem::path ppdConf;          // tuned-ppd uses it, empty otherwise
+    QStringList           ppdLines;
+    QStringList           active;
+    QStringList           profiles;
+    QStringList           notOwn;
+};
+
+std::filesystem::path tunedOwnProfile(const SysFsDriverPowerConfig::Config& system,const QString& base)
+{
+    const auto custom = system.tunedCustomProfiles();
+
+    return custom.empty() ? std::filesystem::path() : custom / QString(SysFsDriverPowerConfig::TUNED_PREFIX).append(base).toStdString() / "tuned.conf";
+}
+
+Tuned tuned(const SysFsDriverPowerConfig::Config& system)
+{
+    Tuned result;
+
+    result.running = system.service("tuned","tuned").m_running;
+
+    if(const auto ppd = system.service("tuned-ppd","tuned-ppd"); ppd.m_running || ppd.m_enabled)
+    {
+        result.ppdConf = system.tunedPpdConf();
+    }
+
+    if(!result.ppdConf.empty())
+    {
+        result.ppdLines = SysFsDriverPowerConfig::Config::lines(result.ppdConf);
+
+        // Without the empty line after the last line break (written back the same)
+        if(!result.ppdLines.isEmpty() && result.ppdLines.last().isEmpty())
+        {
+            result.ppdLines.removeLast();
+        }
+    }
+
+    result.active = system.tunedActive();
+
+    for(const QString& name : SysFsDriverPowerConfig::Config::ppdProfiles(result.ppdLines) + result.active)
+    {
+        const bool    prefixed = name.startsWith(SysFsDriverPowerConfig::TUNED_PREFIX);
+        const QString base     = prefixed ? name.mid(QString(SysFsDriverPowerConfig::TUNED_PREFIX).size()) : name;
+
+        if(!result.profiles.contains(base))
+        {
+            result.profiles << base;
+        }
+
+        if((!prefixed || !SysFsDriverPowerConfig::Config::ownFile(tunedOwnProfile(system,base))) && !result.notOwn.contains(name))
+        {
+            result.notOwn << name;
+        }
+    }
+
+    return result;
+}
+
 // TLP in use: its service enabled or run (it runs once at the start), or tlp-pd running
 bool tlpUsed(const SysFsDriverPowerConfig::Config& system)
 {
@@ -111,8 +205,8 @@ bool tlpUsed(const SysFsDriverPowerConfig::Config& system)
  * found when one runs or, if enabled is enough, is only enabled (TLP runs once at the start and on a change of the power
  * source, intel-undervolt once at the start, a timer starts its service); a conflict when they change it always, a
  * warning when their configuration decides. A fix stops the units found (recorded, Undo starts them again): the
- * programs which only change the settings of the toolkit; none for the ones whose configuration is the user's (tuned)
- * or which the desktop needs (system76-power). TLP has its own check (its drop-in).
+ * programs which only change the settings of the toolkit; none for the ones which the desktop needs (system76-power).
+ * TLP and tuned have their own checks (their configuration: they keep running for the power profile of the desktop).
  */
 struct Unit {
     const char* name;            // the unit (without .service)
@@ -137,12 +231,6 @@ struct Other {
 };
 
 const std::vector<Other> OTHERS = {
-    { "tuned", WARNING, { { "tuned", "tuned" } }, RUNNING, NO_FIX,
-      "tuned may change the energy performance preference, the governor and the power mode",
-      "The profile of tuned sets the power settings of the CPU (e.g. energy_performance_preference, the governor) and "
-      "tuned-ppd follows the power mode (sysfs_acpi_monitor): they replace the settings of the profiles of the toolkit.",
-      "Keep the exclusive power mode control on; set sysfs_acpi_monitor=false in /etc/tuned/ppd.conf and use a tuned "
-      "profile without the [cpu] settings, or stop tuned (sudo systemctl disable --now tuned tuned-ppd)." },
     { "auto-cpufreq", CONFLICT, { { "auto-cpufreq", "auto-cpufreq" } }, RUNNING, FIX,
       "auto-cpufreq changes the power settings of the CPU all the time",
       "auto-cpufreq sets the governor, the energy performance preference and the turbo by the load and the power "
@@ -259,6 +347,7 @@ QByteArray SysFsDataProviderPowerConfig::serializeAndGetData()
 
         checkPowerProfilesDaemon(config,system,fixes);
         checkTlp(config,system,fixes);
+        checkTuned(config,system,fixes);
         checkOthers(config,system,fixes);
 
         for(const auto& [id,undo] : undos(system))
@@ -414,6 +503,83 @@ SysFsDataProviderPowerConfig::Fixes SysFsDataProviderPowerConfig::fixes(const Sy
     }
 
     /*
+     * tuned with the profiles of the toolkit: the profiles it uses without the instances of TUNED_PLUGINS (included), in
+     * ppd.conf for tuned-ppd (it keeps the power profile of the desktop) and active; the profiles of tuned all found
+     */
+    if(const Tuned state = tuned(system); state.running && !state.notOwn.isEmpty() && !system.tunedCustomProfiles().empty() &&
+       std::all_of(state.profiles.begin(),state.profiles.end(),[&system](const QString& base) { return system.tunedProfile(base).has_value(); }))
+    {
+        QStringList                                               steps;
+        std::vector<std::pair<std::filesystem::path,QStringList>> profiles;
+
+        for(const QString& base : state.profiles)
+        {
+            QStringList instances;
+
+            tunedInstances(system,base,instances);
+
+            const auto  file  = tunedOwnProfile(system,base);
+            QStringList lines = {
+                QString("# %1: the tuned profile %2 without the power settings which the toolkit and its profiles set").arg(SysFsDriverPowerConfig::MARKER,base),
+                "# (its plugins cpu and acpi: the governor, the energy performance preference, the turbo, the power mode).",
+                "# Written by the fix of Power Configuration, removed by its Undo.",
+                "[main]",
+                QString("summary=%1 without the CPU settings and the power mode (Lenovo Legion Linux Toolkit)").arg(base),
+                QString("include=%1").arg(base)
+            };
+
+            for(const QString& instance : instances)
+            {
+                lines << "" << QString("[%1]").arg(instance) << "enabled=false";
+            }
+
+            steps << QString("Write %1: %2 without %3").arg(QString::fromStdString(file.string()),base,
+                                                          instances.isEmpty() ? QString("changes") : instances.join(", "));
+            profiles.emplace_back(file,lines);
+        }
+
+        QStringList active;
+
+        for(const QString& name : state.active)
+        {
+            active << (name.startsWith(SysFsDriverPowerConfig::TUNED_PREFIX) ? name : QString(SysFsDriverPowerConfig::TUNED_PREFIX).append(name));
+        }
+
+        const QStringList ppdLines = SysFsDriverPowerConfig::Config::ppdWithPrefix(state.ppdLines,true);
+
+        if(!state.ppdConf.empty())
+        {
+            steps << QString("Use them for the power profiles of the desktop in %1 (%2 prefixed)")
+                         .arg(QString::fromStdString(state.ppdConf.string()),SysFsDriverPowerConfig::TUNED_PREFIX)
+                  << "Restart tuned-ppd (systemctl try-restart tuned-ppd)";
+        }
+
+        if(active != state.active && !active.isEmpty())
+        {
+            steps << QString("Switch tuned to %1 (tuned-adm profile %1)").arg(active.join(' '));
+        }
+
+        steps << "Load your profile again to set them";
+
+        result["tuned"] = { steps, [system,profiles,state,ppdLines,active](QString& error) {
+            for(const auto& [file,lines] : profiles)
+            {
+                if(!system.writeFile(file,lines,error))
+                {
+                    return false;
+                }
+            }
+
+            if(!state.ppdConf.empty() && (!system.writeFile(state.ppdConf,ppdLines,error) || !system.systemctl({ "try-restart", "tuned-ppd.service" },error)))
+            {
+                return false;
+            }
+
+            return active == state.active || active.isEmpty() || system.run("tuned-adm",QStringList{ "profile" } + active,error);
+        } };
+    }
+
+    /*
      * The other programs with a fix: their units found stopped (masked when D-Bus starts them, disabled when enabled)
      * and recorded for the undo
      */
@@ -520,6 +686,75 @@ SysFsDataProviderPowerConfig::Undos SysFsDataProviderPowerConfig::undos(const Sy
         };
 
         result[change.action + ":" + change.unit] = undo;
+    }
+
+    /*
+     * The tuned profiles of the toolkit (the fix of tuned): ppd.conf without the prefix (tuned-ppd restarted), tuned
+     * switched back to the profiles they include, then they are removed (not while tuned uses them)
+     */
+    if(const Tuned state = tuned(system); !system.tunedOwnProfiles().empty() ||
+       SysFsDriverPowerConfig::Config::ppdWithPrefix(state.ppdLines,false) != state.ppdLines ||
+       std::any_of(state.active.begin(),state.active.end(),[](const QString& name) { return name.startsWith(SysFsDriverPowerConfig::TUNED_PREFIX); }))
+    {
+        const auto        own      = system.tunedOwnProfiles();
+        const QStringList ppdLines = SysFsDriverPowerConfig::Config::ppdWithPrefix(state.ppdLines,false);
+        QStringList       active;
+        QStringList       steps;
+
+        for(const QString& name : state.active)
+        {
+            active << (name.startsWith(SysFsDriverPowerConfig::TUNED_PREFIX) ? name.mid(QString(SysFsDriverPowerConfig::TUNED_PREFIX).size()) : name);
+        }
+
+        if(ppdLines != state.ppdLines)
+        {
+            steps << QString("Use the profiles of tuned again in %1 (%2 removed)").arg(QString::fromStdString(state.ppdConf.string()),SysFsDriverPowerConfig::TUNED_PREFIX)
+                  << "Restart tuned-ppd (systemctl try-restart tuned-ppd)";
+        }
+
+        if(active != state.active)
+        {
+            steps << QString("Switch tuned to %1 (tuned-adm profile %1)").arg(active.join(' '));
+        }
+
+        for(const auto& directory : own)
+        {
+            steps << QString("Remove %1").arg(QString::fromStdString(directory.string()));
+        }
+
+        steps << "tuned changes the power settings of the CPU and the power mode again";
+
+        Undo undo;
+
+        undo.title = "tuned uses its profiles without the power settings of the toolkit (profiles of the toolkit)";
+        undo.steps = steps;
+        undo.apply = [system,state,ppdLines,active,own](QString& error) {
+            if(ppdLines != state.ppdLines && (!system.writeFile(state.ppdConf,ppdLines,error) || !system.systemctl({ "try-restart", "tuned-ppd.service" },error)))
+            {
+                return false;
+            }
+
+            if(active != state.active && state.running && !system.run("tuned-adm",QStringList{ "profile" } + active,error))
+            {
+                return false;
+            }
+
+            for(const auto& directory : own)
+            {
+                std::error_code removed;
+
+                if(!system.removeFile(directory / "tuned.conf",error))
+                {
+                    return false;
+                }
+
+                std::filesystem::remove(directory,removed);
+            }
+
+            return true;
+        };
+
+        result["profiles:tuned"] = undo;
     }
 
     // The drop-in of TLP (the fix of tlp): TLP sets them again (tlp start when it is installed)
@@ -663,6 +898,41 @@ void SysFsDataProviderPowerConfig::checkTlp(legion::messages::PowerConfig& confi
     add(config,"tlp",WARNING,QString("%1 sets the power settings of the CPU").arg(name),detail,
         fixes.contains("tlp") ? "Let TLP keep its other power savings without them: the fix sets them empty in a drop-in of the toolkit."
                               : "Set the CPU_*, PLATFORM_PROFILE_*, INTEL_GPU_*_FREQ_* and PCIE_ASPM_* settings of /etc/tlp.conf to \"\", or stop TLP.",
+        fixes);
+}
+
+void SysFsDataProviderPowerConfig::checkTuned(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system,const Fixes& fixes)
+{
+    const Tuned state = tuned(system);
+
+    if(!state.running)
+    {
+        return;
+    }
+
+    QStringList found = { QString("active: %1").arg(state.active.isEmpty() ? QString("none") : state.active.join(' ')) };
+
+    if(!state.ppdConf.empty())
+    {
+        found << QString("%1: %2").arg(QString::fromStdString(state.ppdConf.string()),SysFsDriverPowerConfig::Config::ppdProfiles(state.ppdLines).join(", "));
+    }
+
+    if(state.notOwn.isEmpty())
+    {
+        add(config,"tuned",OK,"tuned leaves the power settings of the toolkit",
+            QString("Its profiles are the ones of the toolkit without the plugins cpu and acpi (the governor, the energy performance "
+                    "preference, the power mode).\n%1").arg(found.join('\n')),{},fixes);
+        return;
+    }
+
+    add(config,"tuned",WARNING,"tuned changes the energy performance preference, the governor and the power mode",
+        QString("Its profiles set the power settings of the CPU (the plugin cpu: energy_performance_preference, the governor) and the "
+                "power mode (the plugin acpi), also at every power profile of the desktop (tuned-ppd): they replace the settings of "
+                "the profiles of the toolkit.\n%1").arg(found.join('\n')),
+        fixes.contains("tuned") ? "Let tuned keep its other settings and the power profile of the desktop: the fix uses its profiles without "
+                                  "the plugins cpu and acpi (profiles of the toolkit which include them)."
+                                : "Use tuned profiles without the [cpu] and [acpi] settings (include= the profile, enabled=false), or stop tuned "
+                                  "(sudo systemctl disable --now tuned tuned-ppd).",
         fixes);
 }
 

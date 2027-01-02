@@ -56,6 +56,16 @@ public:
     // The unit of a service name (without a suffix: .service)
     static std::string unitName(const std::string& name);
 
+    /*
+     * A profile of tuned (tuned.conf): the profiles it includes and its instances of the plugins (name, plugin type:
+     * type= or the name of the section)
+     */
+    struct TunedProfile {
+        std::filesystem::path                    file;
+        QStringList                              includes;
+        std::vector<std::pair<QString,QString>>  instances;
+    };
+
     class Config {
     public:
         explicit Config(const SysFsDriver::DescriptorType& descriptor);
@@ -90,6 +100,27 @@ public:
          */
         std::filesystem::path              tlpDropIn() const;
         std::vector<std::filesystem::path> tlpAfterDropIn() const;
+
+        /*
+         * tuned: a profile by its name (the custom ones of /etc/tuned first, /etc/tuned/profiles and /etc/tuned/<name>
+         * of the older versions, then /usr/lib/tuned), nothing without it; the directory of the custom profiles of the
+         * installed version (/etc/tuned/profiles when the profiles of tuned are in /usr/lib/tuned/profiles), empty
+         * without tuned; the active profiles (/etc/tuned/active_profile, separated by spaces); its ppd.conf (tuned-ppd)
+         */
+        std::optional<TunedProfile> tunedProfile(const QString& name) const;
+        std::filesystem::path       tunedCustomProfiles() const;
+        QStringList                 tunedActive() const;
+        std::filesystem::path       tunedPpdConf() const;
+
+        // The tuned profiles of the toolkit (their directories: TUNED_PREFIX, the file with its MARKER)
+        std::vector<std::filesystem::path> tunedOwnProfiles() const;
+
+        /*
+         * The tuned profiles of ppd.conf (the values of its sections [profiles] and [battery]), and its lines with them
+         * with (prefixed) or without TUNED_PREFIX (the values prefixed once, the other lines kept)
+         */
+        static QStringList ppdProfiles(const QStringList& lines);
+        static QStringList ppdWithPrefix(const QStringList& lines,bool prefixed);
 
         // The lines of a file, a file of the toolkit (its MARKER)
         static QStringList lines(const std::filesystem::path& path);
@@ -127,6 +158,8 @@ public:
         const std::filesystem::path              m_changes;      // the record of the changes (CHANGES)
         const std::filesystem::path              m_tlpConf;      // /etc/tlp.conf
         const std::filesystem::path              m_tlpDropIns;   // /etc/tlp.d
+        const std::filesystem::path              m_tunedEtc;     // /etc/tuned
+        const std::filesystem::path              m_tunedLib;     // /usr/lib/tuned
 
         bool writeChanges(const std::vector<Change>& changes,QString& error) const;
     };
@@ -142,6 +175,9 @@ public:
 
     // The file of the drop-in of the toolkit in <name>.service.d, /etc/tlp.d
     static constexpr const char* DROP_IN = "90-lenovo-legion.conf";
+
+    // The tuned profiles of the toolkit: the name of the profile they include with it (lenovo-legion-balanced)
+    static constexpr const char* TUNED_PREFIX = "lenovo-legion-";
 
     // Every file of the toolkit has it (lenovo-legion-cleanup.sh removes only them)
     static constexpr const char* MARKER = "Lenovo Legion Linux Toolkit";

@@ -1653,6 +1653,8 @@ private slots:
         descriptor["changes"]        = root / "system-changes";
         descriptor["tlp_conf"]       = root / "tlp.conf";
         descriptor["tlp_d"]          = root / "tlp.d";
+        descriptor["tuned_etc"]      = root / "tuned-etc";
+        descriptor["tuned_lib"]      = root / "tuned-lib";
 
         std::filesystem::create_directories(root / "etc" / "graphical.target.wants");
         std::filesystem::create_directories(root / "lib");
@@ -1748,6 +1750,58 @@ private slots:
         QVERIFY(system.removeFile(system.tlpDropIn(),error));
         QVERIFY(!std::filesystem::exists(system.tlpDropIn()));
         QVERIFY(system.removeFile(system.tlpDropIn(),error));
+
+        // tuned: no tuned, no custom profiles
+        QVERIFY(system.tunedCustomProfiles().empty());
+
+        std::filesystem::create_directories(root / "tuned-lib" / "profiles" / "balanced");
+        std::filesystem::create_directories(root / "tuned-lib" / "profiles" / "balanced-battery");
+        std::filesystem::create_directories(root / "tuned-etc");
+        writeFile(root / "tuned-lib" / "profiles" / "balanced" / "tuned.conf",
+                  "[main]\nsummary=General\n\n[cpu]\ngovernor=conservative|powersave\n\n[acpi]\nplatform_profile=balanced\n\n"
+                  "[my_cpu]\nenergy_perf_bias=normal\ntype=cpu\n# [commented]\n[audio]\ntimeout=10\n");
+        writeFile(root / "tuned-lib" / "profiles" / "balanced-battery" / "tuned.conf","[main]\ninclude=balanced, other\n[cpu]\nboost=0\n");
+        writeFile(root / "tuned-etc" / "active_profile","balanced-battery\n");
+
+        // The custom profiles of the newer layout, a profile, its includes and its instances with their types
+        QCOMPARE(system.tunedCustomProfiles(),root / "tuned-etc" / "profiles");
+        QCOMPARE(system.tunedActive(),QStringList{ "balanced-battery" });
+        QVERIFY(!system.tunedProfile("missing").has_value());
+        QVERIFY(!system.tunedProfile("../balanced").has_value());
+
+        const auto balanced = system.tunedProfile("balanced");
+
+        QVERIFY(balanced.has_value());
+        QVERIFY(balanced->includes.isEmpty());
+        QCOMPARE(balanced->instances,(std::vector<std::pair<QString,QString>>{ { "cpu", "cpu" }, { "acpi", "acpi" }, { "my_cpu", "cpu" }, { "audio", "audio" } }));
+        QCOMPARE(system.tunedProfile("balanced-battery")->includes,(QStringList{ "balanced", "other" }));
+
+        // A custom profile of /etc takes precedence
+        std::filesystem::create_directories(root / "tuned-etc" / "profiles" / "balanced");
+        writeFile(root / "tuned-etc" / "profiles" / "balanced" / "tuned.conf","[main]\n");
+        QVERIFY(system.tunedProfile("balanced")->instances.empty());
+        std::filesystem::remove_all(root / "tuned-etc" / "profiles" / "balanced");
+
+        // The profiles of the toolkit: prefixed, with the marker
+        std::filesystem::create_directories(root / "tuned-etc" / "profiles" / "lenovo-legion-balanced");
+        std::filesystem::create_directories(root / "tuned-etc" / "profiles" / "lenovo-legion-foreign");
+        writeFile(root / "tuned-etc" / "profiles" / "lenovo-legion-balanced" / "tuned.conf",QByteArray("# ") + SysFsDriverPowerConfig::MARKER + "\n");
+        writeFile(root / "tuned-etc" / "profiles" / "lenovo-legion-foreign" / "tuned.conf","[main]\n");
+        QCOMPARE(system.tunedOwnProfiles(),(std::vector<std::filesystem::path>{ root / "tuned-etc" / "profiles" / "lenovo-legion-balanced" }));
+
+        // ppd.conf: the profiles of [profiles] and [battery], prefixed once and back, the other lines kept
+        const QStringList ppdConf = { "[main]", "default=balanced", "sysfs_acpi_monitor=true", "", "[profiles]", "# a comment",
+                                  "power-saver=powersave", "balanced = balanced  # default", "performance=throughput-performance",
+                                  "", "[battery]", "balanced=balanced-battery" };
+        const QStringList prefixed = SysFsDriverPowerConfig::Config::ppdWithPrefix(ppdConf,true);
+
+        QCOMPARE(SysFsDriverPowerConfig::Config::ppdProfiles(ppdConf),(QStringList{ "powersave", "balanced", "throughput-performance", "balanced-battery" }));
+        QCOMPARE(prefixed.at(1),QString("default=balanced"));
+        QCOMPARE(prefixed.at(6),QString("power-saver=lenovo-legion-powersave"));
+        QCOMPARE(prefixed.at(7),QString("balanced = lenovo-legion-balanced  # default"));
+        QCOMPARE(prefixed.at(11),QString("balanced=lenovo-legion-balanced-battery"));
+        QCOMPARE(SysFsDriverPowerConfig::Config::ppdWithPrefix(prefixed,true),prefixed);
+        QCOMPARE(SysFsDriverPowerConfig::Config::ppdWithPrefix(prefixed,false),ppdConf);
     }
 
     void processNames()

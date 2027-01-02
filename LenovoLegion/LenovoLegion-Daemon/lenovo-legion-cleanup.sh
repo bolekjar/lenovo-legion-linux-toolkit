@@ -4,9 +4,12 @@
 #  - services: the services the fixes of Power Configuration stopped (its record): the masked ones unmasked (the
 #              desktop starts them again when it needs them), the disabled ones stay disabled (told how to enable them:
 #              the user chose to stop them),
+#  - tuned:    tuned back on its own profiles (the fix of Power Configuration: the profiles of the toolkit which include
+#              them without the plugins cpu and acpi): ppd.conf without their prefix (tuned-ppd restarted), the active
+#              profile switched back, before the profiles are removed (files),
 #  - files:    the files the toolkit wrote (the fixes of Power Configuration: the drop-in of power-profiles-daemon with
-#              its CPU drivers blocked, the drop-in of TLP without the power settings of the toolkit) removed, what reads
-#              them told (the services restarted, the settings of TLP applied again),
+#              its CPU drivers blocked, the drop-in of TLP without the power settings of the toolkit, the tuned profiles
+#              of the toolkit) removed, what reads them told (the services restarted, the settings of TLP applied again),
 #  - firmware: the settings of the firmware which need the daemon set back to their default: the iGPU mode (iGPU only,
 #              Auto) to Default, without the daemon the firmware ejects a powered down dGPU, which the NVIDIA driver
 #              never finishes. The running daemon brings the dGPU back (the PCI bus scanned again, the runtime power
@@ -30,7 +33,7 @@ MARKER="Lenovo Legion Linux Toolkit"       # every file of the toolkit has it: a
 DAEMON=lenovo-legion-daemon.service
 
 # The steps in their order
-STEPS=(services files firmware)
+STEPS=(services tuned files firmware)
 
 # The record of the changes of the daemon ("<action> <unit>" per line) and its actions: "action|handler"
 CHANGES=/var/lib/lenovo-legion/system-changes
@@ -44,7 +47,14 @@ CHANGE_ACTIONS=(
 FILES=(
     "/etc/systemd/system/*.service.d/90-lenovo-legion.conf|systemd_drop_in"
     "/etc/tlp.d/90-lenovo-legion.conf|tlp"
+    "/etc/tuned/profiles/lenovo-legion-*/tuned.conf|tuned_profile"
+    "/etc/tuned/lenovo-legion-*/tuned.conf|tuned_profile"
 )
+
+# tuned: the prefix of the profiles of the toolkit, the files which name them
+TUNED_PREFIX=lenovo-legion-
+TUNED_PPD_CONF=/etc/tuned/ppd.conf
+TUNED_ACTIVE=/etc/tuned/active_profile
 
 # The settings of the firmware set back: "attribute|default|names of the values (from 0)|hook after the change"
 FIRMWARE_ATTRIBUTES=/sys/class/legion-firmware-attributes/legion-wmi-gamezone-0/attributes
@@ -142,6 +152,29 @@ step_services() {
     done < "$ROOT$CHANGES"
 }
 
+# --- Step tuned: tuned back on its own profiles ----------------------------------------------------------------------
+
+step_tuned() {
+    local mapping="^([[:space:]]*[A-Za-z0-9_-]+[[:space:]]*=[[:space:]]*)$TUNED_PREFIX"
+    local active
+
+    if [ -f "$ROOT$TUNED_PPD_CONF" ] && grep -Eq "$mapping" "$ROOT$TUNED_PPD_CONF"; then
+        run sed -i -E "s/$mapping/\\1/" "$ROOT$TUNED_PPD_CONF" && say "the profiles of tuned used again in $TUNED_PPD_CONF"
+        run systemctl try-restart tuned-ppd.service
+    fi
+
+    active="$(cat "$ROOT$TUNED_ACTIVE" 2>/dev/null)"
+
+    [[ " $active" == *" $TUNED_PREFIX"* ]] || return 0
+
+    # Without the prefix: running tuned switched, a stopped one starts with them
+    if systemctl is-active --quiet tuned.service; then
+        run tuned-adm profile ${active//$TUNED_PREFIX/} && say "tuned switched back to ${active//$TUNED_PREFIX/}"
+    else
+        write "$ROOT$TUNED_ACTIVE" "${active//$TUNED_PREFIX/}" && say "the active profile of tuned set back to ${active//$TUNED_PREFIX/}"
+    fi
+}
+
 # --- Step files: the files of the toolkit ----------------------------------------------------------------------------
 
 RESTART_UNITS=()
@@ -163,6 +196,11 @@ finish_systemd_drop_in() {
     for unit in "${RESTART_UNITS[@]}"; do
         run systemctl try-restart "$unit" && say "restarted $unit (when running)"
     done
+}
+
+# A tuned profile of the toolkit: its directory
+removed_tuned_profile() {
+    run rmdir --ignore-fail-on-non-empty "$(dirname "$1")" 2>/dev/null
 }
 
 # The drop-in of TLP: its settings applied again (when TLP is installed)

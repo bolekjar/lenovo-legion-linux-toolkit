@@ -63,7 +63,9 @@ void SysFsDriverPowerConfig::init()
     m_descriptor["changes"] = CHANGES;
     m_descriptor["cpu"]     = "/sys/devices/system/cpu";
 
-    m_descriptor["tlp_conf"] = "/etc/tlp.conf";
+    m_descriptor["tlp_conf"]  = "/etc/tlp.conf";
+    m_descriptor["tuned_etc"] = "/etc/tuned";
+    m_descriptor["tuned_lib"] = "/usr/lib/tuned";
 
     if(std::filesystem::is_directory("/etc/tlp.d"))
     {
@@ -105,7 +107,9 @@ SysFsDriverPowerConfig::Config::Config(const SysFsDriver::DescriptorType& descri
     }()),
     m_changes(descriptor.value("changes")),
     m_tlpConf(descriptor.value("tlp_conf")),
-    m_tlpDropIns(descriptor.value("tlp_d"))
+    m_tlpDropIns(descriptor.value("tlp_d")),
+    m_tunedEtc(descriptor.value("tuned_etc")),
+    m_tunedLib(descriptor.value("tuned_lib"))
 {}
 
 std::string SysFsDriverPowerConfig::unitName(const std::string& name)
@@ -266,6 +270,204 @@ std::vector<std::filesystem::path> SysFsDriverPowerConfig::Config::tlpAfterDropI
     if(!m_tlpConf.empty() && std::filesystem::exists(m_tlpConf))
     {
         result.push_back(m_tlpConf);
+    }
+
+    return result;
+}
+
+std::optional<SysFsDriverPowerConfig::TunedProfile> SysFsDriverPowerConfig::Config::tunedProfile(const QString& name) const
+{
+    static const QRegularExpression SECTION("^\\s*\\[([^\\]]+)\\]\\s*$");
+    static const QRegularExpression OPTION("^\\s*([A-Za-z0-9_.-]+)\\s*=\\s*(.*?)\\s*$");
+
+    if(name.isEmpty() || name.contains('/'))
+    {
+        return std::nullopt;
+    }
+
+    for(const auto& directory : { m_tunedEtc / "profiles", m_tunedEtc, m_tunedLib / "profiles", m_tunedLib })
+    {
+        const auto file = directory / name.toStdString() / "tuned.conf";
+
+        if(directory.empty() || !std::filesystem::is_regular_file(file))
+        {
+            continue;
+        }
+
+        TunedProfile profile   { file, {}, {} };
+        QString      section;
+        QString      type;
+
+        // An instance is complete at the next section (its type= may come after other options)
+        auto close = [&profile,&section,&type] {
+            if(!section.isEmpty() && section != "main")
+            {
+                profile.instances.emplace_back(section,type.isEmpty() ? section : type);
+            }
+        };
+
+        for(const QString& line : lines(file))
+        {
+            if(line.trimmed().startsWith('#'))
+            {
+                continue;
+            }
+
+            if(const auto match = SECTION.match(line); match.hasMatch())
+            {
+                close();
+                section = match.captured(1).trimmed();
+                type.clear();
+            }
+            else if(const auto option = OPTION.match(line); option.hasMatch())
+            {
+                if(section == "main" && option.captured(1) == "include")
+                {
+                    for(const QString& include : option.captured(2).split(',',Qt::SkipEmptyParts))
+                    {
+                        profile.includes << include.trimmed();
+                    }
+                }
+                else if(option.captured(1) == "type")
+                {
+                    type = option.captured(2);
+                }
+            }
+        }
+
+        close();
+        return profile;
+    }
+
+    return std::nullopt;
+}
+
+std::filesystem::path SysFsDriverPowerConfig::Config::tunedCustomProfiles() const
+{
+    if(m_tunedEtc.empty() || !std::filesystem::is_directory(m_tunedEtc))
+    {
+        return {};
+    }
+
+    return !m_tunedLib.empty() && std::filesystem::is_directory(m_tunedLib / "profiles") ? m_tunedEtc / "profiles" : m_tunedEtc;
+}
+
+QStringList SysFsDriverPowerConfig::Config::tunedActive() const
+{
+    return m_tunedEtc.empty() ? QStringList() : QString::fromUtf8(readFile(m_tunedEtc / "active_profile")).simplified().split(' ',Qt::SkipEmptyParts);
+}
+
+std::filesystem::path SysFsDriverPowerConfig::Config::tunedPpdConf() const
+{
+    return m_tunedEtc.empty() || !std::filesystem::exists(m_tunedEtc / "ppd.conf") ? std::filesystem::path() : m_tunedEtc / "ppd.conf";
+}
+
+std::vector<std::filesystem::path> SysFsDriverPowerConfig::Config::tunedOwnProfiles() const
+{
+    std::vector<std::filesystem::path> result;
+    std::error_code                    error;
+    const auto                         custom = tunedCustomProfiles();
+
+    if(custom.empty())
+    {
+        return result;
+    }
+
+    for(const auto& entry : std::filesystem::directory_iterator(custom,error))
+    {
+        if(entry.path().filename().string().starts_with(TUNED_PREFIX) && ownFile(entry.path() / "tuned.conf"))
+        {
+            result.push_back(entry.path());
+        }
+    }
+
+    std::sort(result.begin(),result.end());
+    return result;
+}
+
+namespace {
+
+// A line of ppd.conf: its section, a value of [profiles] or [battery] ("balanced = balanced-battery": the key part, the value, the rest)
+struct PpdLine {
+    bool    mapping = false;
+    QString key;
+    QString value;
+    QString rest;
+};
+
+std::vector<PpdLine> ppdLines(const QStringList& lines)
+{
+    static const QRegularExpression SECTION("^\\s*\\[([^\\]]+)\\]\\s*$");
+    static const QRegularExpression MAPPING("^(\\s*[A-Za-z0-9_-]+\\s*=\\s*)(\\S+)(.*)$");
+
+    std::vector<PpdLine> result;
+    QString              section;
+
+    for(const QString& line : lines)
+    {
+        PpdLine parsed;
+
+        if(const auto match = SECTION.match(line); match.hasMatch())
+        {
+            section = match.captured(1).trimmed();
+        }
+        else if(const auto mapping = MAPPING.match(line); mapping.hasMatch() && (section == "profiles" || section == "battery"))
+        {
+            parsed = { true, mapping.captured(1), mapping.captured(2), mapping.captured(3) };
+        }
+
+        if(!parsed.mapping)
+        {
+            parsed.rest = line;
+        }
+
+        result.push_back(parsed);
+    }
+
+    return result;
+}
+
+}
+
+QStringList SysFsDriverPowerConfig::Config::ppdProfiles(const QStringList& lines)
+{
+    QStringList result;
+
+    for(const auto& line : ppdLines(lines))
+    {
+        if(line.mapping)
+        {
+            result << line.value;
+        }
+    }
+
+    return result;
+}
+
+QStringList SysFsDriverPowerConfig::Config::ppdWithPrefix(const QStringList& lines,bool prefixed)
+{
+    QStringList result;
+
+    for(const auto& line : ppdLines(lines))
+    {
+        if(!line.mapping)
+        {
+            result << line.rest;
+            continue;
+        }
+
+        QString value = line.value;
+
+        if(prefixed && !value.startsWith(TUNED_PREFIX))
+        {
+            value.prepend(TUNED_PREFIX);
+        }
+        else if(!prefixed && value.startsWith(TUNED_PREFIX))
+        {
+            value.remove(0,QString(TUNED_PREFIX).size());
+        }
+
+        result << line.key + value + line.rest;
     }
 
     return result;

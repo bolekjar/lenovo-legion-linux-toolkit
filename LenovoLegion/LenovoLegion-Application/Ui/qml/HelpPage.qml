@@ -517,7 +517,9 @@ its profile, also when the exclusive power mode control refuses its power mode; 
 system76-power and others set it too. The group Power Configuration of CPU Power finds them; its Fix starts \
 power-profiles-daemon with its CPU drivers blocked (a drop-in of its service), then load the profile again. TLP keeps \
 running: its Fix sets its power settings of the CPU, the power mode, the iGPU frequency and PCIe ASPM empty in \
-/etc/tlp.d/90-lenovo-legion.conf (the settings of /etc/tlp.conf take precedence, the check lists them). The \
+/etc/tlp.d/90-lenovo-legion.conf (the settings of /etc/tlp.conf take precedence, the check lists them). tuned keeps \
+running too: its Fix uses tuned profiles of the toolkit (lenovo-legion-<profile>: the profile without its plugins \
+cpu and acpi) in /etc/tuned/ppd.conf and as the active profile. The \
 changes of its fixes are listed below the checks with their Undo. The notifications and the log of a profile left or kept name the programs it found (probably by ...).
 
 **The power limits, the voltage offsets or the fan curves are replaced**
@@ -556,8 +558,8 @@ Fn+Q), or switch the exclusive control off (Settings → Daemon) to let the desk
 - With the exclusive power mode control switched off tuned (Fedora) writes two power modes after every change, about \
 30 ms apart: the firmware runs the second one, its light (and the next mode of Fn+Q) stays at the first one. The mode \
 in the application is the real one (e.g. the light Performance, the GPU limited as in Balanced). Switch the exclusive \
-control on again (Settings → Daemon), or set `sysfs_acpi_monitor=false` in /etc/tuned/ppd.conf; choosing the power \
-mode again puts the light right.
+control on again (Settings → Daemon), or use the fix of tuned in Power Configuration (its profiles without the power \
+mode); choosing the power mode again puts the light right.
 
 **Reloading the kernel module: lenovo_legion is in use**
 
