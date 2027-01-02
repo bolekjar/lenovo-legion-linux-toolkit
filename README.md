@@ -640,14 +640,17 @@ profile, also when the exclusive power mode control refuses its power mode (it s
 tuned, TLP, tlp-pd, auto-cpufreq, system76-power and others set it too. The group **Power Configuration** of the CPU
 Power page finds them; its **Fix** starts power-profiles-daemon with its CPU drivers blocked (a drop-in
 `/etc/systemd/system/power-profiles-daemon.service.d/90-lenovo-legion.conf` with `--block-driver`, remove it to undo),
-then load the profile again. For the others it tells what to change in their configuration. The notifications and the
-log of a profile left or kept name the programs it found (*probably by ...*).
+then load the profile again. For tuned, TLP, tlp-pd and system76-power it tells what to change in their configuration,
+the programs which only change the settings of the toolkit (auto-cpufreq, auto-epp, watt, cpupower, thermald,
+throttled, intel-undervolt, legiond) its **Fix** stops (their services disabled, masked when the desktop starts them
+through D-Bus). The changes are recorded (`/var/lib/lenovo-legion/system-changes`) and listed below the checks with
+their **Undo**. The notifications and the log of a profile left or kept name the programs it found (*probably by ...*).
 
 **The power limits, the voltage offsets or the fan curves are replaced**
 thermald lowers the power limits of the CPU by its temperatures (and sets its own back when it stops), throttled
 rewrites the power limits, the TCC offset and the undervolt every few seconds, intel-undervolt writes the undervolt at
 the start, legiond of LenovoLegionLinux writes its fan curves at every change of the power mode and runs its undervolt
-and ryzenadj every 30 s. **Power Configuration** finds them; stop them to keep the settings of the toolkit.
+and ryzenadj every 30 s. **Power Configuration** finds them, its **Fix** stops them (**Undo** starts them again).
 
 **The governor changes to performance while a game runs**
 Feral GameMode sets the governor `performance` for the game (the energy performance preference is then `performance`
@@ -718,7 +721,8 @@ sudo rm -f /etc/modules-load.d/lenovo-legion.conf     # installed by versions be
 
 The packages undo the changes of the system which would stay without the toolkit (`lenovo-legion-cleanup.sh`, at the
 removal, not at an upgrade): the drop-ins of the toolkit (the fix of Power Configuration for power-profiles-daemon)
-are removed and their services restarted, and the iGPU mode of the firmware (iGPU only, Auto) is set back to Default
+are removed and their services restarted, the services masked by a fix are unmasked (the disabled ones stay disabled,
+the script tells how to enable them), and the iGPU mode of the firmware (iGPU only, Auto) is set back to Default
 (without the daemon the firmware would eject the discrete GPU, which the NVIDIA driver does not survive); the dGPU
 comes back, the NVIDIA services are started again. The fixes of GPU Configuration repair the system and stay.
 

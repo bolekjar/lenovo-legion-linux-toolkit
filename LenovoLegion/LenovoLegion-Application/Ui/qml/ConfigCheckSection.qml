@@ -2,7 +2,8 @@
 // Group of a check of the configuration of the system (GPU_CONFIG: for the discrete GPU, POWER_CONFIG: for the power
 // settings of the CPU): the problems (warning, conflict) with their explanation, the files and lines found, the advice
 // and the fix of the daemon (its steps confirmed first), the checks which are OK folded. The messages of the checks have
-// the same structure (checks: id, state, title, detail, advice, fix; the command apply_fixes).
+// the same structure (checks: id, state, title, detail, advice, fix; the command apply_fixes). The changes of the system
+// made by the fixes and still in effect (changes: id, title, undo; the command undo_changes) are listed with their undo.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -34,6 +35,19 @@ Section {
 
     // The problems the daemon can fix (the steps of the fix in check.fix)
     readonly property var fixable: problems.filter(check => (check.fix ?? []).length > 0)
+
+    // The changes of the system made by the fixes, still in effect (the steps of the undo in change.undo)
+    readonly property var changes: config.available ? (config.data("changes", config.revision) ?? []) : []
+
+    // Confirmation of an undo: what it does step by step, then the command of the daemon
+    function confirmUndo(change) {
+        fixConfirm.ask("Undo: " + change.title,
+                       "The daemon changes the configuration of the system back:\n\n" + (change.undo ?? []).map(step => "• " + step).join("\n"),
+                       "Undo", false,
+                       () => {
+                           config.sendCommand({ "undo_changes": [change.id] }, () => config.reload())
+                       })
+    }
 
     // Confirmation of the fixes: what they do step by step, then the command of the daemon
     function confirmFixes(checks) {
@@ -174,6 +188,44 @@ Section {
                         delay: 500
                         text: (problem.modelData.fix ?? []).join("\n")
                     }
+                }
+            }
+        }
+    }
+
+    // The changes made by the fixes with their undo
+    Label {
+        Layout.topMargin: 4
+        visible: root.changes.length > 0
+        text: "Changes made by the toolkit:"
+        font.pixelSize: theme.fontPixelSize - 1
+        color: theme.disabledText
+    }
+
+    Repeater {
+        model: root.changes
+
+        delegate: RowLayout {
+            required property var modelData
+
+            Layout.fillWidth: true
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                text: "↺ " + (modelData.title ?? "")
+                wrapMode: Text.Wrap
+                font.pixelSize: theme.fontPixelSize - 1
+            }
+
+            ThemedButton {
+                text: "Undo…"
+                onClicked: root.confirmUndo(modelData)
+
+                ThemedToolTip {
+                    visible: parent.hovered
+                    delay: 500
+                    text: (modelData.undo ?? []).join("\n")
                 }
             }
         }

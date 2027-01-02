@@ -23,7 +23,9 @@ namespace LenovoLegionDaemon::Kit {
  * Check of the configuration of the system for the power settings of the CPU: the other programs which change what the
  * toolkit sets and its profiles keep (power-profiles-daemon writes the EPP by its CPU driver, tuned, TLP, thermald,
  * throttled, legiond, ...), a check of every program found (OK, warning, conflict) with its explanation, advice and
- * the steps of its fix. The command (PowerConfigCommand) applies the fixes chosen by the user (confirmed in the GUI).
+ * the steps of its fix. The command (PowerConfigCommand) applies the fixes chosen by the user (confirmed in the GUI)
+ * and undoes the changes of the fixes still in effect (the services stopped, recorded by the driver; the drop-in of
+ * power-profiles-daemon).
  */
 class SysFsDataProviderPowerConfig : public SysFsDataProvider
 {
@@ -48,13 +50,21 @@ private:
 
     using Fixes = std::map<std::string,Fix>;
 
+    // An undo of a change recorded by a fix (PowerConfig.Change): what was changed
+    struct Undo : Fix {
+        QString title;
+    };
+
+    using Undos = std::map<std::string,Undo>;
+
     Fixes fixes(const SysFsDriverPowerConfig::Config& system) const;
+    Undos undos(const SysFsDriverPowerConfig::Config& system) const;
 
     static void add(legion::messages::PowerConfig& config,const char* id,State state,const QString& title,const QString& detail,
                     const QString& advice,const Fixes& fixes);
 
     static void checkPowerProfilesDaemon(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system,const Fixes& fixes);
-    static void checkOthers(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system);
+    static void checkOthers(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system,const Fixes& fixes);
 };
 
 }

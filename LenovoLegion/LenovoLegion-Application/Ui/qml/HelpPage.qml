@@ -515,15 +515,16 @@ bring the rest of the profile back) or to set the previous mode. Change the sett
 - Another program sets it: power-profiles-daemon with its CPU driver (intel_pstate, amd_pstate) writes the EPP of \
 its profile, also when the exclusive power mode control refuses its power mode; tuned, TLP, tlp-pd, auto-cpufreq, \
 system76-power and others set it too. The group Power Configuration of CPU Power finds them; its Fix starts \
-power-profiles-daemon with its CPU drivers blocked (a drop-in of its service, remove it to undo), then load the \
-profile again. The notifications and the log of a profile left or kept name the programs it found (probably by ...).
+power-profiles-daemon with its CPU drivers blocked (a drop-in of its service), then load the profile again. The \
+changes of its fixes are listed below the checks with their Undo. The notifications and the log of a profile left or kept name the programs it found (probably by ...).
 
 **The power limits, the voltage offsets or the fan curves are replaced**
 
 - thermald lowers the power limits of the CPU by its temperatures, throttled rewrites the power limits, the TCC offset \
 and the undervolt every few seconds, intel-undervolt writes the undervolt at the start, legiond (LenovoLegionLinux) \
 writes its fan curves at every change of the power mode and runs its undervolt and ryzenadj every 30 s. Power \
-Configuration finds them; stop them to keep the settings of the toolkit.
+Configuration finds them, its Fix stops them (also auto-cpufreq, auto-epp, watt, cpupower): the services are \
+disabled and recorded, Undo enables them again.
 
 **The governor changes to performance while a game runs**
 

@@ -248,9 +248,18 @@ message GpuConfig
         repeated string fix    = 6;     // what the fix of the daemon does, step by step (GpuConfigCommand), none without a fix
     }
 
+    // A change of the system made by a fix which can be undone: none, the fixes repair the system (the same structure as
+    // PowerConfig.Change, the same check group in the GUI)
+    message Change {
+        optional string id    = 1;
+        optional string title = 2;
+        repeated string undo  = 3;
+    }
+
     // The check ran (the NVIDIA driver is installed)
-    optional bool  checked = 1 [(legion.ui.field) = { widget: HIDDEN }];
-    repeated Check checks  = 2 [(legion.ui.field) = { widget: HIDDEN }];
+    optional bool   checked = 1 [(legion.ui.field) = { widget: HIDDEN }];
+    repeated Check  checks  = 2 [(legion.ui.field) = { widget: HIDDEN }];
+    repeated Change changes = 3 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
 /*

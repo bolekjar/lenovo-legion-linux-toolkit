@@ -1,6 +1,9 @@
 #!/bin/bash
 # Undo of the changes of the system which stay after Lenovo Legion Linux Toolkit is removed, run by the packages at
 # the removal (not at an upgrade) while the daemon and the kernel modules still run:
+#  - services: the services the fixes of Power Configuration stopped (its record): the masked ones unmasked (the
+#              desktop starts them again when it needs them), the disabled ones stay disabled (told how to enable them:
+#              the user chose to stop them),
 #  - files:    the files the toolkit wrote (its drop-ins: power-profiles-daemon with its CPU drivers blocked, the fix of
 #              Power Configuration) removed, what reads them told (the services restarted),
 #  - firmware: the settings of the firmware which need the daemon set back to their default: the iGPU mode (iGPU only,
@@ -14,7 +17,8 @@
 #
 # Extending: a file the toolkit writes is a line of FILES (with the handler of its kind: removed_<kind> for every file,
 # finish_<kind> once after them), a setting of the firmware a line of FIRMWARE (with its after_<name> hook), anything
-# else a new step: a function step_<name> and its name in STEPS.
+# else a new step: a function step_<name> and its name in STEPS. An action of the record of the changes is a line of
+# CHANGE_ACTIONS (with its handler undo_<handler>).
 
 set -u
 
@@ -25,7 +29,15 @@ MARKER="Lenovo Legion Linux Toolkit"       # every file of the toolkit has it: a
 DAEMON=lenovo-legion-daemon.service
 
 # The steps in their order
-STEPS=(files firmware)
+STEPS=(services files firmware)
+
+# The record of the changes of the daemon ("<action> <unit>" per line) and its actions: "action|handler"
+CHANGES=/var/lib/lenovo-legion/system-changes
+CHANGE_ACTIONS=(
+    "masked|unmask"
+    "disabled|tell_enable"
+    "stopped|tell_start"
+)
 
 # The files the toolkit writes: "glob|kind"
 FILES=(
@@ -94,6 +106,38 @@ value_name() {
     [[ "$1" =~ ^[0-9]+$ ]] || { echo "$1"; return; }
 
     echo "${names[$1]:-$1}"
+}
+
+# --- Step services: the services stopped by the fixes ----------------------------------------------------------------
+
+undo_unmask() {
+    run systemctl unmask "$1" && say "unmasked $1"
+}
+
+undo_tell_enable() {
+    say "kept $1 disabled (enable it again: sudo systemctl enable --now $1)"
+}
+
+undo_tell_start() {
+    say "kept $1 stopped (start it again: sudo systemctl start $1)"
+}
+
+step_services() {
+    local action unit entry name handler
+
+    [ -f "$ROOT$CHANGES" ] || return 0
+
+    while read -r action unit; do
+        [ -n "$unit" ] && [[ "$action" != \#* ]] || continue
+
+        for entry in "${CHANGE_ACTIONS[@]}"; do
+            IFS='|' read -r name handler <<< "$entry"
+
+            if [ "$action" = "$name" ]; then
+                "undo_$handler" "$unit"
+            fi
+        done
+    done < "$ROOT$CHANGES"
 }
 
 # --- Step files: the files of the toolkit ----------------------------------------------------------------------------

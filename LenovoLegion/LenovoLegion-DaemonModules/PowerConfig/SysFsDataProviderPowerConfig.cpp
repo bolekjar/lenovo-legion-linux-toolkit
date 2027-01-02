@@ -42,40 +42,49 @@ bool blocked(const QStringList& arguments,const std::string& driver)
 }
 
 /*
- * Other programs which change what the toolkit sets (no fix: their configuration is the user's): their units (a service
- * with its program, a timer without it), found when one runs or, if enabled is enough, is only enabled (TLP runs once
- * at the start and on a change of the power source, intel-undervolt once at the start, a timer starts its service);
- * a conflict when they change it always, a warning when their configuration decides
+ * Other programs which change what the toolkit sets: their units (a service with its program, a timer without it),
+ * found when one runs or, if enabled is enough, is only enabled (TLP runs once at the start and on a change of the power
+ * source, intel-undervolt once at the start, a timer starts its service); a conflict when they change it always, a
+ * warning when their configuration decides. A fix stops the units found (recorded, Undo starts them again): the
+ * programs which only change the settings of the toolkit; none for the ones whose configuration is the user's (tuned,
+ * TLP) or which the desktop needs (system76-power).
  */
 struct Unit {
-    const char* name;      // the unit (without .service)
-    const char* program;   // its process, none for a timer or a oneshot service
+    const char* name;            // the unit (without .service)
+    const char* program;         // its process, none for a timer or a oneshot service
+    bool        mask = false;    // started by D-Bus (the power profiles of the desktop): a fix masks it, disabled it would start again
 };
+
+constexpr bool ENABLED = true;   // found when only enabled
+constexpr bool RUNNING = false;  // found when it runs
+constexpr bool FIX     = true;
+constexpr bool NO_FIX  = false;
 
 struct Other {
     const char*                         id;
     legion::messages::PowerConfig_State state;
     std::vector<Unit>                   units;
     bool                                enabledIsEnough;
+    bool                                fix;
     const char*                         title;
     const char*                         detail;
     const char*                         advice;
 };
 
 const std::vector<Other> OTHERS = {
-    { "tuned", WARNING, { { "tuned", "tuned" } }, false,
+    { "tuned", WARNING, { { "tuned", "tuned" } }, RUNNING, NO_FIX,
       "tuned may change the energy performance preference, the governor and the power mode",
       "The profile of tuned sets the power settings of the CPU (e.g. energy_performance_preference, the governor) and "
       "tuned-ppd follows the power mode (sysfs_acpi_monitor): they replace the settings of the profiles of the toolkit.",
       "Keep the exclusive power mode control on; set sysfs_acpi_monitor=false in /etc/tuned/ppd.conf and use a tuned "
       "profile without the [cpu] settings, or stop tuned (sudo systemctl disable --now tuned tuned-ppd)." },
-    { "tlp", WARNING, { { "tlp", "tlp" } }, true,
+    { "tlp", WARNING, { { "tlp", "tlp" } }, ENABLED, NO_FIX,
       "TLP sets the power settings of the CPU",
       "At the start and on every change of the power source TLP sets the governor, the energy performance preference "
       "and the turbo (CPU_SCALING_GOVERNOR_*, CPU_ENERGY_PERF_POLICY_*, CPU_BOOST_* of /etc/tlp.conf): they replace "
       "the settings of the profiles of the toolkit.",
       "Leave the CPU_* settings of /etc/tlp.conf unset, or stop TLP (sudo systemctl disable --now tlp)." },
-    { "tlp-pd", WARNING, { { "tlp-pd", "tlp-pd" } }, false,
+    { "tlp-pd", WARNING, { { "tlp-pd", "tlp-pd", true } }, RUNNING, NO_FIX,
       "tlp-pd switches the power settings of the CPU with its power profile",
       "tlp-pd takes the place of power-profiles-daemon (the power profile of the desktop): on every change of its "
       "profile it sets the power mode (PLATFORM_PROFILE_ON_*, refused by the exclusive power mode control) and the "
@@ -83,61 +92,101 @@ const std::vector<Other> OTHERS = {
       "replace the settings of the profiles of the toolkit.",
       "Leave the CPU_* and PLATFORM_PROFILE_* settings of /etc/tlp.conf unset, or stop tlp-pd "
       "(sudo systemctl disable --now tlp-pd)." },
-    { "auto-cpufreq", CONFLICT, { { "auto-cpufreq", "auto-cpufreq" } }, false,
+    { "auto-cpufreq", CONFLICT, { { "auto-cpufreq", "auto-cpufreq" } }, RUNNING, FIX,
       "auto-cpufreq changes the power settings of the CPU all the time",
       "auto-cpufreq sets the governor, the energy performance preference and the turbo by the load and the power "
       "source: they replace the settings of the profiles of the toolkit.",
       "Stop auto-cpufreq (sudo systemctl disable --now auto-cpufreq) to let the toolkit set them." },
-    { "auto-epp", CONFLICT, { { "auto-epp", "auto-epp" } }, false,
+    { "auto-epp", CONFLICT, { { "auto-epp", "auto-epp" } }, RUNNING, FIX,
       "auto-epp changes the energy performance preference",
       "auto-epp sets the energy performance preference by the power source: it replaces the one of the profiles of the toolkit.",
       "Stop auto-epp (sudo systemctl disable --now auto-epp) to let the toolkit set it." },
-    { "watt", CONFLICT, { { "watt", "watt" }, { "superfreq", "superfreq" } }, false,
+    { "watt", CONFLICT, { { "watt", "watt" }, { "superfreq", "superfreq" } }, RUNNING, FIX,
       "watt changes the power settings of the CPU all the time",
       "watt (formerly superfreq) sets the governor, the energy performance preference, the turbo and the frequencies by "
       "the load and the power source: they replace the settings of the profiles of the toolkit.",
       "Stop watt (sudo systemctl disable --now watt) to let the toolkit set them." },
-    { "system76-power", CONFLICT, { { "system76-power", "system76-power" } }, false,
+    { "system76-power", CONFLICT, { { "system76-power", "system76-power", true } }, RUNNING, NO_FIX,
       "system76-power changes the power mode and the power settings of the CPU",
       "system76-power takes the place of power-profiles-daemon (the power profile of the desktop): it sets the power "
       "mode (refused by the exclusive power mode control) and the settings of intel_pstate (the performance range, "
       "the turbo) of its profile: they replace the settings of the profiles of the toolkit.",
       "Stop system76-power (sudo systemctl disable --now system76-power) and switch the power mode with the toolkit." },
-    { "laptop-mode-tools", WARNING, { { "laptop-mode", "" } }, true,
+    { "laptop-mode-tools", WARNING, { { "laptop-mode", "" } }, ENABLED, NO_FIX,
       "laptop-mode-tools may set the power settings of the CPU",
       "On every change of the power source laptop-mode-tools sets the governor and the frequencies of the CPU "
       "(CONTROL_CPU_FREQUENCY of /etc/laptop-mode/conf.d/cpufreq.conf): they replace the settings of the profiles of the toolkit.",
       "Set CONTROL_CPU_FREQUENCY=0 in /etc/laptop-mode/conf.d/cpufreq.conf, or stop laptop-mode-tools "
       "(sudo systemctl disable --now laptop-mode)." },
-    { "cpupower", WARNING, { { "cpupower", "" } }, true,
+    { "cpupower", WARNING, { { "cpupower", "" } }, ENABLED, FIX,
       "cpupower sets the power settings of the CPU at the start",
       "The service of cpupower sets the governor and the frequencies of /etc/default/cpupower (/etc/sysconfig/cpupower) "
       "at the start of the system: they may replace the settings of the profile loaded by the toolkit.",
       "Disable the service (sudo systemctl disable cpupower) and keep the settings in a profile of the toolkit." },
-    { "thermald", WARNING, { { "thermald", "thermald" } }, false,
+    { "thermald", WARNING, { { "thermald", "thermald" } }, RUNNING, FIX,
       "thermald may lower the power limits of the CPU",
       "thermald lowers the power limits of the CPU (RAPL PL1, PL2) by its temperatures and the thermal tables of the "
       "firmware, and sets its own ones back when it stops: they replace the power limits of the toolkit. The firmware of "
       "the notebook cools the CPU itself.",
       "Stop thermald (sudo systemctl disable --now thermald) to keep the power limits of the toolkit." },
-    { "throttled", CONFLICT, { { "throttled", "throttled.py" }, { "lenovo_fix", "lenovo_fix.py" } }, false,
+    { "throttled", CONFLICT, { { "throttled", "throttled.py" }, { "lenovo_fix", "lenovo_fix.py" } }, RUNNING, FIX,
       "throttled rewrites the power limits and the voltage offsets of the CPU",
       "Every few seconds throttled writes the power limits (PL1, PL2), the temperature target (TCC offset) and the "
       "undervolt of /etc/throttled.conf to the registers of the CPU (MSR, MCHBAR): they replace the CPU power and the "
       "voltage offsets of the toolkit.",
       "Stop throttled (sudo systemctl disable --now throttled) and set them with the toolkit." },
-    { "intel-undervolt", CONFLICT, { { "intel-undervolt", "" }, { "intel-undervolt-loop", "intel-undervolt" } }, true,
+    { "intel-undervolt", CONFLICT, { { "intel-undervolt", "" }, { "intel-undervolt-loop", "intel-undervolt" } }, ENABLED, FIX,
       "intel-undervolt sets the voltage offsets of the CPU",
       "intel-undervolt writes the undervolt (and the power limits, the TCC offset) of /etc/intel-undervolt.conf to the "
       "registers of the CPU (MSR) at the start and after the suspend: they replace the voltage offsets of the toolkit.",
       "Disable intel-undervolt (sudo systemctl disable --now intel-undervolt intel-undervolt-loop) and set them with the toolkit." },
-    { "legiond", CONFLICT, { { "legiond", "legiond" }, { "legiond-onresume", "" }, { "legiond-cpuset.timer", "" } }, true,
+    { "legiond", CONFLICT, { { "legiond", "legiond" }, { "legiond-onresume", "" }, { "legiond-cpuset.timer", "" } }, ENABLED, FIX,
       "legiond of LenovoLegionLinux changes the fan curves and the settings of the CPU",
       "On every change of the power mode and the power source legiond writes its fan curve presets, and its timer "
       "runs the undervolt and ryzenadj of /etc/legion_linux/legiond.ini every 30 s: they replace the fan curves, the "
       "voltage offsets and the power limits of the toolkit.",
       "Disable legiond (sudo systemctl disable --now legiond legiond-onresume legiond-cpuset.timer)." },
 };
+
+// A unit of another program found: running, or enabled when that is enough
+struct FoundUnit {
+    const Unit*                      unit;
+    SysFsDriverPowerConfig::Service  service;
+};
+
+std::vector<FoundUnit> foundUnits(const Other& other,const SysFsDriverPowerConfig::Config& system)
+{
+    std::vector<FoundUnit> result;
+
+    for(const Unit& unit : other.units)
+    {
+        const auto service = system.service(unit.name,unit.program);
+
+        if(service.m_running || (other.enabledIsEnough && service.m_enabled))
+        {
+            result.push_back({ &unit, service });
+        }
+    }
+
+    return result;
+}
+
+// The unit of the table (its program), none for another one
+const Unit* knownUnit(const std::string& unit)
+{
+    for(const Other& other : OTHERS)
+    {
+        for(const Unit& known : other.units)
+        {
+            if(SysFsDriverPowerConfig::unitName(known.name) == unit)
+            {
+                return &known;
+            }
+        }
+    }
+
+    return nullptr;
+}
 
 }
 
@@ -155,8 +204,23 @@ QByteArray SysFsDataProviderPowerConfig::serializeAndGetData()
 
         config.set_checked(true);
 
-        checkPowerProfilesDaemon(config,system,fixes(system));
-        checkOthers(config,system);
+        const Fixes fixes = this->fixes(system);
+
+        checkPowerProfilesDaemon(config,system,fixes);
+        checkOthers(config,system,fixes);
+
+        for(const auto& [id,undo] : undos(system))
+        {
+            auto* change = config.add_changes();
+
+            change->set_id(id);
+            change->set_title(undo.title.toStdString());
+
+            for(const QString& step : undo.steps)
+            {
+                change->add_undo(step.toStdString());
+            }
+        }
     }
 
     return serializeMessage(config);
@@ -168,31 +232,49 @@ QByteArray SysFsDataProviderPowerConfig::deserializeAndSetData(const QByteArray 
 
     LOG_T(__PRETTY_FUNCTION__);
 
-    if(command.apply_fixes_size() == 0 || !m_sysFsDriverManager->isLoaded(SysFsDriverPowerConfig::DRIVER_NAME))
+    if((command.apply_fixes_size() == 0 && command.undo_changes_size() == 0) || !m_sysFsDriverManager->isLoaded(SysFsDriverPowerConfig::DRIVER_NAME))
     {
         return {};
     }
 
-    // The fixes of the state now (the system may have changed since the GUI showed it): only the ones still possible
-    const auto  system   = m_sysFsDriverManager->view<SysFsDriverPowerConfig>();
-    const Fixes possible = fixes(system);
+    /*
+     * The fixes and the undos of the state now (the system may have changed since the GUI showed it): only the ones
+     * still possible
+     */
+    const auto  system = m_sysFsDriverManager->view<SysFsDriverPowerConfig>();
     QStringList errors;
 
-    for(const auto& id : command.apply_fixes())
-    {
-        const auto fix = possible.find(id);
-
-        if(fix == possible.end())
+    auto run = [&errors](const auto& ids,const auto& possible,const char* what) {
+        for(const auto& id : ids)
         {
-            continue;
+            const auto action = possible.find(id);
+
+            if(action == possible.end())
+            {
+                continue;
+            }
+
+            LOG_I(QString("Power configuration: %1 of %2: %3").arg(what,QString::fromStdString(id),action->second.steps.join("; ")));
+
+            if(QString error; !action->second.apply(error))
+            {
+                LOG_W(QString("Power configuration: %1 of %2 failed: %3").arg(what,QString::fromStdString(id),error));
+                errors << error;
+            }
         }
+    };
 
-        LOG_I(QString("Power configuration: fix of %1: %2").arg(QString::fromStdString(id),fix->second.steps.join("; ")));
+    run(command.apply_fixes(),fixes(system),"fix");
+    run(command.undo_changes(),undos(system),"undo");
 
-        if(QString error; !fix->second.apply(error))
+    // The record without the changes not in effect any more (the user enabled a service again himself)
+    const Undos inEffect = undos(system);
+
+    for(const auto& change : system.changes())
+    {
+        if(QString error; !inEffect.contains(change.action + ":" + change.unit) && !system.forget(change,error))
         {
-            LOG_W(QString("Power configuration: fix of %1 failed: %2").arg(QString::fromStdString(id),error));
-            errors << error;
+            LOG_W(QString("Power configuration: ").append(error));
         }
     }
 
@@ -242,6 +324,129 @@ SysFsDataProviderPowerConfig::Fixes SysFsDataProviderPowerConfig::fixes(const Sy
             [system,lines](QString& error) {
                 return system.writeDropIn(PPD,lines,error) && system.systemctl({ "restart", QString(PPD).append(".service") },error);
             } };
+    }
+
+    /*
+     * The other programs with a fix: their units found stopped (masked when D-Bus starts them, disabled when enabled)
+     * and recorded for the undo
+     */
+    for(const Other& other : OTHERS)
+    {
+        const auto found = foundUnits(other,system);
+
+        if(!other.fix || found.empty())
+        {
+            continue;
+        }
+
+        QStringList                                 steps;
+        std::vector<SysFsDriverPowerConfig::Change> changes;
+
+        for(const auto& [unit,service] : found)
+        {
+            const QString name = QString::fromStdString(SysFsDriverPowerConfig::unitName(unit->name));
+
+            if(unit->mask)
+            {
+                steps << QString("Stop and mask %1 (systemctl mask --now %1): the desktop can not start it again").arg(name);
+                changes.push_back({ SysFsDriverPowerConfig::MASKED, name.toStdString() });
+            }
+            else if(service.m_enabled)
+            {
+                steps << QString("Stop and disable %1 (systemctl disable --now %1)").arg(name);
+                changes.push_back({ SysFsDriverPowerConfig::DISABLED, name.toStdString() });
+            }
+            else
+            {
+                steps << QString("Stop %1 (systemctl stop %1)").arg(name);
+                changes.push_back({ SysFsDriverPowerConfig::STOPPED, name.toStdString() });
+            }
+        }
+
+        steps << "Undo of Power Configuration starts it again";
+
+        result[other.id] = { steps, [system,changes](QString& error) {
+            for(const auto& change : changes)
+            {
+                const QString     unit      = QString::fromStdString(change.unit);
+                const QStringList arguments = change.action == SysFsDriverPowerConfig::MASKED   ? QStringList{ "mask", "--now", unit } :
+                                              change.action == SysFsDriverPowerConfig::DISABLED ? QStringList{ "disable", "--now", unit } :
+                                                                                                  QStringList{ "stop", unit };
+
+                if(!system.systemctl(arguments,error) || !system.record(change,error))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        } };
+    }
+
+    return result;
+}
+
+SysFsDataProviderPowerConfig::Undos SysFsDataProviderPowerConfig::undos(const SysFsDriverPowerConfig::Config& system) const
+{
+    Undos result;
+
+    // The recorded changes still in effect (a service enabled or started again by the user is not undone)
+    for(const auto& change : system.changes())
+    {
+        const Unit*   known   = knownUnit(change.unit);
+        const auto    service = system.service(change.unit,known != nullptr ? known->program : "");
+        const QString unit    = QString::fromStdString(change.unit);
+        bool          inEffect;
+        Undo          undo;
+        QStringList   arguments;
+
+        if(change.action == SysFsDriverPowerConfig::MASKED)
+        {
+            inEffect   = system.masked(change.unit);
+            undo.title = QString("%1 masked").arg(unit);
+            undo.steps = { QString("Unmask %1 (systemctl unmask %1): the desktop starts it again when it needs it").arg(unit) };
+            arguments  = { "unmask", unit };
+        }
+        else if(change.action == SysFsDriverPowerConfig::DISABLED)
+        {
+            inEffect   = service.m_installed && !service.m_enabled;
+            undo.title = QString("%1 disabled").arg(unit);
+            undo.steps = { QString("Enable and start %1 (systemctl enable --now %1)").arg(unit) };
+            arguments  = { "enable", "--now", unit };
+        }
+        else
+        {
+            // Without its program (a oneshot service) it is not known whether it runs again
+            inEffect   = service.m_installed && (known == nullptr || *known->program == '\0' || !service.m_running);
+            undo.title = QString("%1 stopped").arg(unit);
+            undo.steps = { QString("Start %1 (systemctl start %1)").arg(unit) };
+            arguments  = { "start", unit };
+        }
+
+        if(!inEffect)
+        {
+            continue;
+        }
+
+        undo.apply = [system,change,arguments](QString& error) {
+            return system.systemctl(arguments,error) && system.forget(change,error);
+        };
+
+        result[change.action + ":" + change.unit] = undo;
+    }
+
+    // The drop-in of power-profiles-daemon (the fix of ppd-cpu-driver)
+    if(const auto dropIn = system.dropIn(PPD); !dropIn.empty())
+    {
+        result[std::string("drop-in:").append(PPD)] = {
+            { { QString("Remove %1").arg(QString::fromStdString(dropIn.string())),
+                "Reload the units of systemd (systemctl daemon-reload)",
+                "Restart power-profiles-daemon when it runs (systemctl try-restart power-profiles-daemon): it changes the "
+                "energy performance preference again" },
+              [system](QString& error) {
+                  return system.removeDropIn(PPD,error) && system.systemctl({ "try-restart", QString(PPD).append(".service") },error);
+              } },
+            "power-profiles-daemon runs with its CPU drivers blocked (a drop-in of the toolkit)" };
     }
 
     return result;
@@ -313,29 +518,20 @@ void SysFsDataProviderPowerConfig::checkPowerProfilesDaemon(legion::messages::Po
         fixes);
 }
 
-void SysFsDataProviderPowerConfig::checkOthers(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system)
+void SysFsDataProviderPowerConfig::checkOthers(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system,const Fixes& fixes)
 {
     for(const Other& other : OTHERS)
     {
         QStringList found;     // the units found: "legiond: running", "legiond-cpuset.timer: enabled"
 
-        for(const Unit& unit : other.units)
+        for(const auto& [unit,service] : foundUnits(other,system))
         {
-            const auto service = system.service(unit.name,unit.program);
-
-            if(service.m_running)
-            {
-                found << QString("%1: running").arg(unit.name);
-            }
-            else if(other.enabledIsEnough && service.m_enabled)
-            {
-                found << QString("%1: enabled").arg(unit.name);
-            }
+            found << QString("%1: %2").arg(unit->name,service.m_running ? "running" : "enabled");
         }
 
         if(!found.isEmpty())
         {
-            add(config,other.id,other.state,other.title,QString(other.detail).append('\n').append(found.join('\n')),other.advice,{});
+            add(config,other.id,other.state,other.title,QString(other.detail).append('\n').append(found.join('\n')),other.advice,fixes);
         }
     }
 }

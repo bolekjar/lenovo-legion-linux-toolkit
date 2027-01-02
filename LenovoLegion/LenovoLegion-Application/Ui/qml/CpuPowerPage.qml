@@ -30,7 +30,8 @@ SettingsPage {
     }
 
     // Check of the configuration of the system for the power settings of the CPU: other programs which change them
-    // (power-profiles-daemon writes the EPP, tuned, TLP, auto-cpufreq); read again every 10 s while shown
+    // (power-profiles-daemon writes the EPP, tuned, TLP, thermald, ...) and the changes of its fixes with their undo;
+    // read again every 10 s while shown
     ConfigCheckSection {
         title: "Power Configuration"
         checkType: "POWER_CONFIG"

@@ -142,8 +142,17 @@ message PowerConfig
         repeated string fix    = 6;     // what the fix of the daemon does, step by step (PowerConfigCommand), none without a fix
     }
 
-    optional bool  checked = 1 [(legion.ui.field) = { widget: HIDDEN }];
-    repeated Check checks  = 2 [(legion.ui.field) = { widget: HIDDEN }];
+    // A change of the system made by a fix of the toolkit which is still in effect (a service disabled, the drop-in of
+    // power-profiles-daemon), undone by the command (PowerConfigCommand.undo_changes)
+    message Change {
+        optional string id    = 1;     // "disabled:auto-cpufreq.service", "drop-in:power-profiles-daemon"
+        optional string title = 2;     // what was changed
+        repeated string undo  = 3;     // what the undo does, step by step
+    }
+
+    optional bool   checked = 1 [(legion.ui.field) = { widget: HIDDEN }];
+    repeated Check  checks  = 2 [(legion.ui.field) = { widget: HIDDEN }];
+    repeated Change changes = 3 [(legion.ui.field) = { widget: HIDDEN }];
 }
 
 /*
@@ -152,5 +161,6 @@ message PowerConfig
  */
 message PowerConfigCommand
 {
-    repeated string apply_fixes = 1;
+    repeated string apply_fixes  = 1;
+    repeated string undo_changes = 2;     // Change.id
 }

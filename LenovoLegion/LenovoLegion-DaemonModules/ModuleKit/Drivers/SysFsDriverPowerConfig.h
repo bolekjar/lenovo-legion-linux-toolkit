@@ -38,6 +38,24 @@ public:
         QStringList m_arguments;           // of the running process (without the program)
     };
 
+    /*
+     * A change of the system made by a fix of the toolkit, in its record (CHANGES, one "<action> <unit>" per line, read
+     * by lenovo-legion-cleanup.sh at the removal of the toolkit)
+     */
+    struct Change {
+        std::string action;    // DISABLED, STOPPED, MASKED
+        std::string unit;      // with its suffix (auto-cpufreq.service)
+
+        bool operator==(const Change&) const = default;
+    };
+
+    static constexpr const char* DISABLED = "disabled";   // was enabled: disabled and stopped (undo: enabled and started)
+    static constexpr const char* STOPPED  = "stopped";    // ran, not enabled: stopped (undo: started)
+    static constexpr const char* MASKED   = "masked";     // started by D-Bus: masked and stopped (undo: unmasked)
+
+    // The unit of a service name (without a suffix: .service)
+    static std::string unitName(const std::string& name);
+
     class Config {
     public:
         explicit Config(const SysFsDriver::DescriptorType& descriptor);
@@ -70,7 +88,19 @@ public:
          * systemctl
          */
         bool writeDropIn(const std::string& name,const QStringList& lines,QString& error) const;
+        bool removeDropIn(const std::string& name,QString& error) const;
         bool systemctl(const QStringList& arguments,QString& error) const;
+
+        // The unit masked (linked to /dev/null in /etc/systemd/system)
+        bool masked(const std::string& unit) const;
+
+        /*
+         * The record of the changes: read (the lines it does not know skipped), a change added once, removed (the
+         * record rewritten without it), false with the error
+         */
+        std::vector<Change> changes() const;
+        bool                record(const Change& change,QString& error) const;
+        bool                forget(const Change& change,QString& error) const;
 
     private:
 
@@ -78,6 +108,9 @@ public:
         const std::filesystem::path              m_cpu;          // /sys/devices/system/cpu
         const std::filesystem::path              m_systemdEtc;   // /etc/systemd/system (the services enabled, the drop-ins)
         const std::vector<std::filesystem::path> m_systemdUnits; // the unit directories of systemd, /etc first
+        const std::filesystem::path              m_changes;      // the record of the changes (CHANGES)
+
+        bool writeChanges(const std::vector<Change>& changes,QString& error) const;
     };
 
     using View = Config;
@@ -91,6 +124,9 @@ public:
 
     // The file of the drop-in of the toolkit in <name>.service.d
     static constexpr const char* DROP_IN = "90-lenovo-legion.conf";
+
+    // The record of the changes of the system (the data directory of the daemon, lenovo-legion-cleanup.sh reads it)
+    static constexpr const char* CHANGES = "/var/lib/lenovo-legion/system-changes";
 };
 
 }

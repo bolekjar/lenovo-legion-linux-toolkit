@@ -12,8 +12,10 @@
 
 #include <QFile>
 #include <QProcess>
+#include <QSaveFile>
 #include <QRegularExpression>
 
+#include <algorithm>
 #include <set>
 #include <system_error>
 
@@ -57,8 +59,9 @@ void SysFsDriverPowerConfig::init()
 
     clean();
 
-    m_descriptor["proc"] = m_path;
-    m_descriptor["cpu"]  = "/sys/devices/system/cpu";
+    m_descriptor["proc"]    = m_path;
+    m_descriptor["changes"] = CHANGES;
+    m_descriptor["cpu"]     = "/sys/devices/system/cpu";
 
     if(std::filesystem::is_directory("/etc/systemd/system"))
     {
@@ -92,13 +95,19 @@ SysFsDriverPowerConfig::Config::Config(const SysFsDriver::DescriptorType& descri
         }
 
         return result;
-    }())
+    }()),
+    m_changes(descriptor.value("changes"))
 {}
+
+std::string SysFsDriverPowerConfig::unitName(const std::string& name)
+{
+    return name.find('.') == std::string::npos ? name + ".service" : name;
+}
 
 SysFsDriverPowerConfig::Service SysFsDriverPowerConfig::Config::service(const std::string& name,const std::string& program) const
 {
     Service     result;
-    const auto  unit = name.find('.') == std::string::npos ? name + ".service" : name;
+    const auto  unit = unitName(name);
 
     for(const auto& directory : m_systemdUnits)
     {
@@ -263,6 +272,107 @@ bool SysFsDriverPowerConfig::Config::writeDropIn(const std::string& name,const Q
     LOG_I(QString("Power configuration: written ").append(file.fileName()));
 
     return systemctl({ "daemon-reload" },error);
+}
+
+bool SysFsDriverPowerConfig::Config::removeDropIn(const std::string& name,QString& error) const
+{
+    const auto      path = dropIn(name);
+    std::error_code removed;
+
+    if(path.empty())
+    {
+        return true;
+    }
+
+    if(!std::filesystem::remove(path,removed))
+    {
+        error = QString("%1 can not be removed: %2").arg(QString::fromStdString(path.string()),QString::fromStdString(removed.message()));
+        return false;
+    }
+
+    // Its directory when it is empty now (another drop-in of the administrator stays)
+    std::filesystem::remove(path.parent_path(),removed);
+
+    LOG_I(QString("Power configuration: removed ").append(QString::fromStdString(path.string())));
+
+    return systemctl({ "daemon-reload" },error);
+}
+
+bool SysFsDriverPowerConfig::Config::masked(const std::string& unit) const
+{
+    std::error_code error;
+
+    return !m_systemdEtc.empty() && std::filesystem::read_symlink(m_systemdEtc / unit,error) == "/dev/null";
+}
+
+std::vector<SysFsDriverPowerConfig::Change> SysFsDriverPowerConfig::Config::changes() const
+{
+    std::vector<Change> result;
+
+    if(m_changes.empty())
+    {
+        return result;
+    }
+
+    for(const QByteArray& line : readFile(m_changes).split('\n'))
+    {
+        const QList<QByteArray> fields = line.simplified().split(' ');
+
+        if(fields.size() == 2 && (fields[0] == DISABLED || fields[0] == STOPPED || fields[0] == MASKED))
+        {
+            result.push_back({ fields[0].toStdString(), fields[1].toStdString() });
+        }
+    }
+
+    return result;
+}
+
+bool SysFsDriverPowerConfig::Config::record(const Change& change,QString& error) const
+{
+    auto changes = this->changes();
+
+    if(std::find(changes.begin(),changes.end(),change) != changes.end())
+    {
+        return true;
+    }
+
+    changes.push_back(change);
+    return writeChanges(changes,error);
+}
+
+bool SysFsDriverPowerConfig::Config::forget(const Change& change,QString& error) const
+{
+    auto changes = this->changes();
+
+    std::erase(changes,change);
+    return writeChanges(changes,error);
+}
+
+bool SysFsDriverPowerConfig::Config::writeChanges(const std::vector<Change>& changes,QString& error) const
+{
+    if(m_changes.empty())
+    {
+        error = "The record of the changes of the system is not known";
+        return false;
+    }
+
+    QStringList lines = { "# The changes of the system made by the fixes of Lenovo Legion Linux Toolkit (Power Configuration),",
+                          "# undone there (Undo) or at the removal of the toolkit (lenovo-legion-cleanup.sh: the masked units)" };
+
+    for(const auto& change : changes)
+    {
+        lines << QString::fromStdString(change.action + " " + change.unit);
+    }
+
+    QSaveFile file(QString::fromStdString(m_changes.string()));
+
+    if(!file.open(QIODevice::WriteOnly) || file.write(lines.join('\n').append('\n').toUtf8()) < 0 || !file.commit())
+    {
+        error = QString("%1 can not be written: %2").arg(file.fileName(),file.errorString());
+        return false;
+    }
+
+    return true;
 }
 
 bool SysFsDriverPowerConfig::Config::systemctl(const QStringList& arguments,QString& error) const

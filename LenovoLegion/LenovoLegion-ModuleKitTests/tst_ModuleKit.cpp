@@ -1650,6 +1650,7 @@ private slots:
         descriptor["systemd_etc"]    = root / "etc";
         descriptor["systemd_units0"] = root / "etc";
         descriptor["systemd_units1"] = root / "lib";
+        descriptor["changes"]        = root / "system-changes";
 
         std::filesystem::create_directories(root / "etc" / "graphical.target.wants");
         std::filesystem::create_directories(root / "lib");
@@ -1701,6 +1702,31 @@ private slots:
         // The passive mode of intel_pstate has no EPP
         writeFile(root / "cpu" / "intel_pstate" / "status","passive\n");
         QVERIFY(system.eppDriver().empty());
+
+        // The record of the changes: a change added once, forgotten, the lines it does not know skipped
+        using Change = SysFsDriverPowerConfig::Change;
+
+        QCOMPARE(SysFsDriverPowerConfig::unitName("auto-cpufreq"),std::string("auto-cpufreq.service"));
+        QCOMPARE(SysFsDriverPowerConfig::unitName("legiond-cpuset.timer"),std::string("legiond-cpuset.timer"));
+        QVERIFY(system.changes().empty());
+
+        QString error;
+
+        QVERIFY(system.record({ SysFsDriverPowerConfig::DISABLED, "auto-cpufreq.service" },error));
+        QVERIFY(system.record({ SysFsDriverPowerConfig::MASKED, "tlp-pd.service" },error));
+        QVERIFY(system.record({ SysFsDriverPowerConfig::DISABLED, "auto-cpufreq.service" },error));
+        QCOMPARE(system.changes(),(std::vector<Change>{ { "disabled", "auto-cpufreq.service" }, { "masked", "tlp-pd.service" } }));
+
+        QVERIFY(system.forget({ SysFsDriverPowerConfig::DISABLED, "auto-cpufreq.service" },error));
+        QCOMPARE(system.changes(),(std::vector<Change>{ { "masked", "tlp-pd.service" } }));
+
+        writeFile(root / "system-changes",readFile(root / "system-changes") + "enabled foo.service\nbroken\n");
+        QCOMPARE(system.changes().size(),size_t(1));
+
+        // Masked: linked to /dev/null in /etc/systemd/system
+        QVERIFY(!system.masked("tlp-pd.service"));
+        std::filesystem::create_symlink("/dev/null",root / "etc" / "tlp-pd.service");
+        QVERIFY(system.masked("tlp-pd.service"));
     }
 
     void processNames()
