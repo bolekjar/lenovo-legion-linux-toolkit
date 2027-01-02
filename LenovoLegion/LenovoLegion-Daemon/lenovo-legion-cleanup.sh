@@ -4,8 +4,9 @@
 #  - services: the services the fixes of Power Configuration stopped (its record): the masked ones unmasked (the
 #              desktop starts them again when it needs them), the disabled ones stay disabled (told how to enable them:
 #              the user chose to stop them),
-#  - files:    the files the toolkit wrote (its drop-ins: power-profiles-daemon with its CPU drivers blocked, the fix of
-#              Power Configuration) removed, what reads them told (the services restarted),
+#  - files:    the files the toolkit wrote (the fixes of Power Configuration: the drop-in of power-profiles-daemon with
+#              its CPU drivers blocked, the drop-in of TLP without the power settings of the toolkit) removed, what reads
+#              them told (the services restarted, the settings of TLP applied again),
 #  - firmware: the settings of the firmware which need the daemon set back to their default: the iGPU mode (iGPU only,
 #              Auto) to Default, without the daemon the firmware ejects a powered down dGPU, which the NVIDIA driver
 #              never finishes. The running daemon brings the dGPU back (the PCI bus scanned again, the runtime power
@@ -42,6 +43,7 @@ CHANGE_ACTIONS=(
 # The files the toolkit writes: "glob|kind"
 FILES=(
     "/etc/systemd/system/*.service.d/90-lenovo-legion.conf|systemd_drop_in"
+    "/etc/tlp.d/90-lenovo-legion.conf|tlp"
 )
 
 # The settings of the firmware set back: "attribute|default|names of the values (from 0)|hook after the change"
@@ -161,6 +163,17 @@ finish_systemd_drop_in() {
     for unit in "${RESTART_UNITS[@]}"; do
         run systemctl try-restart "$unit" && say "restarted $unit (when running)"
     done
+}
+
+# The drop-in of TLP: its settings applied again (when TLP is installed)
+removed_tlp() {
+    :
+}
+
+finish_tlp() {
+    if command -v tlp > /dev/null; then
+        run tlp start > /dev/null && say "applied the settings of TLP again (tlp start)"
+    fi
 }
 
 step_files() {

@@ -64,6 +64,7 @@ private:
                     const QString& advice,const Fixes& fixes);
 
     static void checkPowerProfilesDaemon(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system,const Fixes& fixes);
+    static void checkTlp(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system,const Fixes& fixes);
     static void checkOthers(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system,const Fixes& fixes);
 };
 

@@ -515,7 +515,9 @@ bring the rest of the profile back) or to set the previous mode. Change the sett
 - Another program sets it: power-profiles-daemon with its CPU driver (intel_pstate, amd_pstate) writes the EPP of \
 its profile, also when the exclusive power mode control refuses its power mode; tuned, TLP, tlp-pd, auto-cpufreq, \
 system76-power and others set it too. The group Power Configuration of CPU Power finds them; its Fix starts \
-power-profiles-daemon with its CPU drivers blocked (a drop-in of its service), then load the profile again. The \
+power-profiles-daemon with its CPU drivers blocked (a drop-in of its service), then load the profile again. TLP keeps \
+running: its Fix sets its power settings of the CPU, the power mode, the iGPU frequency and PCIe ASPM empty in \
+/etc/tlp.d/90-lenovo-legion.conf (the settings of /etc/tlp.conf take precedence, the check lists them). The \
 changes of its fixes are listed below the checks with their Undo. The notifications and the log of a profile left or kept name the programs it found (probably by ...).
 
 **The power limits, the voltage offsets or the fan curves are replaced**

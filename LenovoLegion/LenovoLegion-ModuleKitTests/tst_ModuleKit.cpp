@@ -1651,6 +1651,8 @@ private slots:
         descriptor["systemd_units0"] = root / "etc";
         descriptor["systemd_units1"] = root / "lib";
         descriptor["changes"]        = root / "system-changes";
+        descriptor["tlp_conf"]       = root / "tlp.conf";
+        descriptor["tlp_d"]          = root / "tlp.d";
 
         std::filesystem::create_directories(root / "etc" / "graphical.target.wants");
         std::filesystem::create_directories(root / "lib");
@@ -1727,6 +1729,25 @@ private slots:
         QVERIFY(!system.masked("tlp-pd.service"));
         std::filesystem::create_symlink("/dev/null",root / "etc" / "tlp-pd.service");
         QVERIFY(system.masked("tlp-pd.service"));
+
+        // TLP: its drop-in, the files read after it (the drop-ins sorted after it, tlp.conf last)
+        std::filesystem::create_directories(root / "tlp.d");
+        writeFile(root / "tlp.d" / "00-vendor.conf","CPU_BOOST_ON_AC=0\n");
+        writeFile(root / "tlp.d" / "99-user.conf","CPU_BOOST_ON_AC=1\n");
+        writeFile(root / "tlp.conf","TLP_ENABLE=1\n");
+
+        QCOMPARE(system.tlpDropIn(),root / "tlp.d" / SysFsDriverPowerConfig::DROP_IN);
+        QCOMPARE(system.tlpAfterDropIn(),(std::vector<std::filesystem::path>{ root / "tlp.d" / "99-user.conf", root / "tlp.conf" }));
+
+        // A file of the toolkit: written readable by all, its marker, removed
+        QVERIFY(system.writeFile(system.tlpDropIn(),{ QString("# ").append(SysFsDriverPowerConfig::MARKER), "CPU_BOOST_ON_AC=\"\"" },error));
+        QVERIFY(SysFsDriverPowerConfig::Config::ownFile(system.tlpDropIn()));
+        QVERIFY(!SysFsDriverPowerConfig::Config::ownFile(root / "tlp.conf"));
+        QCOMPARE(std::filesystem::status(system.tlpDropIn()).permissions() & std::filesystem::perms::others_read,std::filesystem::perms::others_read);
+        QCOMPARE(SysFsDriverPowerConfig::Config::lines(system.tlpDropIn()).at(1),QString("CPU_BOOST_ON_AC=\"\""));
+        QVERIFY(system.removeFile(system.tlpDropIn(),error));
+        QVERIFY(!std::filesystem::exists(system.tlpDropIn()));
+        QVERIFY(system.removeFile(system.tlpDropIn(),error));
     }
 
     void processNames()

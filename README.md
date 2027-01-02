@@ -640,8 +640,10 @@ profile, also when the exclusive power mode control refuses its power mode (it s
 tuned, TLP, tlp-pd, auto-cpufreq, system76-power and others set it too. The group **Power Configuration** of the CPU
 Power page finds them; its **Fix** starts power-profiles-daemon with its CPU drivers blocked (a drop-in
 `/etc/systemd/system/power-profiles-daemon.service.d/90-lenovo-legion.conf` with `--block-driver`, remove it to undo),
-then load the profile again. For tuned, TLP, tlp-pd and system76-power it tells what to change in their configuration,
-the programs which only change the settings of the toolkit (auto-cpufreq, auto-epp, watt, cpupower, thermald,
+then load the profile again. TLP (also with tlp-pd) keeps running with its other power savings: its **Fix** writes
+`/etc/tlp.d/90-lenovo-legion.conf` with the settings of the CPU, the power mode, the iGPU frequency and PCIe ASPM
+empty (`CPU_BOOST_ON_AC=""`, ...; settings of `/etc/tlp.conf` take precedence, the check lists them). For tuned and
+system76-power it tells what to change in their configuration, the programs which only change the settings of the toolkit (auto-cpufreq, auto-epp, watt, cpupower, thermald,
 throttled, intel-undervolt, legiond) its **Fix** stops (their services disabled, masked when the desktop starts them
 through D-Bus). The changes are recorded (`/var/lib/lenovo-legion/system-changes`) and listed below the checks with
 their **Undo**. The notifications and the log of a profile left or kept name the programs it found (*probably by ...*).
@@ -720,8 +722,8 @@ sudo rm -f /etc/modules-load.d/lenovo-legion.conf     # installed by versions be
 ```
 
 The packages undo the changes of the system which would stay without the toolkit (`lenovo-legion-cleanup.sh`, at the
-removal, not at an upgrade): the drop-ins of the toolkit (the fix of Power Configuration for power-profiles-daemon)
-are removed and their services restarted, the services masked by a fix are unmasked (the disabled ones stay disabled,
+removal, not at an upgrade): the drop-ins of the toolkit (the fixes of Power Configuration for power-profiles-daemon
+and TLP) are removed and their services restarted (the settings of TLP applied again), the services masked by a fix are unmasked (the disabled ones stay disabled,
 the script tells how to enable them), and the iGPU mode of the firmware (iGPU only, Auto) is set back to Default
 (without the daemon the firmware would eject the discrete GPU, which the NVIDIA driver does not survive); the dGPU
 comes back, the NVIDIA services are started again. The fixes of GPU Configuration repair the system and stay.

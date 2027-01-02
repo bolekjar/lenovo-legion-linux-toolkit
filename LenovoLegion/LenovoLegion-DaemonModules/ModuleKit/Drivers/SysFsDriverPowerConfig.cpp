@@ -63,6 +63,13 @@ void SysFsDriverPowerConfig::init()
     m_descriptor["changes"] = CHANGES;
     m_descriptor["cpu"]     = "/sys/devices/system/cpu";
 
+    m_descriptor["tlp_conf"] = "/etc/tlp.conf";
+
+    if(std::filesystem::is_directory("/etc/tlp.d"))
+    {
+        m_descriptor["tlp_d"] = "/etc/tlp.d";
+    }
+
     if(std::filesystem::is_directory("/etc/systemd/system"))
     {
         m_descriptor["systemd_etc"] = "/etc/systemd/system";
@@ -96,7 +103,9 @@ SysFsDriverPowerConfig::Config::Config(const SysFsDriver::DescriptorType& descri
 
         return result;
     }()),
-    m_changes(descriptor.value("changes"))
+    m_changes(descriptor.value("changes")),
+    m_tlpConf(descriptor.value("tlp_conf")),
+    m_tlpDropIns(descriptor.value("tlp_d"))
 {}
 
 std::string SysFsDriverPowerConfig::unitName(const std::string& name)
@@ -229,20 +238,57 @@ QStringList SysFsDriverPowerConfig::Config::dropInLines(const std::string& name)
     return path.empty() ? QStringList() : QString::fromUtf8(readFile(path)).split('\n',Qt::SkipEmptyParts);
 }
 
-bool SysFsDriverPowerConfig::Config::writeDropIn(const std::string& name,const QStringList& lines,QString& error) const
+std::filesystem::path SysFsDriverPowerConfig::Config::tlpDropIn() const
 {
-    if(m_systemdEtc.empty())
+    return m_tlpDropIns.empty() ? std::filesystem::path() : m_tlpDropIns / DROP_IN;
+}
+
+std::vector<std::filesystem::path> SysFsDriverPowerConfig::Config::tlpAfterDropIn() const
+{
+    std::vector<std::filesystem::path> result;
+    std::error_code                    error;
+
+    if(!m_tlpDropIns.empty())
     {
-        error = "/etc/systemd/system does not exist";
-        return false;
+        for(const auto& entry : std::filesystem::directory_iterator(m_tlpDropIns,error))
+        {
+            const std::string name = entry.path().filename().string();
+
+            if(name.ends_with(".conf") && name > DROP_IN)
+            {
+                result.push_back(entry.path());
+            }
+        }
+
+        std::sort(result.begin(),result.end());
     }
 
-    const auto      directory = m_systemdEtc / (name + ".service.d");
+    if(!m_tlpConf.empty() && std::filesystem::exists(m_tlpConf))
+    {
+        result.push_back(m_tlpConf);
+    }
+
+    return result;
+}
+
+QStringList SysFsDriverPowerConfig::Config::lines(const std::filesystem::path& path)
+{
+    return QString::fromUtf8(readFile(path)).split('\n');
+}
+
+bool SysFsDriverPowerConfig::Config::ownFile(const std::filesystem::path& path)
+{
+    return readFile(path).contains(MARKER);
+}
+
+bool SysFsDriverPowerConfig::Config::writeFile(const std::filesystem::path& path,const QStringList& lines,QString& error) const
+{
+    const auto      directory = path.parent_path();
     std::error_code created;
 
     std::filesystem::create_directories(directory,created);
 
-    QFile file(QString::fromStdString((directory / DROP_IN).string()));
+    QFile file(QString::fromStdString(path.string()));
 
     if(!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(lines.join('\n').append('\n').toUtf8()) < 0)
     {
@@ -253,14 +299,14 @@ bool SysFsDriverPowerConfig::Config::writeDropIn(const std::string& name,const Q
     file.close();
 
     /*
-     * Readable by all as every configuration of systemd (the umask of the daemon is for its own files of the group
-     * legion): systemd does not take a drop-in which is not world readable at the reload (NeedDaemonReload stays)
+     * Readable by all as every configuration (the umask of the daemon is for its own files of the group legion):
+     * systemd does not take a drop-in which is not world readable at the reload (NeedDaemonReload stays)
      */
     std::error_code mode;
 
     std::filesystem::permissions(directory,std::filesystem::perms::owner_all | std::filesystem::perms::group_read | std::filesystem::perms::group_exec |
                                  std::filesystem::perms::others_read | std::filesystem::perms::others_exec,mode);
-    std::filesystem::permissions(directory / DROP_IN,std::filesystem::perms::owner_read | std::filesystem::perms::owner_write |
+    std::filesystem::permissions(path,std::filesystem::perms::owner_read | std::filesystem::perms::owner_write |
                                  std::filesystem::perms::group_read | std::filesystem::perms::others_read,mode);
 
     if(mode)
@@ -270,16 +316,14 @@ bool SysFsDriverPowerConfig::Config::writeDropIn(const std::string& name,const Q
     }
 
     LOG_I(QString("Power configuration: written ").append(file.fileName()));
-
-    return systemctl({ "daemon-reload" },error);
+    return true;
 }
 
-bool SysFsDriverPowerConfig::Config::removeDropIn(const std::string& name,QString& error) const
+bool SysFsDriverPowerConfig::Config::removeFile(const std::filesystem::path& path,QString& error) const
 {
-    const auto      path = dropIn(name);
     std::error_code removed;
 
-    if(path.empty())
+    if(!std::filesystem::exists(path))
     {
         return true;
     }
@@ -290,10 +334,39 @@ bool SysFsDriverPowerConfig::Config::removeDropIn(const std::string& name,QStrin
         return false;
     }
 
-    // Its directory when it is empty now (another drop-in of the administrator stays)
-    std::filesystem::remove(path.parent_path(),removed);
-
     LOG_I(QString("Power configuration: removed ").append(QString::fromStdString(path.string())));
+    return true;
+}
+
+bool SysFsDriverPowerConfig::Config::writeDropIn(const std::string& name,const QStringList& lines,QString& error) const
+{
+    if(m_systemdEtc.empty())
+    {
+        error = "/etc/systemd/system does not exist";
+        return false;
+    }
+
+    return writeFile(m_systemdEtc / (name + ".service.d") / DROP_IN,lines,error) && systemctl({ "daemon-reload" },error);
+}
+
+bool SysFsDriverPowerConfig::Config::removeDropIn(const std::string& name,QString& error) const
+{
+    const auto path = dropIn(name);
+
+    if(path.empty())
+    {
+        return true;
+    }
+
+    if(!removeFile(path,error))
+    {
+        return false;
+    }
+
+    // Its directory when it is empty now (another drop-in of the administrator stays)
+    std::error_code removed;
+
+    std::filesystem::remove(path.parent_path(),removed);
 
     return systemctl({ "daemon-reload" },error);
 }
@@ -375,19 +448,21 @@ bool SysFsDriverPowerConfig::Config::writeChanges(const std::vector<Change>& cha
     return true;
 }
 
-bool SysFsDriverPowerConfig::Config::systemctl(const QStringList& arguments,QString& error) const
+bool SysFsDriverPowerConfig::Config::run(const QString& program,const QStringList& arguments,QString& error) const
 {
     QProcess process;
 
-    process.start("systemctl",arguments);
+    process.start(program,arguments);
 
     if(!process.waitForFinished(30000) || process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
     {
-        error = QString("systemctl %1 failed: %2").arg(arguments.join(' '),QString::fromUtf8(process.readAllStandardError()).trimmed());
+        const QString output = QString::fromUtf8(process.readAllStandardError()).trimmed();
+
+        error = QString("%1 %2 failed: %3").arg(program,arguments.join(' '),output.isEmpty() ? process.errorString() : output);
         return false;
     }
 
-    LOG_I(QString("Power configuration: systemctl ").append(arguments.join(' ')));
+    LOG_I(QString("Power configuration: %1 %2").arg(program,arguments.join(' ')));
     return true;
 }
 

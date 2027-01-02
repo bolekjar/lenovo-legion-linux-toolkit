@@ -9,6 +9,8 @@
 
 #include <KitLog.h>
 
+#include <QRegularExpression>
+
 #include <vector>
 
 namespace LenovoLegionDaemon::Kit {
@@ -42,12 +44,75 @@ bool blocked(const QStringList& arguments,const std::string& driver)
 }
 
 /*
+ * The settings of TLP which change what the toolkit and its profiles set (the CPU, the power mode, the frequency of the
+ * Intel iGPU, PCIe ASPM), for every power source: the fix sets them empty in the drop-in of the toolkit (an empty value
+ * disables also the intrinsic default of TLP), the files read after it (/etc/tlp.conf) may set them again
+ */
+constexpr const char* TLP_SETTINGS[] = {
+    "CPU_DRIVER_OPMODE", "CPU_SCALING_GOVERNOR", "CPU_SCALING_MIN_FREQ", "CPU_SCALING_MAX_FREQ", "CPU_ENERGY_PERF_POLICY",
+    "CPU_MIN_PERF", "CPU_MAX_PERF", "CPU_BOOST", "CPU_HWP_DYN_BOOST", "PLATFORM_PROFILE",
+    "INTEL_GPU_MIN_FREQ", "INTEL_GPU_MAX_FREQ", "INTEL_GPU_BOOST_FREQ", "PCIE_ASPM"
+};
+
+constexpr const char* TLP_SOURCES[] = { "_ON_AC", "_ON_BAT", "_ON_SAV" };
+
+// A setting of TLP of the table (NAME_ON_AC)
+bool tlpSetting(const QString& name)
+{
+    for(const char* setting : TLP_SETTINGS)
+    {
+        for(const char* source : TLP_SOURCES)
+        {
+            if(name == QString(setting).append(source))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+// The settings of the table set (not empty) in the files: "file:line: NAME=value"
+QStringList tlpSettingsSet(const std::vector<std::filesystem::path>& files)
+{
+    static const QRegularExpression SETTING("^\\s*([A-Z0-9_]+)\\s*=\\s*(.*?)\\s*$");
+
+    QStringList result;
+
+    for(const auto& file : files)
+    {
+        const QStringList lines = SysFsDriverPowerConfig::Config::lines(file);
+
+        for(qsizetype index = 0; index < lines.size(); ++index)
+        {
+            const auto match = SETTING.match(lines.at(index));
+
+            if(match.hasMatch() && tlpSetting(match.captured(1)) && match.captured(2) != "\"\"" && !match.captured(2).isEmpty())
+            {
+                result << QString("%1:%2: %3").arg(QString::fromStdString(file.string())).arg(index + 1).arg(lines.at(index).trimmed());
+            }
+        }
+    }
+
+    return result;
+}
+
+// TLP in use: its service enabled or run (it runs once at the start), or tlp-pd running
+bool tlpUsed(const SysFsDriverPowerConfig::Config& system)
+{
+    const auto tlp = system.service("tlp","tlp");
+
+    return tlp.m_enabled || tlp.m_running || system.service("tlp-pd","tlp-pd").m_running;
+}
+
+/*
  * Other programs which change what the toolkit sets: their units (a service with its program, a timer without it),
  * found when one runs or, if enabled is enough, is only enabled (TLP runs once at the start and on a change of the power
  * source, intel-undervolt once at the start, a timer starts its service); a conflict when they change it always, a
  * warning when their configuration decides. A fix stops the units found (recorded, Undo starts them again): the
- * programs which only change the settings of the toolkit; none for the ones whose configuration is the user's (tuned,
- * TLP) or which the desktop needs (system76-power).
+ * programs which only change the settings of the toolkit; none for the ones whose configuration is the user's (tuned)
+ * or which the desktop needs (system76-power). TLP has its own check (its drop-in).
  */
 struct Unit {
     const char* name;            // the unit (without .service)
@@ -78,20 +143,6 @@ const std::vector<Other> OTHERS = {
       "tuned-ppd follows the power mode (sysfs_acpi_monitor): they replace the settings of the profiles of the toolkit.",
       "Keep the exclusive power mode control on; set sysfs_acpi_monitor=false in /etc/tuned/ppd.conf and use a tuned "
       "profile without the [cpu] settings, or stop tuned (sudo systemctl disable --now tuned tuned-ppd)." },
-    { "tlp", WARNING, { { "tlp", "tlp" } }, ENABLED, NO_FIX,
-      "TLP sets the power settings of the CPU",
-      "At the start and on every change of the power source TLP sets the governor, the energy performance preference "
-      "and the turbo (CPU_SCALING_GOVERNOR_*, CPU_ENERGY_PERF_POLICY_*, CPU_BOOST_* of /etc/tlp.conf): they replace "
-      "the settings of the profiles of the toolkit.",
-      "Leave the CPU_* settings of /etc/tlp.conf unset, or stop TLP (sudo systemctl disable --now tlp)." },
-    { "tlp-pd", WARNING, { { "tlp-pd", "tlp-pd", true } }, RUNNING, NO_FIX,
-      "tlp-pd switches the power settings of the CPU with its power profile",
-      "tlp-pd takes the place of power-profiles-daemon (the power profile of the desktop): on every change of its "
-      "profile it sets the power mode (PLATFORM_PROFILE_ON_*, refused by the exclusive power mode control) and the "
-      "governor, the energy performance preference and the turbo of the TLP profile (CPU_* of /etc/tlp.conf): they "
-      "replace the settings of the profiles of the toolkit.",
-      "Leave the CPU_* and PLATFORM_PROFILE_* settings of /etc/tlp.conf unset, or stop tlp-pd "
-      "(sudo systemctl disable --now tlp-pd)." },
     { "auto-cpufreq", CONFLICT, { { "auto-cpufreq", "auto-cpufreq" } }, RUNNING, FIX,
       "auto-cpufreq changes the power settings of the CPU all the time",
       "auto-cpufreq sets the governor, the energy performance preference and the turbo by the load and the power "
@@ -207,6 +258,7 @@ QByteArray SysFsDataProviderPowerConfig::serializeAndGetData()
         const Fixes fixes = this->fixes(system);
 
         checkPowerProfilesDaemon(config,system,fixes);
+        checkTlp(config,system,fixes);
         checkOthers(config,system,fixes);
 
         for(const auto& [id,undo] : undos(system))
@@ -327,6 +379,41 @@ SysFsDataProviderPowerConfig::Fixes SysFsDataProviderPowerConfig::fixes(const Sy
     }
 
     /*
+     * TLP (and tlp-pd) with the settings of the table empty in the drop-in of the toolkit: it keeps its other power
+     * savings (and the power profile of the desktop by tlp-pd)
+     */
+    if(const auto dropIn = system.tlpDropIn(); tlpUsed(system) && !dropIn.empty() && !std::filesystem::exists(dropIn))
+    {
+        QStringList lines = {
+            QString("# %1: TLP leaves the power settings which the toolkit and its profiles set (the CPU, the power mode,").arg(SysFsDriverPowerConfig::MARKER),
+            "# the frequency of the Intel iGPU, PCIe ASPM): an empty value disables also the default of TLP. The settings of",
+            "# /etc/tlp.conf take precedence. Remove this file and run \"sudo tlp start\" to undo."
+        };
+
+        for(const char* setting : TLP_SETTINGS)
+        {
+            for(const char* source : TLP_SOURCES)
+            {
+                lines << QString("%1%2=\"\"").arg(setting,source);
+            }
+        }
+
+        QStringList steps = { QString("Write %1: the power settings of the CPU, the power mode, the iGPU frequency and PCIe ASPM "
+                                      "empty (TLP leaves them)").arg(QString::fromStdString(dropIn.string())),
+                              "Apply the settings of TLP (tlp start)",
+                              "Load your profile again to set them" };
+
+        if(const QStringList set = tlpSettingsSet(system.tlpAfterDropIn()); !set.isEmpty())
+        {
+            steps << QString("Still set after it (comment them out yourself): %1").arg(set.join(", "));
+        }
+
+        result["tlp"] = { steps, [system,dropIn,lines](QString& error) {
+            return system.writeFile(dropIn,lines,error) && system.run("tlp",{ "start" },error);
+        } };
+    }
+
+    /*
      * The other programs with a fix: their units found stopped (masked when D-Bus starts them, disabled when enabled)
      * and recorded for the undo
      */
@@ -435,6 +522,20 @@ SysFsDataProviderPowerConfig::Undos SysFsDataProviderPowerConfig::undos(const Sy
         result[change.action + ":" + change.unit] = undo;
     }
 
+    // The drop-in of TLP (the fix of tlp): TLP sets them again (tlp start when it is installed)
+    if(const auto dropIn = system.tlpDropIn(); !dropIn.empty() && SysFsDriverPowerConfig::Config::ownFile(dropIn))
+    {
+        const bool installed = system.service("tlp","tlp").m_installed || system.service("tlp-pd","tlp-pd").m_installed;
+
+        result["drop-in:tlp"] = {
+            { { QString("Remove %1").arg(QString::fromStdString(dropIn.string())),
+                "Apply the settings of TLP again (tlp start): it changes the power settings of the CPU again" },
+              [system,dropIn,installed](QString& error) {
+                  return system.removeFile(dropIn,error) && (!installed || system.run("tlp",{ "start" },error));
+              } },
+            "TLP leaves the power settings of the toolkit (a drop-in of the toolkit)" };
+    }
+
     // The drop-in of power-profiles-daemon (the fix of ppd-cpu-driver)
     if(const auto dropIn = system.dropIn(PPD); !dropIn.empty())
     {
@@ -515,6 +616,53 @@ void SysFsDataProviderPowerConfig::checkPowerProfilesDaemon(legion::messages::Po
                 "profile again).\n%2 %3").arg(QString::fromStdString(driver),QString::fromStdString(system.execStart(PPD)),ppd.m_arguments.join(' ')).trimmed(),
         fixes.contains("ppd-cpu-driver") ? "Let it change only the power mode: the fix starts it with its CPU drivers blocked (--block-driver)."
                                          : "Start power-profiles-daemon with --block-driver=" + QString::fromStdString(driver) + " (a drop-in of its service), or stop it.",
+        fixes);
+}
+
+void SysFsDataProviderPowerConfig::checkTlp(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system,const Fixes& fixes)
+{
+    if(!tlpUsed(system))
+    {
+        return;
+    }
+
+    const bool    pd     = system.service("tlp-pd","tlp-pd").m_running;
+    const auto    dropIn = system.tlpDropIn();
+    const QString name   = pd ? "TLP (tlp-pd)" : "TLP";
+
+    if(!dropIn.empty() && SysFsDriverPowerConfig::Config::ownFile(dropIn))
+    {
+        const QStringList set = tlpSettingsSet(system.tlpAfterDropIn());
+
+        if(set.isEmpty())
+        {
+            add(config,"tlp",OK,QString("%1 leaves the power settings of the toolkit").arg(name),
+                QString("Its settings of the CPU, the power mode, the iGPU frequency and PCIe ASPM are empty in %1.").arg(QString::fromStdString(dropIn.string())),
+                {},fixes);
+        }
+        else
+        {
+            add(config,"tlp",WARNING,QString("%1 still changes power settings of the toolkit").arg(name),
+                QString("The files read after the drop-in of the toolkit (%1) set them again, they take precedence:\n%2")
+                    .arg(QString::fromStdString(dropIn.string()),set.join('\n')),
+                "Comment these lines out (#), then apply them: sudo tlp start.",fixes);
+        }
+        return;
+    }
+
+    QString detail = QString("At the start, on every change of the power source%1 TLP sets the governor, the energy performance "
+                             "preference, the turbo, the power mode, the iGPU frequency and PCIe ASPM (also by its defaults when "
+                             "/etc/tlp.conf does not set them): they replace the settings of the profiles of the toolkit.")
+                         .arg(pd ? " and of the power profile of the desktop (tlp-pd)" : "");
+
+    if(const QStringList set = tlpSettingsSet(system.tlpAfterDropIn()); !set.isEmpty())
+    {
+        detail.append('\n').append(set.join('\n'));
+    }
+
+    add(config,"tlp",WARNING,QString("%1 sets the power settings of the CPU").arg(name),detail,
+        fixes.contains("tlp") ? "Let TLP keep its other power savings without them: the fix sets them empty in a drop-in of the toolkit."
+                              : "Set the CPU_*, PLATFORM_PROFILE_*, INTEL_GPU_*_FREQ_* and PCIE_ASPM_* settings of /etc/tlp.conf to \"\", or stop TLP.",
         fixes);
 }
 

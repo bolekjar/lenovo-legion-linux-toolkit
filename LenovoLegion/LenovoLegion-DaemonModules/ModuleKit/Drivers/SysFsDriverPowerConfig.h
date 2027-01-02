@@ -21,7 +21,7 @@ namespace LenovoLegionDaemon::Kit {
 /*
  * Configuration of the system for the power settings of the CPU, read for the check of the configuration
  * (POWER_CONFIG): the other programs which change what the toolkit sets (power-profiles-daemon with its CPU driver, tuned,
- * TLP, thermald, throttled, ...) and the scaling driver of the CPU. Only facts, the evaluation is the data provider's. The files are
+ * TLP and its configuration, thermald, throttled, ...) and the scaling driver of the CPU. Only facts, the evaluation is the data provider's. The files are
  * read at every request (a program installed, started or configured while the daemon runs).
  */
 class SysFsDriverPowerConfig : public SysFsDriver
@@ -84,12 +84,28 @@ public:
         QStringList           dropInLines(const std::string& name) const;
 
         /*
-         * Fixes (as root), false with the error: the drop-in of the toolkit written (the units read again by systemd),
-         * systemctl
+         * The drop-in of the toolkit of TLP (/etc/tlp.d/DROP_IN, it need not exist), empty without /etc/tlp.d (TLP
+         * before 1.3), and the files of TLP read after it (their settings take precedence): the drop-ins sorted after
+         * it, /etc/tlp.conf last
          */
+        std::filesystem::path              tlpDropIn() const;
+        std::vector<std::filesystem::path> tlpAfterDropIn() const;
+
+        // The lines of a file, a file of the toolkit (its MARKER)
+        static QStringList lines(const std::filesystem::path& path);
+        static bool        ownFile(const std::filesystem::path& path);
+
+        /*
+         * Fixes (as root), false with the error: a file of the toolkit written (readable by all as every configuration,
+         * its directory created) or removed, the drop-in of the toolkit of a service written or removed (the units
+         * read again by systemd), a program run (systemctl, tlp)
+         */
+        bool writeFile(const std::filesystem::path& path,const QStringList& lines,QString& error) const;
+        bool removeFile(const std::filesystem::path& path,QString& error) const;
         bool writeDropIn(const std::string& name,const QStringList& lines,QString& error) const;
         bool removeDropIn(const std::string& name,QString& error) const;
-        bool systemctl(const QStringList& arguments,QString& error) const;
+        bool run(const QString& program,const QStringList& arguments,QString& error) const;
+        bool systemctl(const QStringList& arguments,QString& error) const { return run("systemctl",arguments,error); }
 
         // The unit masked (linked to /dev/null in /etc/systemd/system)
         bool masked(const std::string& unit) const;
@@ -109,6 +125,8 @@ public:
         const std::filesystem::path              m_systemdEtc;   // /etc/systemd/system (the services enabled, the drop-ins)
         const std::vector<std::filesystem::path> m_systemdUnits; // the unit directories of systemd, /etc first
         const std::filesystem::path              m_changes;      // the record of the changes (CHANGES)
+        const std::filesystem::path              m_tlpConf;      // /etc/tlp.conf
+        const std::filesystem::path              m_tlpDropIns;   // /etc/tlp.d
 
         bool writeChanges(const std::vector<Change>& changes,QString& error) const;
     };
@@ -122,8 +140,11 @@ public:
 
     static constexpr const char* DRIVER_NAME = "__system_power_config__";
 
-    // The file of the drop-in of the toolkit in <name>.service.d
+    // The file of the drop-in of the toolkit in <name>.service.d, /etc/tlp.d
     static constexpr const char* DROP_IN = "90-lenovo-legion.conf";
+
+    // Every file of the toolkit has it (lenovo-legion-cleanup.sh removes only them)
+    static constexpr const char* MARKER = "Lenovo Legion Linux Toolkit";
 
     // The record of the changes of the system (the data directory of the daemon, lenovo-legion-cleanup.sh reads it)
     static constexpr const char* CHANGES = "/var/lib/lenovo-legion/system-changes";
