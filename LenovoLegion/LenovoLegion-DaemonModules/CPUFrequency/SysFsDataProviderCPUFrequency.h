@@ -45,14 +45,12 @@ public:
 private:
 
     /*
-     * scalingLimitsOnly - read only online, scaling_min_freq and scaling_max_freq (fields tracked by m_differencer),
+     * scalingLimitsOnly - read only online, scaling_min_freq and scaling_max_freq (the fields compared by the watch),
      *                     used by the periodic check, structure of the message is the same as for the full read
      */
     legion::messages::CPUFrequency readCPPFrequency(bool scalingLimitsOnly = false) const;
 
     void settable(legion::messages::CPUFrequency& frequency,Origin origin) const;
-
-    void timerEvent(QTimerEvent *event) override;
 
     /*
      * A maximum raised above the one set by the daemon is set again: nvidia-powerd (Dynamic Boost, NVIDIA 615) writes
@@ -67,11 +65,6 @@ private:
     std::optional<std::chrono::steady_clock::time_point> m_restoreLogged;   // info at most once a minute (a program which
                                                                             // raises it all the time), debug otherwise
 
-    legion::messages::CPUFrequency m_lastCpuFrequency;
-
-    google::protobuf::util::MessageDifferencer m_differencer;
-
-    int m_timerId = -1;
 };
 
 }

@@ -42,8 +42,6 @@ private:
 
     void settable(legion::messages::CPUAmdPState& pstate,Origin origin) const;
 
-    void timerEvent(QTimerEvent *event) override;
-
     /*
      * "disable" unloads the scaling driver, it is never set by the daemon
      */
@@ -55,9 +53,7 @@ public:
 
 private:
 
-    legion::messages::CPUAmdPState             m_last;
-    google::protobuf::util::MessageDifferencer m_differencer;
-    int                                        m_timerId = -1;
+    QString m_watchedStatus;     // the status of amd-pstate at the last watch (another one: the driver read again)
 };
 
 }

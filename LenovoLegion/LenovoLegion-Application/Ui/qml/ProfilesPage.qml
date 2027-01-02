@@ -231,9 +231,9 @@ SettingsPage {
 
     // Chip of the command of the user (not a part of the profile of the daemon: another user has his own), grayed
     // while the agent does not run
-    // What a profile which keeps its settings sets back (Profiles.Profile.keep, the same as the daemon: PROFILE_COMPARE_CHANGES)
-    readonly property string keptText: "Changes by other programs of the CPU power state (energy performance preference, turbo), "
-                                       + "the CPU frequency limits and the voltage offsets are set back to the profile while it is active "
+    // What a profile which keeps its settings sets back (Profiles.Profile.keep, the same as the daemon: KEPT_SETTINGS)
+    readonly property string keptText: "Changes by other programs of the CPU governor, the CPU power state (energy performance "
+                                       + "preference, turbo), the CPU frequency limits and the voltage offsets are set back to the profile while it is active "
                                        + "(not the power limits and the fans, which the firmware sets with the power mode, not your own "
                                        + "changes). A program which changes them again and again leaves the profile."
 

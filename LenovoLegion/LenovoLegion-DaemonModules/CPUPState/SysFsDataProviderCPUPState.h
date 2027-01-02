@@ -52,17 +52,11 @@ private:
      */
     inline static const QStringList SETTABLE_STATUSES {"active","passive"};
 
-    void timerEvent(QTimerEvent *event) override;
-
 public:
 
     static constexpr quint8  dataType = legion::messages::DataType::CPU_PSTATE;
 
-    legion::messages::CPUPState m_lastCpuPState;
-
-    google::protobuf::util::MessageDifferencer m_differencer;
-
-    int m_timerId = -1;
+    std::string m_watchedStatus;     // the status of intel_pstate at the last watch (another one: the driver read again)
 
     std::set<int> m_withoutTurbo;    // CPUs with cpuinfo_max_freq = base_frequency also after a refresh (no turbo)
 };

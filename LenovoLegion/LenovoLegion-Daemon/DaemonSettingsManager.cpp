@@ -614,7 +614,35 @@ void DaemonSettingsManager::setActiveProfile(const QString &name)
     }
 }
 
-void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module,bool outside,const char* kept)
+namespace {
+
+/*
+ * The settings a profile which keeps its settings sets back (the text for the user): the ones other programs change
+ * (power-profiles-daemon, tuned, TLP), not the power limits and the fans (the firmware sets them with the power mode),
+ * not the power mode (the exclusive power mode control)
+ */
+constexpr std::pair<legion::messages::DataType,const char*> KEPT_SETTINGS[] = {
+    { legion::messages::DataType::CPU_OPTIONS,    "the CPU governor" },
+    { legion::messages::DataType::CPU_PSTATE,     "the CPU power state (energy performance preference, turbo)" },
+    { legion::messages::DataType::CPU_AMD_PSTATE, "the CPU power state (energy performance preference, boost)" },
+    { legion::messages::DataType::CPU_FREQUENCY,  "the CPU frequency limits" },
+    { legion::messages::DataType::CPU_INTEL_MSR,  "the CPU voltage offsets" },
+};
+
+const char* keptSettings(quint8 dataType)
+{
+    for (const auto& [type,what] : KEPT_SETTINGS) {
+        if (type == dataType) {
+            return what;
+        }
+    }
+
+    return nullptr;
+}
+
+}
+
+void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module,bool outside)
 {
     const QString active = activeProfile();
 
@@ -629,22 +657,43 @@ void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManag
     }
 
     /*
-     * A profile which keeps its settings: the module changed by another program set back (the same way as a load of the
-     * profile, only this module), the profile stays when it matches then
+     * A profile which keeps its settings: all its kept settings set back (the same way as a load of the profile, in its
+     * order: the governor and the turbo before the frequency limits), the profile stays when they match it then
      */
+    const char* kept = keptSettings(module.m_dataType);
+
     if (outside && kept != nullptr && !active.startsWith("__") && SettingsProfiles().keep(active)) {
         const QString name = module.info().name;
 
-        if (!m_keeper.mayRestore(name)) {
+        if (!m_keeper.mayRestore("kept settings")) {
             LOG_W(QString("Profile ").append(active).append(": ").append(name).append(" keeps being changed outside of the application (")
                   .append(*differences).append("), its settings are not kept any more"));
             notifyKeep(dataProviderManager,legion::messages::Notification::PROFILE_NOT_KEPT,active,kept);
         } else {
-            const std::set<ModuleDataProviderAdapter*> only = { &module };
+            // Without the modules with a setting not applied at the load (a CPU offline): they never match the profile
+            const QStringList                    skipped = lastSkipped(active);
+            std::set<ModuleDataProviderAdapter*> group;
 
-            applyModuleSettings(dataProviderManager,SettingsProfiles::prefix(active),QString("Profile \"").append(active).append("\": restore of ").append(name),&only);
+            for (auto* candidate : persistentModules(dataProviderManager)) {
+                const QString prefix = QString(candidate->info().name).append(": ");
 
-            if (const auto after = profileDifferences(module,active); after.has_value() && after->isEmpty()) {
+                if (keptSettings(candidate->m_dataType) != nullptr &&
+                    std::none_of(skipped.begin(),skipped.end(),[&prefix](const QString& setting) { return setting.startsWith(prefix); })) {
+                    group.insert(candidate);
+                }
+            }
+
+            applyModuleSettings(dataProviderManager,SettingsProfiles::prefix(active),QString("Profile \"").append(active).append("\": restore of its kept settings"),&group);
+
+            QStringList notMatching;
+
+            for (auto* member : group) {
+                if (const auto after = profileDifferences(*member,active); after.has_value() && !after->isEmpty()) {
+                    notMatching.append(QString(member->info().name).append(" (").append(*after).append(')'));
+                }
+            }
+
+            if (notMatching.isEmpty()) {
                 LOG_I(QString("Profile ").append(active).append(": ").append(name).append(" changed outside of the application, restored (")
                       .append(*differences).append(')'));
 
@@ -654,8 +703,8 @@ void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManag
                 return;
             }
 
-            LOG_W(QString("Profile ").append(active).append(": ").append(name).append(" changed outside of the application can not be set back (")
-                  .append(*differences).append(')'));
+            LOG_W(QString("Profile ").append(active).append(": ").append(name).append(" changed outside of the application can not be set back: ")
+                  .append(notMatching.join(", ")));
         }
     }
 

@@ -324,11 +324,13 @@ and GPU settings). The profiles are saved and applied by the daemon, so they wor
 confirmation and keeps its description. The RGB keyboard is saved as it is now: on the battery the firmware \
 switches its backlight off in Quiet and back on when Quiet is left, so a profile saved then switches the keyboard \
 off; for a lit keyboard in Quiet set the brightness while Quiet runs, then save. **Keep its settings** (off by \
-default): while the profile is active, changes by other programs of the CPU power state (energy performance \
-preference, turbo), the CPU frequency limits and the voltage offsets are set back to it, told once (not the power \
+default): while the profile is active, changes by other programs of the CPU governor, the CPU power state \
+(energy performance preference, turbo), the CPU frequency limits and the voltage offsets are set back to it, told once (not the power \
 limits and the fans, which the firmware sets with the power mode, not your own changes); a program which changes them \
 again and again leaves the profile. Without it such a change leaves the profile (the status bar shows no profile); \
-CPU Power → Power Configuration finds the programs (e.g. power-profiles-daemon writes the energy performance preference)
+CPU Power → Power Configuration finds the programs (e.g. power-profiles-daemon writes the energy performance preference; \
+tuned on Fedora applies its profile on every change of the power mode: powersave switches the turbo off, which limits \
+the frequencies to the base one)
 - **Presets** (*Battery Saver*, *Quiet*, *Balanced*, *Performance*, *Gaming*, *Defaults*) set the power mode and the \
 CPU and GPU settings where the hardware offers them; power limits, the fan curve and the voltage offsets stay (except \
 *Defaults*). *Gaming* switches the GPU Working Mode to Dedicated, it takes effect after a restart. Save the result as your own \

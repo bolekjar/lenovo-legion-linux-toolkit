@@ -15,7 +15,6 @@
 #include <algorithm>
 #include <optional>
 
-#include <QTimerEvent>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -45,6 +44,9 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
 
     LOG_T(__PRETTY_FUNCTION__);
 
+    // The own writes are not a change of the watched state
+    auto remember = qScopeGuard([this] { rememberWatched(); });
+
     if(!cpuPState.ParseFromArray(data.data(),data.size()))
     {
         THROW_EXCEPTION(exception_T,DataProvider::ERROR_CODES::INVALID_DATA,"Parse of data message error !");
@@ -65,10 +67,7 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
             m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUIntelPState::DRIVER_NAME,true);
             auto cleanup =  qScopeGuard([this] { m_sysFsDriverManager->blockKernelEvent(SysFsDriverCPUIntelPState::DRIVER_NAME,false); });
 
-            if(batch.run("intel_pstate status",[&] { intePState.setStatus(cpuPState.status()); }))
-            {
-                m_lastCpuPState.set_status(cpuPState.status());
-            }
+            batch.run("intel_pstate status",[&] { intePState.setStatus(cpuPState.status()); });
 
             m_sysFsDriverManager->processAllUdevEvents(100);
             m_sysFsDriverManager->refreshDriver(SysFsDriverCPUIntelPState::DRIVER_NAME);
@@ -85,11 +84,7 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
     if(cpuPState.has_energy_performance_preference() && !intePState.eppPolicies().empty()) {
         const std::string epp(cpuPState.energy_performance_preference());
 
-        if(EppPolicies::write(batch,intePState.eppPolicies(),epp,"intel_pstate"))
-        {
-            m_lastCpuPState.set_energy_performance_preference(epp);
-        }
-        else
+        if(!EppPolicies::write(batch,intePState.eppPolicies(),epp,"intel_pstate"))
         {
             skipField(Origin::REQUEST,QString("intel_pstate energy_performance_preference=").append(QString::fromStdString(epp)),
                       QString("available: ").append(EppPolicies::offered(intePState.eppPolicies()).join(',')));
@@ -97,16 +92,10 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
     }
 
     if(cpuPState.has_hwp_dynamic_boost() && intePState.hwpDynamicBoost().exists()) {
-        if(batch.run("intel_pstate hwp_dynamic_boost",[&] { intePState.hwpDynamicBoost().setEnabled(cpuPState.hwp_dynamic_boost()); }))
-        {
-            m_lastCpuPState.set_hwp_dynamic_boost(cpuPState.hwp_dynamic_boost());
-        }
+        batch.run("intel_pstate hwp_dynamic_boost",[&] { intePState.hwpDynamicBoost().setEnabled(cpuPState.hwp_dynamic_boost()); });
     }
     if(cpuPState.has_no_turbo() && intePState.noTurbo().exists()) {
-        if(batch.run("intel_pstate no_turbo",[&] { intePState.noTurbo().setEnabled(cpuPState.no_turbo()); }))
-        {
-            m_lastCpuPState.set_no_turbo(cpuPState.no_turbo());
-        }
+        batch.run("intel_pstate no_turbo",[&] { intePState.noTurbo().setEnabled(cpuPState.no_turbo()); });
     }
 
 
@@ -129,16 +118,10 @@ QByteArray SysFsDataProviderCPUPState::deserializeAndSetData(const QByteArray &d
     }
 
     if(cpuPState.has_max_perf_pct() && intePState.maxPerfPct().exists()) {
-        if(batch.run("intel_pstate max_perf_pct",[&] { intePState.maxPerfPct().set(cpuPState.max_perf_pct()); }))
-        {
-            m_lastCpuPState.set_max_perf_pct(cpuPState.max_perf_pct());
-        }
+        batch.run("intel_pstate max_perf_pct",[&] { intePState.maxPerfPct().set(cpuPState.max_perf_pct()); });
     }
     if(cpuPState.has_min_perf_pct() && intePState.minPerfPct().exists()) {
-        if(batch.run("intel_pstate min_perf_pct",[&] { intePState.minPerfPct().set(cpuPState.min_perf_pct()); }))
-        {
-            m_lastCpuPState.set_min_perf_pct(cpuPState.min_perf_pct());
-        }
+        batch.run("intel_pstate min_perf_pct",[&] { intePState.minPerfPct().set(cpuPState.min_perf_pct()); });
     }
 
     batch.finish();
@@ -149,20 +132,35 @@ void SysFsDataProviderCPUPState::init()
 {
     clean();
 
-    if(m_timerId == -1)
-    {
-        m_lastCpuPState = readCPPPState();
-        m_timerId = startTimer(std::chrono::milliseconds(500));
-    }
+    watchChanges(std::chrono::milliseconds(500),[this]() -> std::unique_ptr<google::protobuf::Message> {
+        // Without intel_pstate (AMD CPU, other scaling driver) there is nothing to watch
+        if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUIntelPState::DRIVER_NAME))
+        {
+            return nullptr;
+        }
+
+        // Another status: its files are created again, the driver read again first
+        if(const auto intePState = m_sysFsDriverManager->view<SysFsDriverCPUIntelPState>(); intePState.hasStatus())
+        {
+            if(const std::string status = intePState.status().toStdString(); status != m_watchedStatus)
+            {
+                if(!m_watchedStatus.empty())
+                {
+                    LOG_D(QString("CPU PState status changed from %1 to %2").arg(QString::fromStdString(m_watchedStatus),QString::fromStdString(status)));
+                    m_sysFsDriverManager->refreshDriver(SysFsDriverCPUIntelPState::DRIVER_NAME);
+                }
+
+                m_watchedStatus = status;
+            }
+        }
+
+        return std::make_unique<legion::messages::CPUPState>(readCPPPState());
+    });
 }
 
 void SysFsDataProviderCPUPState::clean()
 {
-    if(m_timerId != -1)
-    {
-        killTimer(m_timerId);
-        m_timerId = -1;
-    }
+    stopWatching();
 }
 
 void SysFsDataProviderCPUPState::refreshTurboRange()
@@ -362,49 +360,6 @@ legion::messages::CPUPState SysFsDataProviderCPUPState::readCPPPState() const
 }
 
 
-void SysFsDataProviderCPUPState::timerEvent(QTimerEvent *event)
-{
-    if(event->timerId() == m_timerId)
-    {
-        /*
-         * Without intel_pstate (AMD CPU, other scaling driver) there is nothing to watch
-         */
-        if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUIntelPState::DRIVER_NAME))
-        {
-            return;
-        }
-
-        const auto intePState = m_sysFsDriverManager->view<SysFsDriverCPUIntelPState>();
-
-        std::string curStatus;
-        if (intePState.hasStatus())
-        {
-            curStatus = intePState.status().toStdString();
-
-            if(curStatus != m_lastCpuPState.status())
-            {
-                LOG_D(QString(__PRETTY_FUNCTION__) + "- CPU PState status changed from " + QString::fromStdString(std::string(m_lastCpuPState.status())) + " to " + QString::fromStdString(std::string(curStatus)));
-                m_sysFsDriverManager->refreshDriver(SysFsDriverCPUIntelPState::DRIVER_NAME);
-            }
-        }
-
-        legion::messages::CPUPState cpuPstate = readCPPPState();
-
-        if (!m_differencer.Compare(cpuPstate, m_lastCpuPState))
-        {
-            m_lastCpuPState = cpuPstate;
-
-            LOG_D(QString(__PRETTY_FUNCTION__) + "- CPU PState changed, emitting dataChanged signal");
-
-            emit dataProviderEvent(DataProvider::SubsystemEvent {
-                .m_dataType = this->m_dataType,
-                .m_action = DataProvider::SubsystemEvent::Action::CHANGED,
-                .m_DataProviderSpecificEventType    = {},
-                .m_DataProviderSpecificEventValue   = {}
-            });
-        }
-    }
-}
 
 
 

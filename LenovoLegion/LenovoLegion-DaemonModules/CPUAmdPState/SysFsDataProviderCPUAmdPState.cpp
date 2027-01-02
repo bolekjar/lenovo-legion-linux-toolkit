@@ -15,7 +15,6 @@
 #include <algorithm>
 
 #include <QScopeGuard>
-#include <QTimerEvent>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -90,7 +89,8 @@ QByteArray SysFsDataProviderCPUAmdPState::deserializeAndSetData(const QByteArray
         }
     }
 
-    m_last = read();
+    // The own writes are not a change of the watched state
+    rememberWatched();
 
     batch.finish();
     return {};
@@ -100,20 +100,33 @@ void SysFsDataProviderCPUAmdPState::init()
 {
     clean();
 
-    if(m_timerId == -1)
-    {
-        m_last    = read();
-        m_timerId = startTimer(std::chrono::milliseconds(500));
-    }
+    watchChanges(std::chrono::milliseconds(500),[this]() -> std::unique_ptr<google::protobuf::Message> {
+        if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUAmdPState::DRIVER_NAME))
+        {
+            return nullptr;
+        }
+
+        // The mode changed by another tool recreates the policies (EPP files): the driver read again first
+        const QString status = m_sysFsDriverManager->view<SysFsDriverCPUAmdPState>().status();
+
+        if(status != m_watchedStatus)
+        {
+            if(!m_watchedStatus.isEmpty())
+            {
+                LOG_D(QString("AMD P-State status changed to ") + status);
+                m_sysFsDriverManager->refreshDriver(SysFsDriverCPUAmdPState::DRIVER_NAME);
+            }
+
+            m_watchedStatus = status;
+        }
+
+        return std::make_unique<legion::messages::CPUAmdPState>(read());
+    });
 }
 
 void SysFsDataProviderCPUAmdPState::clean()
 {
-    if(m_timerId != -1)
-    {
-        killTimer(m_timerId);
-        m_timerId = -1;
-    }
+    stopWatching();
 }
 
 QByteArray SysFsDataProviderCPUAmdPState::settableData(const QByteArray &data, Origin origin)
@@ -222,41 +235,6 @@ legion::messages::CPUAmdPState SysFsDataProviderCPUAmdPState::read() const
     }
 
     return pstate;
-}
-
-void SysFsDataProviderCPUAmdPState::timerEvent(QTimerEvent *event)
-{
-    if(event->timerId() != m_timerId || !m_sysFsDriverManager->isLoaded(SysFsDriverCPUAmdPState::DRIVER_NAME))
-    {
-        return;
-    }
-
-    /*
-     * The mode changed by another tool recreates the policies (EPP files)
-     */
-    const QString status = m_sysFsDriverManager->view<SysFsDriverCPUAmdPState>().status();
-
-    if(status.toStdString() != m_last.status())
-    {
-        LOG_D(QString(__PRETTY_FUNCTION__) + "- AMD P-State status changed to " + status);
-        m_sysFsDriverManager->refreshDriver(SysFsDriverCPUAmdPState::DRIVER_NAME);
-    }
-
-    const legion::messages::CPUAmdPState current = read();
-
-    if(!m_differencer.Compare(current,m_last))
-    {
-        m_last = current;
-
-        LOG_D(QString(__PRETTY_FUNCTION__) + "- AMD P-State changed, emitting dataChanged signal");
-
-        emit dataProviderEvent(DataProvider::SubsystemEvent {
-            .m_dataType = this->m_dataType,
-            .m_action = DataProvider::SubsystemEvent::Action::CHANGED,
-            .m_DataProviderSpecificEventType    = {},
-            .m_DataProviderSpecificEventValue   = {}
-        });
-    }
 }
 
 }

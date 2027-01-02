@@ -15,6 +15,9 @@
 #include <CpuGpuLimits.h>
 #include <LimitFields.h>
 #include <CpuPower.pb.h>
+#include <CPUOptions.pb.h>
+#include <DataProvider.h>
+#include <IModuleHost.h>
 #include <GPUPower.pb.h>
 #include <PciAddress.h>
 #include <ProcessName.h>
@@ -120,6 +123,75 @@ class WriteBatchProvider : public SysFsDataProvider
 {
 public:
     WriteBatchProvider() : SysFsDataProvider(nullptr,0) {}
+};
+
+/*
+ * Host of a module for the tests: the timers run when tick() is called
+ */
+class FakeModuleHost : public LenovoLegionDaemon::Module::IModuleHost
+{
+public:
+
+    class NullLogger : public LenovoLegionDaemon::Module::ILogger
+    {
+    public:
+        void trace(const QString&) override   {}
+        void debug(const QString&) override   {}
+        void info(const QString&) override    {}
+        void warning(const QString&) override {}
+        void error(const QString&) override   {}
+    };
+
+    LenovoLegionDaemon::Module::ILogger& logger() override { return m_logger; }
+    void addKernelEventFilter(const LenovoLegionDaemon::Module::KernelEvent::Filter&) override {}
+    void blockKernelEvents(bool) override {}
+    void processPendingKernelEvents(std::chrono::milliseconds) override {}
+    void kernelModuleWaiting(const QString&,bool) override {}
+    void notify(const QByteArray&) override {}
+    void saveSettings() override {}
+    void hardwareAvailable() override {}
+    void holdAutomation(bool) override {}
+    bool reportSkipped(const QString&,const QString&) override { return false; }
+
+    LenovoLegionDaemon::Module::TimerId addTimer(std::chrono::milliseconds,LenovoLegionDaemon::Module::TimerCallback callback) override
+    {
+        m_timers[++m_next] = std::move(callback);
+        return m_next;
+    }
+
+    void removeTimer(LenovoLegionDaemon::Module::TimerId id) override { m_timers.erase(id); }
+
+    void tick()
+    {
+        for(auto& [id,callback] : m_timers)
+        {
+            callback();
+        }
+    }
+
+    std::map<LenovoLegionDaemon::Module::TimerId,LenovoLegionDaemon::Module::TimerCallback> m_timers;
+    LenovoLegionDaemon::Module::TimerId                                                    m_next = 0;
+    NullLogger                                                                             m_logger;
+};
+
+/*
+ * A provider with a watched state set by the test (the governors of CPUOptions as the message)
+ */
+class WatchedProvider : public DataProvider
+{
+public:
+
+    WatchedProvider() : DataProvider(0) {}
+
+    void start(const std::vector<const google::protobuf::FieldDescriptor*>& ignored = {})
+    {
+        watchChanges(std::chrono::milliseconds(500),[this] { return std::make_unique<legion::messages::CPUOptions>(m_state); },ignored);
+    }
+
+    void remember() { rememberWatched(); }
+    void stop()     { stopWatching(); }
+
+    legion::messages::CPUOptions m_state;
 };
 
 class ModuleKitTest : public QObject
@@ -1493,6 +1565,47 @@ private slots:
         // A value which is not a number is not reported
         writeFile(battery / "capacity","unknown\n");
         QVERIFY(!view.capacity().has_value());
+    }
+
+    void watchChanges()
+    {
+        FakeModuleHost  host;
+        WatchedProvider provider;
+        int             changes = 0;
+
+        provider.attach(&host,[&changes](const DataProvider::SubsystemEvent& event) {
+            if(event.m_action == DataProvider::SubsystemEvent::Action::CHANGED)
+            {
+                ++changes;
+            }
+        });
+
+        provider.m_state.add_cpus()->set_governor("powersave");
+        provider.start();
+
+        // The same state: no change
+        host.tick();
+        QCOMPARE(changes,0);
+
+        // Changed by another program: one change
+        provider.m_state.mutable_cpus(0)->set_governor("performance");
+        host.tick();
+        host.tick();
+        QCOMPARE(changes,1);
+
+        // An own write remembered: not a change
+        provider.m_state.mutable_cpus(0)->set_governor("schedutil");
+        provider.remember();
+        host.tick();
+        QCOMPARE(changes,1);
+
+        // An ignored field: not a change
+        provider.stop();
+        QVERIFY(host.m_timers.empty());
+        provider.start({ legion::messages::CPUOptions_CPUX::descriptor()->FindFieldByName("cpu_online") });
+        provider.m_state.mutable_cpus(0)->set_cpu_online(true);
+        host.tick();
+        QCOMPARE(changes,1);
     }
 
     void profileKeeper()

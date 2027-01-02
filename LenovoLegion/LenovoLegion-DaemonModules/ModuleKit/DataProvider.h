@@ -10,7 +10,8 @@
 /*
  * Data provider of a daemon module. Same interface as the daemon DataProvider, without QObject:
  *  - dataProviderEvent() is a plain method ("emit dataProviderEvent(...)" still works) delivered to the module,
- *  - startTimer()/killTimer()/timerEvent() use timers of the framework (IModuleHost::addTimer).
+ *  - startTimer()/killTimer()/timerEvent() use timers of the framework (IModuleHost::addTimer),
+ *  - watchChanges() reads a state periodically and tells its changes (the kernel does not, e.g. cpufreq).
  *
  * Settable data: rules which fields of the message can be written to the hardware are only in
  * settableData(). deserializeAndSetData() writes only settableData(request,REQUEST) and saving of
@@ -29,10 +30,15 @@
 #include <QTimerEvent>
 #include <QtTypes>
 
+#include <google/protobuf/message.h>
+#include <google/protobuf/util/message_differencer.h>
+
 #include <algorithm>
 #include <chrono>
 #include <functional>
 #include <map>
+#include <memory>
+#include <vector>
 
 namespace LenovoLegionDaemon::Kit {
 
@@ -219,6 +225,19 @@ protected:
 
     virtual void timerEvent(QTimerEvent*)                               {}
 
+    /*
+     * Watch of a state which the kernel does not tell (no uevent, no sysfs_notify: cpufreq, intel_pstate, amd-pstate),
+     * changed also by another program (tuned, power-profiles-daemon) or by the kernel (the turbo limits the frequencies):
+     * read every interval, compared with the last state (without the ignored fields), a difference is the event CHANGED
+     * (the notification of the module). read: the state (may do its steps first, e.g. refresh the driver; nothing or
+     * an exception: not compared this time). rememberWatched() after an own write: its state is not a change.
+     */
+    using WatchRead = std::function<std::unique_ptr<google::protobuf::Message>()>;
+
+    void watchChanges(std::chrono::milliseconds interval,WatchRead read,const std::vector<const google::protobuf::FieldDescriptor*>& ignored = {});
+    void rememberWatched();
+    void stopWatching();
+
 public:
 
     const quint8  m_dataType;
@@ -229,6 +248,17 @@ private:
     EventSink                           m_sink;
     std::map<int,Module::TimerId>       m_timers;
     int                                 m_nextTimerId = 1;
+
+    // A timer of the framework with its own callback (not timerEvent)
+    int addTimer(std::chrono::milliseconds interval,std::function<void()> callback);
+
+    // The watch of the state (watchChanges)
+    void checkWatched();
+
+    WatchRead                                                   m_watchRead;
+    std::unique_ptr<google::protobuf::Message>                  m_watched;
+    std::unique_ptr<google::protobuf::util::MessageDifferencer> m_watchDifferencer;
+    int                                                         m_watchTimer = -1;
 };
 
 }

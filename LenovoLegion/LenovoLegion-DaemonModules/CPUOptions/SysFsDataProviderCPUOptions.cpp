@@ -14,6 +14,7 @@
 #include <CPUOptions.pb.h>
 
 #include <KitLog.h>
+#include <QScopeGuard>
 #include <QCoreApplication>
 #include <QStringList>
 
@@ -98,6 +99,9 @@ QByteArray SysFsDataProviderCPUOptions::deserializeAndSetData(const QByteArray &
     legion::messages::CPUOptions  cpuOptions;
 
     LOG_T(__PRETTY_FUNCTION__);
+
+    // The own writes are not a change of the watched state
+    auto remember = qScopeGuard([this] { rememberWatched(); });
 
     if(!cpuOptions.ParseFromArray(data.data(),data.size()))
     {
@@ -241,5 +245,40 @@ void SysFsDataProviderCPUOptions::settable(legion::messages::CPUOptions &options
     }
 }
 
+
+void SysFsDataProviderCPUOptions::init()
+{
+    watchChanges(CHECK_INTERVAL,[this] { return governors(); });
+}
+
+void SysFsDataProviderCPUOptions::clean()
+{
+    stopWatching();
+}
+
+std::unique_ptr<legion::messages::CPUOptions> SysFsDataProviderCPUOptions::governors() const
+{
+    if(!m_sysFsDriverManager->isLoaded(SysFsDriverCPUXList::DRIVER_NAME))
+    {
+        return nullptr;
+    }
+
+    auto       options  = std::make_unique<legion::messages::CPUOptions>();
+    const auto cpuXlist = m_sysFsDriverManager->view<SysFsDriverCPUXList>();
+
+    for(const auto& cpu : cpuXlist.cpus())
+    {
+        auto* cpux = options->add_cpus();
+
+        cpux->set_cpu_online(cpu.online());
+
+        if(cpu.online())
+        {
+            cpux->set_governor(cpu.scalingGovernor().value_or(QString()).toStdString());
+        }
+    }
+
+    return options;
+}
 
 }

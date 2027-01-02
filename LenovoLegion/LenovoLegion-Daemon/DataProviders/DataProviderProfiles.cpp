@@ -174,6 +174,7 @@ constexpr legion::messages::Notification::Action PROFILE_CHECK_CHANGES[] = {
     legion::messages::Notification::LENOVO_DRIVER_REMOVED,
     legion::messages::Notification::POWER_ADAPTER_LOW_WATTAGE,
     legion::messages::Notification::CPU_X_LIST_RELOADED,
+    legion::messages::Notification::CPU_OPTIONS_CHANGED,
     legion::messages::Notification::CPU_PSTATE_CHANGED,
     legion::messages::Notification::CPU_AMD_PSTATE_CHANGED,
     legion::messages::Notification::CPU_FREQUENCY_CHANGED,
@@ -193,20 +194,17 @@ struct ProfileCompareChange
 {
     legion::messages::Notification::Action            action;
     std::initializer_list<legion::messages::DataType> types;
-    const char*                                       kept;     // set back by a profile which keeps its settings (the text for
-                                                                // the user), nullptr: changed mostly by the firmware (the
-                                                                // power limits and the fans of a power mode) or by the
-                                                                // exclusive power mode control (the power mode)
 };
 
 const ProfileCompareChange PROFILE_COMPARE_CHANGES[] = {
-    { legion::messages::Notification::THERMAL_MODE_CHANGE,    { legion::messages::DataType::POWER_PROFILE },                                 nullptr },
-    { legion::messages::Notification::CPU_PSTATE_CHANGED,     { legion::messages::DataType::CPU_PSTATE },                                    "the CPU power state (energy performance preference, turbo)" },
-    { legion::messages::Notification::CPU_AMD_PSTATE_CHANGED, { legion::messages::DataType::CPU_AMD_PSTATE },                                "the CPU power state (energy performance preference, boost)" },
-    { legion::messages::Notification::CPU_FREQUENCY_CHANGED,  { legion::messages::DataType::CPU_FREQUENCY },                                 "the CPU frequency limits" },
-    { legion::messages::Notification::CPU_OFFSET_CHANGED,     { legion::messages::DataType::CPU_INTEL_MSR },                                 "the CPU voltage offsets" },
-    { legion::messages::Notification::POWER_CONTROL_CHANGED,  { legion::messages::DataType::CPU_POWER, legion::messages::DataType::GPU_POWER }, nullptr },
-    { legion::messages::Notification::FAN_CURVE_CHANGED,      { legion::messages::DataType::FAN_CURVE, legion::messages::DataType::FAN_OPTION }, nullptr },
+    { legion::messages::Notification::THERMAL_MODE_CHANGE,    { legion::messages::DataType::POWER_PROFILE } },
+    { legion::messages::Notification::CPU_OPTIONS_CHANGED,    { legion::messages::DataType::CPU_OPTIONS } },
+    { legion::messages::Notification::CPU_PSTATE_CHANGED,     { legion::messages::DataType::CPU_PSTATE } },
+    { legion::messages::Notification::CPU_AMD_PSTATE_CHANGED, { legion::messages::DataType::CPU_AMD_PSTATE } },
+    { legion::messages::Notification::CPU_FREQUENCY_CHANGED,  { legion::messages::DataType::CPU_FREQUENCY } },
+    { legion::messages::Notification::CPU_OFFSET_CHANGED,     { legion::messages::DataType::CPU_INTEL_MSR } },
+    { legion::messages::Notification::POWER_CONTROL_CHANGED,  { legion::messages::DataType::CPU_POWER, legion::messages::DataType::GPU_POWER } },
+    { legion::messages::Notification::FAN_CURVE_CHANGED,      { legion::messages::DataType::FAN_CURVE, legion::messages::DataType::FAN_OPTION } },
 };
 
 }
@@ -263,7 +261,7 @@ void DataProviderProfiles::providerNotification(const QByteArray &payload)
             }
 
             // Not a change of a client: also of another program or of the firmware (logged as info when it leaves)
-            settings.moduleChanged(m_dataProviderManager,*module,true,change->kept);
+            settings.moduleChanged(m_dataProviderManager,*module,true);
         }
         catch(...)
         {

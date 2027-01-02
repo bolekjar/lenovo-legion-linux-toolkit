@@ -79,6 +79,7 @@ message Notification
         POWER_MODE_REFUSED                      = 27 [(legion.ui.reload) = "POWER_PROFILE"];   // another program was refused to set the power mode (exclusive control of the daemon): power_mode, power_mode_writer; once per program per run of the daemon
         PROFILE_SETTINGS_RESTORED               = 28 [(legion.ui.reload) = "PROFILES"];   // the active profile keeps its settings: settings changed by another program set back (profile, reason: what), told once per settings and run of the daemon
         PROFILE_NOT_KEPT                        = 29 [(legion.ui.reload) = "PROFILES"];   // the active profile which keeps its settings left: changed again and again or not settable (profile, reason: what)
+        CPU_OPTIONS_CHANGED                     = 30 [(legion.ui.reload) = "CPU_OPTIONS,CPU_PSTATE,CPU_AMD_PSTATE"];   // the governor of a CPU changed (also by another program, e.g. tuned)
     }
 
 

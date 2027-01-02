@@ -185,12 +185,12 @@ public:
      * The module was changed: the active profile is cleared when its saved settings of the module (only the fields of
      * the profile) differ from the current state. outside: not by a client (a change the module found, e.g. of another
      * program): the clear is logged as info with the differences (the diagnostics tell why the profile was left).
-     * kept: the settings of the module are kept by a profile with keep, a text for the user ("the CPU power state (EPP,
-     * turbo)"), nullptr: never restored. A profile with keep sets a module changed outside back (at most
-     * ProfileKeeper::MAX_RESTORES times within its WINDOW, PROFILE_SETTINGS_RESTORED the first time of the module),
-     * it is left when it can not be set back or is changed again and again (PROFILE_NOT_KEPT)
+     * A profile with keep sets its kept settings (KEPT_SETTINGS) back when one of them was changed outside: all of them
+     * in the order of the load (the governor and the turbo before the frequency limits, which the kernel limits by
+     * them), at most ProfileKeeper::MAX_RESTORES times within its WINDOW (PROFILE_SETTINGS_RESTORED the first time of
+     * the module); it is left when they can not be set back or are changed again and again (PROFILE_NOT_KEPT)
      */
-    void moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module,bool outside = false,const char* kept = nullptr);
+    void moduleChanged(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module,bool outside = false);
 
     /*
      * The differences of the state of the module from the profile (only the fields of the profile), empty: it matches,

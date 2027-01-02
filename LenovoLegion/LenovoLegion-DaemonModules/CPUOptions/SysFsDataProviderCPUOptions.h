@@ -26,9 +26,18 @@ public:
 
     QByteArray settableData(const QByteArray& data,Origin origin) override;
 
+    // The governors watched (also changed by another program, e.g. tuned): CPU_OPTIONS_CHANGED of the module
+    void init()  override;
+    void clean() override;
+
 private:
 
     void settable(legion::messages::CPUOptions& options,Origin origin) const;
+
+    // The online state and the governor of every CPU (the watched state)
+    std::unique_ptr<legion::messages::CPUOptions> governors() const;
+
+    static constexpr std::chrono::milliseconds CHECK_INTERVAL{500};
 
 public:
 

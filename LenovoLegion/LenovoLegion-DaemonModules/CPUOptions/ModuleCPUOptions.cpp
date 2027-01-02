@@ -18,7 +18,8 @@ namespace LenovoLegionDaemon::Kit {
 
 /*
  * CPU options (online, governor per CPU). Owns notification CPU_X_LIST_RELOADED (it writes the online state,
- * own changes are blocked, changes of SMT by the CPUSMT module are notified too).
+ * own changes are blocked, changes of SMT by the CPUSMT module are notified too) and CPU_OPTIONS_CHANGED (periodic
+ * check of the governors of the provider, also changed by another program).
  */
 class ModuleCPUOptions : public ProviderModule
 {
@@ -50,6 +51,17 @@ protected:
         if(event.m_driverName == SysFsDriverCPUXList::DRIVER_NAME && event.m_action == SysFsDriver::SubsystemEvent::Action::RELOADED)
         {
             return notification(legion::messages::Notification::CPU_X_LIST_RELOADED);
+        }
+
+        return {};
+    }
+
+    // The governors changed (the periodic check of the provider, also by another program)
+    std::optional<legion::messages::Notification> notificationFor(const DataProvider::SubsystemEvent& event) override
+    {
+        if(event.m_action == DataProvider::SubsystemEvent::Action::CHANGED)
+        {
+            return notification(legion::messages::Notification::CPU_OPTIONS_CHANGED);
         }
 
         return {};
