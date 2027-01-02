@@ -636,10 +636,31 @@ previous mode; change the setting of that program to keep yours.
 **The energy performance preference of the profile is replaced (e.g. power instead of balance_performance)**
 Another program sets it: power-profiles-daemon with its CPU driver (intel_pstate, amd_pstate) writes the EPP of its
 profile, also when the exclusive power mode control refuses its power mode (it sets its previous profile again);
-tuned, TLP and auto-cpufreq set it too. The group **Power Configuration** of the CPU Power page finds them; its
-**Fix** starts power-profiles-daemon with its CPU drivers blocked (a drop-in
+tuned, TLP, tlp-pd, auto-cpufreq, system76-power and others set it too. The group **Power Configuration** of the CPU
+Power page finds them; its **Fix** starts power-profiles-daemon with its CPU drivers blocked (a drop-in
 `/etc/systemd/system/power-profiles-daemon.service.d/90-lenovo-legion.conf` with `--block-driver`, remove it to undo),
-then load the profile again. For the others it tells what to change in their configuration.
+then load the profile again. For the others it tells what to change in their configuration. The notifications and the
+log of a profile left or kept name the programs it found (*probably by ...*).
+
+**The power limits, the voltage offsets or the fan curves are replaced**
+thermald lowers the power limits of the CPU by its temperatures (and sets its own back when it stops), throttled
+rewrites the power limits, the TCC offset and the undervolt every few seconds, intel-undervolt writes the undervolt at
+the start, legiond of LenovoLegionLinux writes its fan curves at every change of the power mode and runs its undervolt
+and ryzenadj every 30 s. **Power Configuration** finds them; stop them to keep the settings of the toolkit.
+
+**The governor changes to performance while a game runs**
+Feral GameMode sets the governor `performance` for the game (the energy performance preference is then `performance`
+too) and puts the governor back after it, not the preference. A profile which keeps its settings sets them back and
+is left after three restores. Set `desiredgov` and `defaultgov` in `~/.config/gamemode.ini` to the governor of the
+profile (usually `powersave`) to let the profile decide.
+
+**A game runs only on the E-cores**
+intel_lpmd (Intel Low Power Mode Daemon, off by default) confines the work to the E-cores of hybrid CPUs when it
+finds a low load. Stop it (`sudo systemctl disable --now intel_lpmd`) or leave it off.
+
+**The RGB keyboard responds late or stops after `powertop --auto-tune`**
+It switches the autosuspend of all USB devices on; the lights of some models are USB devices. Set the autosuspend of
+the keyboard back to `on` (`power/control` of the device) or do not run `--auto-tune` at the start.
 
 **The power profile of the desktop differs from the one of the application**
 With the exclusive power mode control power-profiles-daemon keeps showing the profile it was refused to set (e.g.

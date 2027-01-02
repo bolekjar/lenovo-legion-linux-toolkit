@@ -9,6 +9,8 @@
 
 #include <KitLog.h>
 
+#include <vector>
+
 namespace LenovoLegionDaemon::Kit {
 
 namespace {
@@ -40,37 +42,101 @@ bool blocked(const QStringList& arguments,const std::string& driver)
 }
 
 /*
- * Other programs which set the power settings of the CPU (no fix: their configuration is the user's): the service, its
- * program, running or only enabled is enough (TLP runs once at the start and on a change of the power source)
+ * Other programs which change what the toolkit sets (no fix: their configuration is the user's): their units (a service
+ * with its program, a timer without it), found when one runs or, if enabled is enough, is only enabled (TLP runs once
+ * at the start and on a change of the power source, intel-undervolt once at the start, a timer starts its service);
+ * a conflict when they change it always, a warning when their configuration decides
  */
-struct Other {
-    const char* id;
-    const char* service;
-    const char* program;
-    bool        enabledIsEnough;
-    const char* title;
-    const char* detail;
-    const char* advice;
+struct Unit {
+    const char* name;      // the unit (without .service)
+    const char* program;   // its process, none for a timer or a oneshot service
 };
 
-constexpr Other OTHERS[] = {
-    { "tuned", "tuned", "tuned", false,
+struct Other {
+    const char*                         id;
+    legion::messages::PowerConfig_State state;
+    std::vector<Unit>                   units;
+    bool                                enabledIsEnough;
+    const char*                         title;
+    const char*                         detail;
+    const char*                         advice;
+};
+
+const std::vector<Other> OTHERS = {
+    { "tuned", WARNING, { { "tuned", "tuned" } }, false,
       "tuned may change the energy performance preference, the governor and the power mode",
       "The profile of tuned sets the power settings of the CPU (e.g. energy_performance_preference, the governor) and "
       "tuned-ppd follows the power mode (sysfs_acpi_monitor): they replace the settings of the profiles of the toolkit.",
       "Keep the exclusive power mode control on; set sysfs_acpi_monitor=false in /etc/tuned/ppd.conf and use a tuned "
       "profile without the [cpu] settings, or stop tuned (sudo systemctl disable --now tuned tuned-ppd)." },
-    { "tlp", "tlp", "tlp", true,
+    { "tlp", WARNING, { { "tlp", "tlp" } }, true,
       "TLP sets the power settings of the CPU",
       "At the start and on every change of the power source TLP sets the governor, the energy performance preference "
       "and the turbo (CPU_SCALING_GOVERNOR_*, CPU_ENERGY_PERF_POLICY_*, CPU_BOOST_* of /etc/tlp.conf): they replace "
       "the settings of the profiles of the toolkit.",
       "Leave the CPU_* settings of /etc/tlp.conf unset, or stop TLP (sudo systemctl disable --now tlp)." },
-    { "auto-cpufreq", "auto-cpufreq", "auto-cpufreq", false,
+    { "tlp-pd", WARNING, { { "tlp-pd", "tlp-pd" } }, false,
+      "tlp-pd switches the power settings of the CPU with its power profile",
+      "tlp-pd takes the place of power-profiles-daemon (the power profile of the desktop): on every change of its "
+      "profile it sets the power mode (PLATFORM_PROFILE_ON_*, refused by the exclusive power mode control) and the "
+      "governor, the energy performance preference and the turbo of the TLP profile (CPU_* of /etc/tlp.conf): they "
+      "replace the settings of the profiles of the toolkit.",
+      "Leave the CPU_* and PLATFORM_PROFILE_* settings of /etc/tlp.conf unset, or stop tlp-pd "
+      "(sudo systemctl disable --now tlp-pd)." },
+    { "auto-cpufreq", CONFLICT, { { "auto-cpufreq", "auto-cpufreq" } }, false,
       "auto-cpufreq changes the power settings of the CPU all the time",
       "auto-cpufreq sets the governor, the energy performance preference and the turbo by the load and the power "
       "source: they replace the settings of the profiles of the toolkit.",
       "Stop auto-cpufreq (sudo systemctl disable --now auto-cpufreq) to let the toolkit set them." },
+    { "auto-epp", CONFLICT, { { "auto-epp", "auto-epp" } }, false,
+      "auto-epp changes the energy performance preference",
+      "auto-epp sets the energy performance preference by the power source: it replaces the one of the profiles of the toolkit.",
+      "Stop auto-epp (sudo systemctl disable --now auto-epp) to let the toolkit set it." },
+    { "watt", CONFLICT, { { "watt", "watt" }, { "superfreq", "superfreq" } }, false,
+      "watt changes the power settings of the CPU all the time",
+      "watt (formerly superfreq) sets the governor, the energy performance preference, the turbo and the frequencies by "
+      "the load and the power source: they replace the settings of the profiles of the toolkit.",
+      "Stop watt (sudo systemctl disable --now watt) to let the toolkit set them." },
+    { "system76-power", CONFLICT, { { "system76-power", "system76-power" } }, false,
+      "system76-power changes the power mode and the power settings of the CPU",
+      "system76-power takes the place of power-profiles-daemon (the power profile of the desktop): it sets the power "
+      "mode (refused by the exclusive power mode control) and the settings of intel_pstate (the performance range, "
+      "the turbo) of its profile: they replace the settings of the profiles of the toolkit.",
+      "Stop system76-power (sudo systemctl disable --now system76-power) and switch the power mode with the toolkit." },
+    { "laptop-mode-tools", WARNING, { { "laptop-mode", "" } }, true,
+      "laptop-mode-tools may set the power settings of the CPU",
+      "On every change of the power source laptop-mode-tools sets the governor and the frequencies of the CPU "
+      "(CONTROL_CPU_FREQUENCY of /etc/laptop-mode/conf.d/cpufreq.conf): they replace the settings of the profiles of the toolkit.",
+      "Set CONTROL_CPU_FREQUENCY=0 in /etc/laptop-mode/conf.d/cpufreq.conf, or stop laptop-mode-tools "
+      "(sudo systemctl disable --now laptop-mode)." },
+    { "cpupower", WARNING, { { "cpupower", "" } }, true,
+      "cpupower sets the power settings of the CPU at the start",
+      "The service of cpupower sets the governor and the frequencies of /etc/default/cpupower (/etc/sysconfig/cpupower) "
+      "at the start of the system: they may replace the settings of the profile loaded by the toolkit.",
+      "Disable the service (sudo systemctl disable cpupower) and keep the settings in a profile of the toolkit." },
+    { "thermald", WARNING, { { "thermald", "thermald" } }, false,
+      "thermald may lower the power limits of the CPU",
+      "thermald lowers the power limits of the CPU (RAPL PL1, PL2) by its temperatures and the thermal tables of the "
+      "firmware, and sets its own ones back when it stops: they replace the power limits of the toolkit. The firmware of "
+      "the notebook cools the CPU itself.",
+      "Stop thermald (sudo systemctl disable --now thermald) to keep the power limits of the toolkit." },
+    { "throttled", CONFLICT, { { "throttled", "throttled.py" }, { "lenovo_fix", "lenovo_fix.py" } }, false,
+      "throttled rewrites the power limits and the voltage offsets of the CPU",
+      "Every few seconds throttled writes the power limits (PL1, PL2), the temperature target (TCC offset) and the "
+      "undervolt of /etc/throttled.conf to the registers of the CPU (MSR, MCHBAR): they replace the CPU power and the "
+      "voltage offsets of the toolkit.",
+      "Stop throttled (sudo systemctl disable --now throttled) and set them with the toolkit." },
+    { "intel-undervolt", CONFLICT, { { "intel-undervolt", "" }, { "intel-undervolt-loop", "intel-undervolt" } }, true,
+      "intel-undervolt sets the voltage offsets of the CPU",
+      "intel-undervolt writes the undervolt (and the power limits, the TCC offset) of /etc/intel-undervolt.conf to the "
+      "registers of the CPU (MSR) at the start and after the suspend: they replace the voltage offsets of the toolkit.",
+      "Disable intel-undervolt (sudo systemctl disable --now intel-undervolt intel-undervolt-loop) and set them with the toolkit." },
+    { "legiond", CONFLICT, { { "legiond", "legiond" }, { "legiond-onresume", "" }, { "legiond-cpuset.timer", "" } }, true,
+      "legiond of LenovoLegionLinux changes the fan curves and the settings of the CPU",
+      "On every change of the power mode and the power source legiond writes its fan curve presets, and its timer "
+      "runs the undervolt and ryzenadj of /etc/legion_linux/legiond.ini every 30 s: they replace the fan curves, the "
+      "voltage offsets and the power limits of the toolkit.",
+      "Disable legiond (sudo systemctl disable --now legiond legiond-onresume legiond-cpuset.timer)." },
 };
 
 }
@@ -251,11 +317,25 @@ void SysFsDataProviderPowerConfig::checkOthers(legion::messages::PowerConfig& co
 {
     for(const Other& other : OTHERS)
     {
-        const auto service = system.service(other.service,other.program);
+        QStringList found;     // the units found: "legiond: running", "legiond-cpuset.timer: enabled"
 
-        if(service.m_running || (other.enabledIsEnough && service.m_enabled))
+        for(const Unit& unit : other.units)
         {
-            add(config,other.id,WARNING,other.title,other.detail,other.advice,{});
+            const auto service = system.service(unit.name,unit.program);
+
+            if(service.m_running)
+            {
+                found << QString("%1: running").arg(unit.name);
+            }
+            else if(other.enabledIsEnough && service.m_enabled)
+            {
+                found << QString("%1: enabled").arg(unit.name);
+            }
+        }
+
+        if(!found.isEmpty())
+        {
+            add(config,other.id,other.state,other.title,QString(other.detail).append('\n').append(found.join('\n')),other.advice,{});
         }
     }
 }

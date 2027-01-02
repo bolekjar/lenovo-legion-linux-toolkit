@@ -243,8 +243,8 @@ Assistant).
 shown separately on hybrid Intel CPUs
 - **CPU Freq Control** – minimum and maximum frequency of every CPU
 - **CPU Power** – power state of the CPU (Intel P-State or AMD P-State: mode, turbo / boost, energy performance \
-preference), **Power Configuration** (other programs which change them: power-profiles-daemon, tuned, TLP, \
-auto-cpufreq, with a fix for power-profiles-daemon), the Intel uncore frequency, the TCC offset (throttling \
+preference), **Power Configuration** (other programs which change the settings of the toolkit: power-profiles-daemon, \
+tuned, TLP, thermald, throttled, legiond and more, with a fix for power-profiles-daemon), the Intel uncore frequency, the TCC offset (throttling \
 temperature) and the CPU voltage offsets
 - **GPU** – NVIDIA GPU and memory clock offsets with presets, the integrated GPU frequency and the power management of the \
 discrete GPU (*Power down when idle* is grayed in the GPU modes iGPU and Auto: the daemon keeps the GPU powered, the \
@@ -513,9 +513,34 @@ bring the rest of the profile back) or to set the previous mode. Change the sett
 **The energy performance preference of the profile is replaced**
 
 - Another program sets it: power-profiles-daemon with its CPU driver (intel_pstate, amd_pstate) writes the EPP of \
-its profile, also when the exclusive power mode control refuses its power mode; tuned, TLP and auto-cpufreq set it too. \
-The group Power Configuration of CPU Power finds them; its Fix starts power-profiles-daemon with its CPU drivers \
-blocked (a drop-in of its service, remove it to undo), then load the profile again.
+its profile, also when the exclusive power mode control refuses its power mode; tuned, TLP, tlp-pd, auto-cpufreq, \
+system76-power and others set it too. The group Power Configuration of CPU Power finds them; its Fix starts \
+power-profiles-daemon with its CPU drivers blocked (a drop-in of its service, remove it to undo), then load the \
+profile again. The notifications and the log of a profile left or kept name the programs it found (probably by ...).
+
+**The power limits, the voltage offsets or the fan curves are replaced**
+
+- thermald lowers the power limits of the CPU by its temperatures, throttled rewrites the power limits, the TCC offset \
+and the undervolt every few seconds, intel-undervolt writes the undervolt at the start, legiond (LenovoLegionLinux) \
+writes its fan curves at every change of the power mode and runs its undervolt and ryzenadj every 30 s. Power \
+Configuration finds them; stop them to keep the settings of the toolkit.
+
+**The governor changes to performance while a game runs**
+
+- Feral GameMode sets the governor performance for the game (the energy performance preference is then performance \
+too) and puts the governor back after it, not the preference. A profile which keeps its settings sets them back and \
+is left after three restores. Set `desiredgov` and `defaultgov` in ~/.config/gamemode.ini to the governor of the \
+profile (usually powersave) to let the profile decide.
+
+**A game runs only on the E-cores**
+
+- intel_lpmd (Intel Low Power Mode Daemon, off by default) confines the work to the E-cores of hybrid CPUs when it \
+finds a low load. Stop it (sudo systemctl disable --now intel_lpmd) or leave it off.
+
+**The RGB keyboard responds late or stops after powertop --auto-tune**
+
+- powertop --auto-tune switches the autosuspend of all USB devices on; the lights of some models are USB devices. Set \
+the autosuspend of the keyboard back to on (`power/control` of the device) or do not run --auto-tune at the start.
 
 **The power profile of the desktop differs from the one of the application**
 

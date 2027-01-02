@@ -399,17 +399,26 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
          */
         const QString profile = QString::fromStdString(notification.profile());
         const QString what    = QString::fromStdString(notification.reason());
+        QStringList   programs;
+
+        for(const auto& program : notification.programs())
+        {
+            programs << QString::fromStdString(program);
+        }
+
+        // The programs found by the check of the power configuration: the probable writers
+        const QString who = programs.isEmpty() ? QString("Another program") : QString("Another program (probably %1)").arg(programs.join(", "));
 
         if(notification.action() == Notification::PROFILE_SETTINGS_RESTORED)
         {
             emit userEvent("power-mode-external","info",QString("Profile %1: settings restored").arg(profile),
-                           QString("Another program changed %1, set back to the profile").arg(what));
+                           QString("%1 changed %2, set back to the profile").arg(who,what));
         }
         else
         {
             emit userEvent("power-mode-external","warning",QString("Profile %1 not kept").arg(profile),
-                           QString("Another program changes %1 again and again: the profile is not kept any more. "
-                                   "See CPU Power, Power Configuration").arg(what));
+                           QString("%1 changes %2 again and again: the profile is not kept any more. "
+                                   "See CPU Power, Power Configuration").arg(who,what));
         }
         break;
     }

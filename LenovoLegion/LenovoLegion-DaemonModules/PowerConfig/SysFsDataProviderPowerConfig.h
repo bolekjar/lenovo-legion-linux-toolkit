@@ -21,9 +21,9 @@ namespace LenovoLegionDaemon::Kit {
 
 /*
  * Check of the configuration of the system for the power settings of the CPU: the other programs which change what the
- * toolkit sets and its profiles keep (power-profiles-daemon writes the EPP by its CPU driver, tuned, TLP, auto-cpufreq),
- * a check of every program found (OK, warning, conflict) with its explanation, advice and the steps of its fix. The
- * command (PowerConfigCommand) applies the fixes chosen by the user (confirmed in the GUI).
+ * toolkit sets and its profiles keep (power-profiles-daemon writes the EPP by its CPU driver, tuned, TLP, thermald,
+ * throttled, legiond, ...), a check of every program found (OK, warning, conflict) with its explanation, advice and
+ * the steps of its fix. The command (PowerConfigCommand) applies the fixes chosen by the user (confirmed in the GUI).
  */
 class SysFsDataProviderPowerConfig : public SysFsDataProvider
 {

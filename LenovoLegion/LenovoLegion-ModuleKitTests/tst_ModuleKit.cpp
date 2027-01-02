@@ -1682,6 +1682,18 @@ private slots:
 
         QVERIFY(!system.service("tlp","tlp").m_running);
 
+        // A timer: enabled in the .wants of its target, no process without the program
+        std::filesystem::create_directories(root / "etc" / "timers.target.wants");
+        writeFile(root / "lib" / "legiond-cpuset.timer","[Timer]\nOnBootSec=30\n");
+        writeFile(root / "etc" / "timers.target.wants" / "legiond-cpuset.timer","");
+
+        const auto timer = system.service("legiond-cpuset.timer","");
+
+        QVERIFY(timer.m_installed);
+        QVERIFY(timer.m_enabled);
+        QVERIFY(!timer.m_running);
+        QVERIFY(!system.service("legiond-cpuset","").m_installed);
+
         QCOMPARE(system.eppDriver(),std::string("intel_pstate"));
         QCOMPARE(system.execStart("power-profiles-daemon"),std::string("/usr/lib/power-profiles-daemon"));
         QVERIFY(system.dropIn("power-profiles-daemon").empty());

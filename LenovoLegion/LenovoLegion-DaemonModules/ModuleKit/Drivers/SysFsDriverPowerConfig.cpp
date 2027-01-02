@@ -98,7 +98,7 @@ SysFsDriverPowerConfig::Config::Config(const SysFsDriver::DescriptorType& descri
 SysFsDriverPowerConfig::Service SysFsDriverPowerConfig::Config::service(const std::string& name,const std::string& program) const
 {
     Service     result;
-    const auto  unit = name + ".service";
+    const auto  unit = name.find('.') == std::string::npos ? name + ".service" : name;
 
     for(const auto& directory : m_systemdUnits)
     {
@@ -120,7 +120,7 @@ SysFsDriverPowerConfig::Service SysFsDriverPowerConfig::Config::service(const st
     }
 
     // The process: the program (or the script of an interpreter) in its command line
-    if(m_proc.empty())
+    if(m_proc.empty() || program.empty())
     {
         return result;
     }

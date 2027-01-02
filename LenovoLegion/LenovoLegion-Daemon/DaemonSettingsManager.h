@@ -184,7 +184,8 @@ public:
     /*
      * The module was changed: the active profile is cleared when its saved settings of the module (only the fields of
      * the profile) differ from the current state. outside: not by a client (a change the module found, e.g. of another
-     * program): the clear is logged as info with the differences (the diagnostics tell why the profile was left).
+     * program): the clear is logged as info with the differences and the suspected programs (the diagnostics tell why
+     * the profile was left).
      * A profile with keep sets its kept settings (KEPT_SETTINGS) back when one of them was changed outside: all of them
      * in the order of the load (the governor and the turbo before the frequency limits, which the kernel limits by
      * them), at most ProfileKeeper::MAX_RESTORES times within its WINDOW (PROFILE_SETTINGS_RESTORED the first time of
@@ -211,6 +212,13 @@ public:
      * the power mode is not known)
      */
     static QString customOnlyRefused(DataProviderManager* dataProviderManager,ModuleDataProviderAdapter& module);
+
+    /*
+     * The programs found by the check of the power configuration (POWER_CONFIG, not OK) which change the settings of
+     * the toolkit: the probable writers of a change outside of the application (which process wrote a file of sysfs is
+     * not known), empty without them
+     */
+    static QStringList suspectedPrograms(DataProviderManager* dataProviderManager);
     void deleteProfile(const QString& name);
 
     // Load individual setting types
@@ -228,8 +236,8 @@ public:
 
 private:
 
-    // PROFILE_SETTINGS_RESTORED / PROFILE_NOT_KEPT (Notification.Action) of the profile, kept: what (reason)
-    void notifyKeep(DataProviderManager* dataProviderManager,int action,const QString& profile,const char* kept);
+    // PROFILE_SETTINGS_RESTORED / PROFILE_NOT_KEPT (Notification.Action) of the profile, kept: what (reason), the suspected programs
+    void notifyKeep(DataProviderManager* dataProviderManager,int action,const QString& profile,const char* kept,const QStringList& programs);
     DaemonSettingsManager();
 
     /*

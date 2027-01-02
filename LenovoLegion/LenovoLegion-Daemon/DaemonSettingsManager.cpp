@@ -16,6 +16,7 @@
 #include <QMap>
 #include <QScopeGuard>
 
+#include "../LenovoLegion-PrepareBuild/CPUOptions.pb.h"
 #include "../LenovoLegion-PrepareBuild/MessageRegistry.pb.h"
 #include "../LenovoLegion-PrepareBuild/Notification.pb.h"
 #include "../LenovoLegion-PrepareBuild/UiOptions.pb.h"
@@ -292,6 +293,30 @@ int DaemonSettingsManager::activePowerProfile(DataProviderManager* dataProviderM
     }
 
     return legion::messages::PowerProfile_Profiles_POWER_PROFILE_UNKNOWN;
+}
+
+QStringList DaemonSettingsManager::suspectedPrograms(DataProviderManager* dataProviderManager)
+{
+    QStringList result;
+
+    try {
+        const QByteArray data = dataProviderManager->getDataProvider(legion::messages::DataType::POWER_CONFIG).serializeAndGetData();
+
+        legion::messages::PowerConfig config;
+
+        if (config.ParseFromArray(data.data(),data.size())) {
+            for (const auto& check : config.checks()) {
+                if (check.state() != legion::messages::PowerConfig_State_STATE_OK) {
+                    // The id of the check is the program, power-profiles-daemon by its CPU driver
+                    result.append(check.id() == "ppd-cpu-driver" ? QString("power-profiles-daemon") : QString::fromStdString(check.id()));
+                }
+            }
+        }
+    } catch (...) {
+        LOG_D("DaemonSettingsManager - the power configuration can not be read");
+    }
+
+    return result;
 }
 
 QString DaemonSettingsManager::customOnlyRefused(DataProviderManager* dataProviderManager, ModuleDataProviderAdapter& module)
@@ -662,13 +687,17 @@ void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManag
      */
     const char* kept = keptSettings(module.m_dataType);
 
+    // The probable writers of a change outside (not of the power mode: its writer is known)
+    const QStringList programs = outside && module.m_dataType != legion::messages::DataType::POWER_PROFILE ? suspectedPrograms(dataProviderManager) : QStringList();
+    const QString     probably = programs.isEmpty() ? QString() : QString(", probably by ").append(programs.join(", "));
+
     if (outside && kept != nullptr && !active.startsWith("__") && SettingsProfiles().keep(active)) {
         const QString name = module.info().name;
 
         if (!m_keeper.mayRestore("kept settings")) {
             LOG_W(QString("Profile ").append(active).append(": ").append(name).append(" keeps being changed outside of the application (")
-                  .append(*differences).append("), its settings are not kept any more"));
-            notifyKeep(dataProviderManager,legion::messages::Notification::PROFILE_NOT_KEPT,active,kept);
+                  .append(*differences).append(probably).append("), its settings are not kept any more"));
+            notifyKeep(dataProviderManager,legion::messages::Notification::PROFILE_NOT_KEPT,active,kept,programs);
         } else {
             // Without the modules with a setting not applied at the load (a CPU offline): they never match the profile
             const QStringList                    skipped = lastSkipped(active);
@@ -695,22 +724,22 @@ void DaemonSettingsManager::moduleChanged(DataProviderManager* dataProviderManag
 
             if (notMatching.isEmpty()) {
                 LOG_I(QString("Profile ").append(active).append(": ").append(name).append(" changed outside of the application, restored (")
-                      .append(*differences).append(')'));
+                      .append(*differences).append(probably).append(')'));
 
                 if (m_keeper.firstRestore(name)) {
-                    notifyKeep(dataProviderManager,legion::messages::Notification::PROFILE_SETTINGS_RESTORED,active,kept);
+                    notifyKeep(dataProviderManager,legion::messages::Notification::PROFILE_SETTINGS_RESTORED,active,kept,programs);
                 }
                 return;
             }
 
             LOG_W(QString("Profile ").append(active).append(": ").append(name).append(" changed outside of the application can not be set back: ")
-                  .append(notMatching.join(", ")));
+                  .append(notMatching.join(", ")).append(probably));
         }
     }
 
     if (outside) {
         LOG_I(QString("Active profile ").append(active).append(" left: ").append(module.info().name)
-              .append(" changed outside of the application (").append(*differences).append(')'));
+              .append(" changed outside of the application (").append(*differences).append(probably).append(')'));
     } else {
         LOG_D(QString("DaemonSettingsManager - ").append(module.info().name).append(" does not match the active profile ").append(active)
               .append(": ").append(*differences));
@@ -779,7 +808,7 @@ std::optional<QString> DaemonSettingsManager::profileDifferences(ModuleDataProvi
     return text.isEmpty() ? QString("differs") : text;
 }
 
-void DaemonSettingsManager::notifyKeep(DataProviderManager* dataProviderManager,int action,const QString& profile,const char* kept)
+void DaemonSettingsManager::notifyKeep(DataProviderManager* dataProviderManager,int action,const QString& profile,const char* kept,const QStringList& programs)
 {
     if (dataProviderManager == nullptr) {
         return;
@@ -790,6 +819,10 @@ void DaemonSettingsManager::notifyKeep(DataProviderManager* dataProviderManager,
     notification.set_action(static_cast<legion::messages::Notification_Action>(action));
     notification.set_profile(profile.toStdString());
     notification.set_reason(kept);
+
+    for (const QString& program : programs) {
+        notification.add_programs(program.toStdString());
+    }
 
     emit dataProviderManager->providerNotification(QByteArray::fromStdString(notification.SerializeAsString()));
 }

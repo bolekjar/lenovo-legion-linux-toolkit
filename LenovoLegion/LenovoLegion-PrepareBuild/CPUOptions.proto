@@ -124,7 +124,7 @@ message CPUTcc
 
 // Check of the configuration of the system for the power settings of the CPU (read only): other programs which change
 // what the toolkit sets and its profiles keep (power-profiles-daemon writes the energy performance preference with its
-// CPU driver, tuned, TLP, auto-cpufreq). The same structure as GpuConfig (the same check group in the GUI).
+// CPU driver, tuned, TLP, thermald, throttled, legiond, ...). The same structure as GpuConfig (the same check group in the GUI).
 message PowerConfig
 {
     enum State {
@@ -134,7 +134,7 @@ message PowerConfig
     }
 
     message Check {
-        optional string id     = 1;     // "ppd-cpu-driver", "tuned", "tlp", "auto-cpufreq"
+        optional string id     = 1;     // "ppd-cpu-driver", "tuned", "tlp", "thermald", ...
         optional State  state  = 2;
         optional string title  = 3;     // what was checked / found
         optional string detail = 4;     // why it matters (the first line), the files and lines found (the next lines)

@@ -21,7 +21,7 @@ namespace LenovoLegionDaemon::Kit {
 /*
  * Configuration of the system for the power settings of the CPU, read for the check of the configuration
  * (POWER_CONFIG): the other programs which change what the toolkit sets (power-profiles-daemon with its CPU driver, tuned,
- * TLP, auto-cpufreq) and the scaling driver of the CPU. Only facts, the evaluation is the data provider's. The files are
+ * TLP, thermald, throttled, ...) and the scaling driver of the CPU. Only facts, the evaluation is the data provider's. The files are
  * read at every request (a program installed, started or configured while the daemon runs).
  */
 class SysFsDriverPowerConfig : public SysFsDriver
@@ -43,8 +43,9 @@ public:
         explicit Config(const SysFsDriver::DescriptorType& descriptor);
 
         /*
-         * The service (name without .service) and its process: the name of the program in its command line (the
-         * file of the program or of the script of an interpreter, e.g. /usr/sbin/tuned run by python3)
+         * The service (name without .service, another unit with its suffix, e.g. legiond-cpuset.timer) and its
+         * process: the name of the program in its command line (the file of the program or of the script of an
+         * interpreter, e.g. /usr/sbin/tuned run by python3), no process without the program
          */
         Service service(const std::string& name,const std::string& program) const;
 

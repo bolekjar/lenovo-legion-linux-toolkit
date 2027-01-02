@@ -109,4 +109,5 @@ message Notification
     optional uint32                               previous_power_mode                     = 8;   // POWER_MODE_CHANGED_EXTERNALLY: PowerProfile.Profiles before
     optional PowerModeSource                      power_mode_source                       = 9;   // THERMAL_MODE_CHANGE, POWER_MODE_CHANGED_EXTERNALLY
     optional string                               power_mode_writer                       = 10;  // POWER_MODE_SOURCE_OTHER_PROGRAM, POWER_MODE_REFUSED: the name of the program (comm)
+    repeated string                               programs                                = 11;  // PROFILE_SETTINGS_RESTORED, PROFILE_NOT_KEPT: the programs found by the check of the power configuration (the probable writers)
 }
