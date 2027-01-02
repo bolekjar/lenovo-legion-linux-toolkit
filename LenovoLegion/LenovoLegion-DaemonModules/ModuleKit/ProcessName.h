@@ -9,7 +9,9 @@
 
 #include <QString>
 
+#include <chrono>
 #include <filesystem>
+#include <optional>
 
 #include <sys/types.h>
 
@@ -22,5 +24,11 @@ namespace LenovoLegionDaemon::Kit {
  * the process is gone or can not be read. proc: /proc (another directory in the tests).
  */
 QString processName(const std::filesystem::path& proc,pid_t pid,const QString& comm);
+
+/*
+ * The start of a process since the boot (CLOCK_BOOTTIME, the field starttime of /proc/<pid>/stat), nothing when it is
+ * gone or can not be read: e.g. a program refused at its start (power-profiles-daemon restoring its saved profile)
+ */
+std::optional<std::chrono::nanoseconds> processStart(const std::filesystem::path& proc,pid_t pid);
 
 }

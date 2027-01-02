@@ -194,9 +194,29 @@ void DesktopPowerProfile::providerNotification(const QByteArray& payload)
 {
     legion::messages::Notification notification;
 
-    if(m_enabled && notification.ParseFromArray(payload.data(),payload.size()) && notification.action() == legion::messages::Notification::THERMAL_MODE_CHANGE)
+    if(!m_enabled || !notification.ParseFromArray(payload.data(),payload.size()))
+    {
+        return;
+    }
+
+    if(notification.action() == legion::messages::Notification::THERMAL_MODE_CHANGE)
     {
         m_settle->start();
+    }
+    else if(notification.action() == legion::messages::Notification::POWER_MODE_REFUSED &&
+            apiProgram(QString::fromStdString(notification.power_mode_writer())))
+    {
+        // The widget of the desktop (the program keeps its profile), or its start: the desktop set to the power mode
+        if(notification.power_mode_writer_starting())
+        {
+            LOG_I(QString("Desktop power profile: %1 starting restores its profile, the desktop set to the power mode")
+                      .arg(QString::fromStdString(notification.power_mode_writer())));
+            m_settle->start();
+        }
+        else
+        {
+            setPowerMode(static_cast<int>(notification.power_mode()),QString("the desktop by %1").arg(QString::fromStdString(notification.power_mode_writer())));
+        }
     }
 }
 
@@ -204,31 +224,38 @@ void DesktopPowerProfile::desktopChanged(const QString& profile)
 {
     const auto found = std::find_if(std::begin(PROFILES),std::end(PROFILES),[&profile](const auto& entry) { return profile == entry.first; });
 
+    if(found != std::end(PROFILES))
+    {
+        setPowerMode(found->second,QString("desktop power profile %1").arg(profile));
+    }
+}
+
+void DesktopPowerProfile::setPowerMode(int mode,const QString& why)
+{
     PowerProfile current;
 
-    // Not a profile of the table, or the power mode is of it already (also the echo of syncDesktop)
-    if(found == std::end(PROFILES) || !readPowerProfile(m_dataProviderManager,current) || desktopProfile(current.current_value()) == profile)
+    // The power mode is of that profile already (also the echo of syncDesktop)
+    if(!readPowerProfile(m_dataProviderManager,current) || current.current_value() == mode ||
+       (desktopProfile(current.current_value()) == desktopProfile(mode) && !desktopProfile(mode).isEmpty()))
     {
         return;
     }
-
-    const PowerProfile::Profiles mode = found->second;
 
     if(std::find(current.supported_profiles().begin(),current.supported_profiles().end(),mode) == current.supported_profiles().end() ||
        std::find(current.ac_required_profiles().begin(),current.ac_required_profiles().end(),mode) != current.ac_required_profiles().end())
     {
-        LOG_I(QString("Desktop power profile %1: the power mode %2 is not available now, the desktop set back").arg(profile,modeName(mode)));
+        LOG_I(QString("Desktop power profile: the power mode %1 of %2 is not available now, the desktop set back").arg(modeName(mode),why));
         m_settle->start();
         return;
     }
 
-    LOG_I(QString("Desktop power profile %1: power mode %2").arg(profile,modeName(mode)));
+    LOG_I(QString("Desktop power profile: power mode %1 (%2)").arg(modeName(mode),why));
 
     try
     {
         PowerProfile request;
 
-        request.set_current_value(mode);
+        request.set_current_value(static_cast<PowerProfile::Profiles>(mode));
 
         DataProvider& provider = m_dataProviderManager->getDataProvider(legion::messages::DataType::POWER_PROFILE);
 
@@ -249,11 +276,11 @@ void DesktopPowerProfile::desktopChanged(const QString& profile)
     }
     catch(const std::exception& exception)
     {
-        LOG_W(QString("Desktop power profile %1: the power mode can not be set: %2").arg(profile,exception.what()));
+        LOG_W(QString("Desktop power profile: the power mode %1 (%2) can not be set: %3").arg(modeName(mode),why,exception.what()));
     }
     catch(...)
     {
-        LOG_W(QString("Desktop power profile %1: the power mode can not be set").arg(profile));
+        LOG_W(QString("Desktop power profile: the power mode %1 (%2) can not be set").arg(modeName(mode),why));
     }
 }
 
@@ -268,7 +295,8 @@ void DesktopPowerProfile::syncDesktop()
 
     const QString desired = desktopProfile(current.current_value());
 
-    if(desired.isEmpty())
+    // Extreme, Custom: the program would write performance (another mode: refused), the desktop stays
+    if(desired.isEmpty() || std::find(std::begin(PERFORMANCE_MODES),std::end(PERFORMANCE_MODES),current.current_value()) != std::end(PERFORMANCE_MODES))
     {
         return;
     }

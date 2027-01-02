@@ -76,7 +76,7 @@ message Notification
         POWER_MODE_CHANGED_EXTERNALLY           = 24 [(legion.ui.reload) = "POWER_PROFILE,CPU_POWER,GPU_POWER,FAN_CURVE,FAN_OPTION"];   // another program set the power mode (not the daemon, not Fn+Q): power_mode, previous_power_mode, power_mode_writer
         IGPU_FREQUENCY_CHANGED                  = 25 [(legion.ui.reload) = "IGPU_FREQUENCY"];   // the card of the iGPU found (its driver registered it after the start of the daemon) or gone
         DGPU_NOT_BACK_CHANGED                   = 26 [(legion.ui.reload) = "OTHER_GPU_SWITCH"];   // the dGPU did not come back to the PCI bus after the rescan (dgpu_not_back), or the state ended
-        POWER_MODE_REFUSED                      = 27 [(legion.ui.reload) = "POWER_PROFILE"];   // another program was refused to set the power mode (exclusive control of the daemon): power_mode, power_mode_writer; once per program per run of the daemon
+        POWER_MODE_REFUSED                      = 27 [(legion.ui.reload) = "POWER_PROFILE"];   // another program was refused to set the power mode (exclusive control of the daemon): power_mode, power_mode_writer, power_mode_told, power_mode_writer_starting; every refusal (not the same again within 1 s), told to the user once per program per run of the daemon
         PROFILE_SETTINGS_RESTORED               = 28 [(legion.ui.reload) = "PROFILES"];   // the active profile keeps its settings: settings changed by another program set back (profile, reason: what), told once per settings and run of the daemon
         PROFILE_NOT_KEPT                        = 29 [(legion.ui.reload) = "PROFILES"];   // the active profile which keeps its settings left: changed again and again or not settable (profile, reason: what)
         CPU_OPTIONS_CHANGED                     = 30 [(legion.ui.reload) = "CPU_OPTIONS,CPU_PSTATE,CPU_AMD_PSTATE"];   // the governor of a CPU changed (also by another program, e.g. tuned)
@@ -109,5 +109,7 @@ message Notification
     optional uint32                               previous_power_mode                     = 8;   // POWER_MODE_CHANGED_EXTERNALLY: PowerProfile.Profiles before
     optional PowerModeSource                      power_mode_source                       = 9;   // THERMAL_MODE_CHANGE, POWER_MODE_CHANGED_EXTERNALLY
     optional string                               power_mode_writer                       = 10;  // POWER_MODE_SOURCE_OTHER_PROGRAM, POWER_MODE_REFUSED: the name of the program (comm)
+    optional bool                                 power_mode_told                         = 12;  // POWER_MODE_REFUSED: this program was refused before in this run of the daemon (the user was told)
+    optional bool                                 power_mode_writer_starting              = 13;  // POWER_MODE_REFUSED: the program started just before (it restores its saved power profile, not a choice of the user)
     repeated string                               programs                                = 11;  // PROFILE_SETTINGS_RESTORED, PROFILE_NOT_KEPT: the programs found by the check of the power configuration (the probable writers)
 }

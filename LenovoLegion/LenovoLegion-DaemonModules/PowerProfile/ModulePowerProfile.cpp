@@ -45,7 +45,9 @@ namespace LenovoLegionDaemon::Kit {
  *
  * Exclusive control (PowerModeOwner of the daemon, from its start): the kernel module refuses the changes by other
  * programs (power-profiles-daemon, tuned starting after the daemon) and tells them by a uevent, logged always and told
- * to the user once per program per run of the daemon (POWER_MODE_REFUSED). Without it a program starting later may set
+ * to the user once per program per run of the daemon (POWER_MODE_REFUSED, sent for every refusal: the daemon may follow
+ * the power profile of the desktop by them, DesktopPowerProfile; a program started WRITER_STARTING before restores its
+ * saved profile). Without it a program starting later may set
  * its mode over the restored one: told as a change by another program, not changed back.
  */
 class ModulePowerProfile : public ProviderModule
@@ -70,6 +72,7 @@ public:
     static constexpr std::chrono::milliseconds EXTERNAL_SETTLE{3000};
     static constexpr std::chrono::milliseconds WRITER_WINDOW{1000};
     static constexpr std::chrono::milliseconds REFUSED_REPEAT{1000};
+    static constexpr std::chrono::seconds      WRITER_STARTING{10};
 
     void init() override
     {
@@ -249,22 +252,26 @@ private:
 
         m_lastRefused = LastRefused{ .pid = pid, .mode = mode, .time = now };
 
-        if(!repeated)
-        {
-            LOG_I(QString("The power mode %1 by %2 (%3) refused: the daemon controls the power mode (exclusive power mode control)").arg(mode).arg(program).arg(pid));
-        }
-
-        if(m_refusedTold.contains(program))
+        if(repeated)
         {
             return;
         }
 
-        m_refusedTold.insert(program);
+        // Started just before: it restores its saved profile (power-profiles-daemon at the boot, after a restart)
+        const auto start    = processStart("/proc",pid);
+        const bool starting = start.has_value() && std::chrono::nanoseconds(bootTimeNs()) - *start < WRITER_STARTING;
+
+        LOG_I(QString("The power mode %1 by %2 (%3%4) refused: the daemon controls the power mode (exclusive power mode control)")
+                  .arg(mode).arg(program).arg(pid).arg(starting ? ", starting" : ""));
 
         auto message = notification(legion::messages::Notification::POWER_MODE_REFUSED);
 
         message.set_power_mode(static_cast<uint32_t>(mode));
         message.set_power_mode_writer(program.toStdString());
+        message.set_power_mode_told(m_refusedTold.contains(program));
+        message.set_power_mode_writer_starting(starting);
+
+        m_refusedTold.insert(program);
 
         notify(message);
     }

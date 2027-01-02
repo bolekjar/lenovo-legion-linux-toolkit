@@ -8,7 +8,8 @@
  * The owner of the thermal mode and its writers. While a process holds
  * /dev/legion-power-mode open (the daemon of the toolkit), only it changes the
  * thermal mode by software (smart_fan current_value, platform_profile:
- * power-profiles-daemon, tuned, the desktop), the others get -EBUSY; the keys
+ * power-profiles-daemon, tuned, the desktop), the others get -EBUSY (a write of
+ * the thermal mode the firmware runs succeeds: it changes nothing); the keys
  * (Fn+Q) and the firmware are not restricted. The owner is the open file:
  * released when it is closed, also when the process dies. The name of a
  * process is only told (log, the attributes, the uevent of a refused change),
@@ -81,6 +82,7 @@ void legion_wmi_gz_owner_register(struct legion_wmi_gz_owner *owner);
 void legion_wmi_gz_owner_unregister(struct legion_wmi_gz_owner *owner);
 int legion_wmi_gz_owner_set(struct legion_wmi_gz_owner *owner,
 			    unsigned int mode,
+			    int (*get)(void *data, unsigned int *mode),
 			    int (*set)(void *data, unsigned int mode),
 			    void *data);
 ssize_t legion_wmi_gz_owner_show(struct legion_wmi_gz_owner *owner,

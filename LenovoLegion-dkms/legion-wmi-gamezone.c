@@ -276,10 +276,26 @@ static int legion_wmi_gz_thermal_mode_get(struct wmi_device *wdev,
 	return 0;
 }
 
-/* The WMI method of legion_wmi_gz_owner_set(), @data: the WMI device */
+/* The mode the firmware runs for legion_wmi_gz_owner_set(), @data: driver data */
+static int legion_wmi_gz_owner_get_mode(void *data, unsigned int *mode)
+{
+	enum thermal_mode effective;
+	int ret;
+
+	ret = legion_wmi_gz_thermal_mode_effective(data, &effective);
+	if (ret)
+		return ret;
+
+	*mode = effective;
+	return 0;
+}
+
+/* The WMI method of legion_wmi_gz_owner_set(), @data: the driver data */
 static int legion_wmi_gz_set_smart_fan_mode(void *data, const unsigned int mode)
 {
-	return legion_wmi_gz_set(data, SetSmartFanMode, mode);
+	const struct lenovo_wmi_gz_priv *priv = data;
+
+	return legion_wmi_gz_set(priv->wdev, SetSmartFanMode, mode);
 }
 
 /**
@@ -289,7 +305,8 @@ static int legion_wmi_gz_set_smart_fan_mode(void *data, const unsigned int mode)
  *
  * The only way the driver changes the thermal mode (sysfs smart_fan/current_value
  * and platform_profile): the mode is checked against the modes of the notebook
- * (extreme only when supported) and against the owner (/dev/legion-power-mode),
+ * (extreme only when supported) and against the owner (/dev/legion-power-mode:
+ * another process may write only the mode the firmware runs, nothing is set then),
  * set by WMI, the writer recorded (last_writer) and stored as the mode of the
  * current power source. platform_profile is notified by the WMI event of the
  * firmware that follows the change (not here: the profile store of
@@ -319,8 +336,8 @@ int legion_wmi_gz_thermal_mode_set(struct lenovo_wmi_gz_priv *priv,
 	}
 
 	ret = legion_wmi_gz_owner_set(&priv->owner, mode,
-				      legion_wmi_gz_set_smart_fan_mode,
-				      priv->wdev);
+				      legion_wmi_gz_owner_get_mode,
+				      legion_wmi_gz_set_smart_fan_mode, priv);
 	if (ret)
 		return ret;
 

@@ -68,25 +68,31 @@ static void legion_wmi_gz_owner_refused(struct legion_wmi_gz_owner *owner,
  *                             may set it.
  * @owner: The owner of the thermal mode.
  * @mode: The thermal mode to set.
+ * @get: Gets the thermal mode the firmware runs now.
  * @set: Sets the thermal mode (the WMI method).
- * @data: The data of @set.
+ * @data: The data of @get and @set.
  *
  * The check, @set and the record of the writer (last_writer) are done under
  * the lock: who reads last_writer after the thermal mode event of the firmware
- * waits for the record. A refused change is recorded (last_refused), logged
- * and told by the uevent of the parent with LEGION_REFUSED=<comm>,
+ * waits for the record. Another process writing the thermal mode the firmware
+ * runs changes nothing: it succeeds without @set and is not recorded (e.g.
+ * power-profiles-daemon following the power profile of the desktop, which the
+ * owner set to the thermal mode). A refused change is recorded (last_refused),
+ * logged and told by the uevent of the parent with LEGION_REFUSED=<comm>,
  * LEGION_REFUSED_PID=<tgid> and LEGION_REFUSED_MODE=<mode>.
  *
- * Context: Process context, takes the lock of @owner, @set may sleep.
- * Return: The result of @set, -EBUSY when another process owns the thermal
- * mode.
+ * Context: Process context, takes the lock of @owner, @get and @set may sleep.
+ * Return: The result of @set, 0 for the thermal mode the firmware runs,
+ * -EBUSY when another process owns the thermal mode.
  */
 int legion_wmi_gz_owner_set(struct legion_wmi_gz_owner *owner,
 			    const unsigned int mode,
+			    int (*get)(void *data, unsigned int *mode),
 			    int (*set)(void *data, unsigned int mode),
 			    void *data)
 {
 	struct legion_wmi_gz_writer writer;
+	unsigned int current_mode;
 	pid_t tgid;
 	int ret;
 
@@ -100,6 +106,10 @@ int legion_wmi_gz_owner_set(struct legion_wmi_gz_owner *owner,
 							   mode);
 			return ret;
 		}
+
+		/* Not a change: nothing to refuse (the mode not readable: refused) */
+		if (!get(data, &current_mode) && current_mode == mode)
+			return 0;
 
 		legion_wmi_gz_owner_record(&owner->last_refused, mode);
 		writer = owner->last_refused;

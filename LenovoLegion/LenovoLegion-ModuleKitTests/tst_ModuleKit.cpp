@@ -8,6 +8,7 @@
 /*
  * The views of the drivers of ModuleKit on fake files of the kernel (ModulesDesign.md 2.7): no hardware, no daemon
  */
+#include <unistd.h>
 #include <DgpuPolicy.h>
 #include <PowerSource.h>
 #include <FileIO.h>
@@ -1858,6 +1859,21 @@ private slots:
         // Gone, or no process ID (an older kernel module): comm
         QCOMPARE(processName(proc,13,"gone"),QString("gone"));
         QCOMPARE(processName(proc,0,"old"),QString("old"));
+
+        // The start of a process: starttime (the 22nd field, after a comm with spaces and ')') in clock ticks
+        const long ticks = sysconf(_SC_CLK_TCK);
+
+        writeFile(proc / "10" / "stat",QByteArray("10 (power (x) daemon) S 1 10 10 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 3 0 ")
+                                           .append(QByteArray::number(qlonglong(ticks) * 42)).append(" 1000 100\n"));
+        QCOMPARE(processStart(proc,10),std::optional<std::chrono::nanoseconds>(std::chrono::seconds(42)));
+        QVERIFY(!processStart(proc,13).has_value());
+        QVERIFY(!processStart(proc,0).has_value());
+
+        // This process: started before now
+        timespec now{};
+
+        clock_gettime(CLOCK_BOOTTIME,&now);
+        QVERIFY(processStart("/proc",getpid()).value() <= std::chrono::seconds(now.tv_sec) + std::chrono::nanoseconds(now.tv_nsec));
     }
 
     void pcieAspm()

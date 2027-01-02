@@ -449,8 +449,8 @@ void DBusService::keyEvent(const legion::messages::Notification &notification)
         const QString mode    = powerProfileName(static_cast<int>(notification.power_mode()));
         const QString program = QString::fromStdString(notification.power_mode_writer());
 
-        // The program of the power profiles of the desktop: the daemon sets the mode of its profile itself
-        if(desktopApiProgram(program))
+        // Told once per program; the program of the power profiles of the desktop: the daemon sets the mode itself
+        if(notification.power_mode_told() || desktopApiProgram(program))
         {
             break;
         }

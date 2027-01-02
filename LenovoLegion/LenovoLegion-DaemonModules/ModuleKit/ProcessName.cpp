@@ -13,6 +13,8 @@
 
 #include <system_error>
 
+#include <unistd.h>
+
 namespace LenovoLegionDaemon::Kit {
 
 namespace {
@@ -94,6 +96,31 @@ QString processName(const std::filesystem::path& proc,pid_t pid,const QString& c
     }
 
     return executable.isEmpty() ? comm : executable;
+}
+
+std::optional<std::chrono::nanoseconds> processStart(const std::filesystem::path& proc,pid_t pid)
+{
+    // "<pid> (<comm>) <state> ...": the fields after the comm (which may contain spaces and ')'), starttime the 22nd
+    const QByteArray stat  = readProcFile(proc / std::to_string(pid) / "stat");
+    const qsizetype  close = stat.lastIndexOf(')');
+
+    if(pid <= 0 || close < 0)
+    {
+        return std::nullopt;
+    }
+
+    const QList<QByteArray> fields = stat.mid(close + 1).simplified().split(' ');
+    constexpr qsizetype     STARTTIME = 22 - 3;   // the fields after the comm start by the 3rd
+    const long              ticks = sysconf(_SC_CLK_TCK);
+    bool                    ok    = false;
+    const qulonglong        start = fields.size() > STARTTIME ? fields.at(STARTTIME).toULongLong(&ok) : 0;
+
+    if(!ok || ticks <= 0)
+    {
+        return std::nullopt;
+    }
+
+    return std::chrono::nanoseconds(static_cast<long long>(start * 1000000000ULL / static_cast<qulonglong>(ticks)));
 }
 
 }
