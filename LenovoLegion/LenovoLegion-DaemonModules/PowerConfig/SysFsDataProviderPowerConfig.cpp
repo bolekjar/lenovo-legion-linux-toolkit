@@ -192,6 +192,34 @@ Tuned tuned(const SysFsDriverPowerConfig::Config& system)
     return result;
 }
 
+/*
+ * The governors of GameMode ([general] desiredgov while a game runs, defaultgov after it) set in its files: "file:line:
+ * desiredgov=performance"; only the ones other than GAMEMODE_GOVERNOR when notPowersave (they change the governor)
+ */
+constexpr const char* GAMEMODE_GOVERNOR = "powersave";   // the one of intel_pstate / amd_pstate active with the EPP
+
+QStringList gameModeGovernors(const std::vector<std::filesystem::path>& files,bool notPowersave)
+{
+    static const QRegularExpression GOVERNOR("^\\s*(desiredgov|defaultgov)\\s*=\\s*(\\S*)");
+
+    QStringList result;
+
+    for(const auto& file : files)
+    {
+        const QStringList lines = SysFsDriverPowerConfig::Config::lines(file);
+
+        for(qsizetype index = 0; index < lines.size(); ++index)
+        {
+            if(const auto match = GOVERNOR.match(lines.at(index)); match.hasMatch() && (!notPowersave || match.captured(2) != GAMEMODE_GOVERNOR))
+            {
+                result << QString("%1:%2: %3").arg(QString::fromStdString(file.string())).arg(index + 1).arg(lines.at(index).trimmed());
+            }
+        }
+    }
+
+    return result;
+}
+
 // TLP in use: its service enabled or run (it runs once at the start), or tlp-pd running
 bool tlpUsed(const SysFsDriverPowerConfig::Config& system)
 {
@@ -348,6 +376,7 @@ QByteArray SysFsDataProviderPowerConfig::serializeAndGetData()
         checkPowerProfilesDaemon(config,system,fixes);
         checkTlp(config,system,fixes);
         checkTuned(config,system,fixes);
+        checkGameMode(config,system,fixes);
         checkOthers(config,system,fixes);
 
         for(const auto& [id,undo] : undos(system))
@@ -580,6 +609,33 @@ SysFsDataProviderPowerConfig::Fixes SysFsDataProviderPowerConfig::fixes(const Sy
     }
 
     /*
+     * GameMode with the configuration of the system of the toolkit (none yet): the governor GAMEMODE_GOVERNOR while a
+     * game runs and after it, only with the energy performance preference (the governor keeps it then)
+     */
+    if(const auto conf = system.gameModeConf(); system.gameModeInstalled() && !conf.empty() && !std::filesystem::exists(conf) && !system.eppDriver().empty())
+    {
+        const QStringList lines = {
+            QString("; %1: GameMode keeps the governor %2 while a game runs (the energy performance preference of the").arg(SysFsDriverPowerConfig::MARKER,GAMEMODE_GOVERNOR),
+            "; profile stays), the toolkit and its profiles set the power settings. Written by the fix of Power Configuration,",
+            "; removed by its Undo. The gamemode.ini of the users (~/.config) take precedence.",
+            "[general]",
+            QString("desiredgov=%1").arg(GAMEMODE_GOVERNOR),
+            QString("defaultgov=%1").arg(GAMEMODE_GOVERNOR)
+        };
+
+        QStringList steps = { QString("Write %1: desiredgov and defaultgov %2 (GameMode keeps the governor and the energy performance "
+                                      "preference of the profile)").arg(QString::fromStdString(conf.string()),GAMEMODE_GOVERNOR),
+                              "Start the game again: GameMode reads it at the start of a game" };
+
+        if(const QStringList users = gameModeGovernors(system.gameModeUserConfs(),true); !users.isEmpty())
+        {
+            steps << QString("Still set by the users (their files take precedence, change them yourself): %1").arg(users.join(", "));
+        }
+
+        result["gamemode"] = { steps, [system,conf,lines](QString& error) { return system.writeFile(conf,lines,error); } };
+    }
+
+    /*
      * The other programs with a fix: their units found stopped (masked when D-Bus starts them, disabled when enabled)
      * and recorded for the undo
      */
@@ -755,6 +811,16 @@ SysFsDataProviderPowerConfig::Undos SysFsDataProviderPowerConfig::undos(const Sy
         };
 
         result["profiles:tuned"] = undo;
+    }
+
+    // The configuration of GameMode (the fix of gamemode): the governor performance for the games again
+    if(const auto conf = system.gameModeConf(); !conf.empty() && SysFsDriverPowerConfig::Config::ownFile(conf))
+    {
+        result["file:gamemode"] = {
+            { { QString("Remove %1").arg(QString::fromStdString(conf.string())),
+                "GameMode switches the governor to performance for the games again" },
+              [system,conf](QString& error) { return system.removeFile(conf,error); } },
+            QString("GameMode keeps the governor %1 (%2 of the toolkit)").arg(GAMEMODE_GOVERNOR,QString::fromStdString(conf.string())) };
     }
 
     // The drop-in of TLP (the fix of tlp): TLP sets them again (tlp start when it is installed)
@@ -933,6 +999,46 @@ void SysFsDataProviderPowerConfig::checkTuned(legion::messages::PowerConfig& con
                                   "the plugins cpu and acpi (profiles of the toolkit which include them)."
                                 : "Use tuned profiles without the [cpu] and [acpi] settings (include= the profile, enabled=false), or stop tuned "
                                   "(sudo systemctl disable --now tuned tuned-ppd).",
+        fixes);
+}
+
+void SysFsDataProviderPowerConfig::checkGameMode(legion::messages::PowerConfig& config,const SysFsDriverPowerConfig::Config& system,const Fixes& fixes)
+{
+    const auto conf = system.gameModeConf();
+
+    if(!system.gameModeInstalled() || conf.empty())
+    {
+        return;
+    }
+
+    /*
+     * The governors other than powersave of the configuration of the system and of the users; it keeps the governor
+     * when the configuration of the system sets desiredgov (the default of GameMode without it: performance)
+     */
+    const QStringList set   = gameModeGovernors({ conf },true) + gameModeGovernors(system.gameModeUserConfs(),true);
+    const bool        keeps = SysFsDriverPowerConfig::Config::ownFile(conf) || !gameModeGovernors({ conf },false).filter("desiredgov").isEmpty();
+
+    if(keeps && set.isEmpty())
+    {
+        add(config,"gamemode",OK,"GameMode keeps the governor of the toolkit",
+            QString("%1 sets desiredgov %2: the energy performance preference of the profile stays while a game runs.")
+                .arg(QString::fromStdString(conf.string()),GAMEMODE_GOVERNOR),{},fixes);
+        return;
+    }
+
+    QString detail = "While a game runs GameMode sets the governor performance (desiredgov, its default), the energy performance "
+                     "preference is then performance too; after it GameMode sets its defaultgov back, not the preference: they "
+                     "replace the settings of the profiles of the toolkit, a profile which keeps its settings is left.";
+
+    if(!set.isEmpty())
+    {
+        detail.append('\n').append(set.join('\n'));
+    }
+
+    add(config,"gamemode",WARNING,"GameMode switches the governor to performance while a game runs",detail,
+        fixes.contains("gamemode") ? QString("Let GameMode keep the governor: the fix writes %1 with the governor %2.").arg(QString::fromStdString(conf.string()),GAMEMODE_GOVERNOR)
+                                   : QString("Set desiredgov and defaultgov in [general] of %1 (and of ~/.config/gamemode.ini) to the governor of your "
+                                             "profile (%2 with the energy performance preference).").arg(QString::fromStdString(conf.string()),GAMEMODE_GOVERNOR),
         fixes);
 }
 

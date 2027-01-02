@@ -9,7 +9,7 @@
 #              profile switched back, before the profiles are removed (files),
 #  - files:    the files the toolkit wrote (the fixes of Power Configuration: the drop-in of power-profiles-daemon with
 #              its CPU drivers blocked, the drop-in of TLP without the power settings of the toolkit, the tuned profiles
-#              of the toolkit) removed, what reads them told (the services restarted, the settings of TLP applied again),
+#              of the toolkit, the gamemode.ini of the toolkit) removed, what reads them told (the services restarted, the settings of TLP applied again),
 #  - firmware: the settings of the firmware which need the daemon set back to their default: the iGPU mode (iGPU only,
 #              Auto) to Default, without the daemon the firmware ejects a powered down dGPU, which the NVIDIA driver
 #              never finishes. The running daemon brings the dGPU back (the PCI bus scanned again, the runtime power
@@ -49,6 +49,7 @@ FILES=(
     "/etc/tlp.d/90-lenovo-legion.conf|tlp"
     "/etc/tuned/profiles/lenovo-legion-*/tuned.conf|tuned_profile"
     "/etc/tuned/lenovo-legion-*/tuned.conf|tuned_profile"
+    "/etc/gamemode.ini|gamemode"
 )
 
 # tuned: the prefix of the profiles of the toolkit, the files which name them
@@ -201,6 +202,11 @@ finish_systemd_drop_in() {
 # A tuned profile of the toolkit: its directory
 removed_tuned_profile() {
     run rmdir --ignore-fail-on-non-empty "$(dirname "$1")" 2>/dev/null
+}
+
+# The configuration of GameMode: read at the start of the next game
+removed_gamemode() {
+    :
 }
 
 # The drop-in of TLP: its settings applied again (when TLP is installed)

@@ -1655,6 +1655,9 @@ private slots:
         descriptor["tlp_d"]          = root / "tlp.d";
         descriptor["tuned_etc"]      = root / "tuned-etc";
         descriptor["tuned_lib"]      = root / "tuned-lib";
+        descriptor["gamemoded"]      = root / "gamemoded";
+        descriptor["gamemode"]       = root / "gamemode.ini";
+        descriptor["home"]           = root / "home";
 
         std::filesystem::create_directories(root / "etc" / "graphical.target.wants");
         std::filesystem::create_directories(root / "lib");
@@ -1802,6 +1805,17 @@ private slots:
         QCOMPARE(prefixed.at(11),QString("balanced=lenovo-legion-balanced-battery"));
         QCOMPARE(SysFsDriverPowerConfig::Config::ppdWithPrefix(prefixed,true),prefixed);
         QCOMPARE(SysFsDriverPowerConfig::Config::ppdWithPrefix(prefixed,false),ppdConf);
+
+        // GameMode: installed, the configuration of the system and the ones of the users
+        QVERIFY(!system.gameModeInstalled());
+        writeFile(root / "gamemoded","");
+        QVERIFY(system.gameModeInstalled());
+        QCOMPARE(system.gameModeConf(),root / "gamemode.ini");
+
+        std::filesystem::create_directories(root / "home" / "alice" / ".config");
+        std::filesystem::create_directories(root / "home" / "bob");
+        writeFile(root / "home" / "alice" / ".config" / "gamemode.ini","[general]\ndesiredgov=performance\n");
+        QCOMPARE(system.gameModeUserConfs(),(std::vector<std::filesystem::path>{ root / "home" / "alice" / ".config" / "gamemode.ini" }));
     }
 
     void processNames()

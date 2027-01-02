@@ -122,6 +122,14 @@ public:
         static QStringList ppdProfiles(const QStringList& lines);
         static QStringList ppdWithPrefix(const QStringList& lines,bool prefixed);
 
+        /*
+         * GameMode: installed (gamemoded), its configuration of the system (/etc/gamemode.ini, it need not exist) and
+         * the ones of the users (~/.config/gamemode.ini in /home, they take precedence)
+         */
+        bool                               gameModeInstalled() const;
+        std::filesystem::path              gameModeConf() const;
+        std::vector<std::filesystem::path> gameModeUserConfs() const;
+
         // The lines of a file, a file of the toolkit (its MARKER)
         static QStringList lines(const std::filesystem::path& path);
         static bool        ownFile(const std::filesystem::path& path);
@@ -160,6 +168,9 @@ public:
         const std::filesystem::path              m_tlpDropIns;   // /etc/tlp.d
         const std::filesystem::path              m_tunedEtc;     // /etc/tuned
         const std::filesystem::path              m_tunedLib;     // /usr/lib/tuned
+        const std::filesystem::path              m_gameModed;    // /usr/bin/gamemoded
+        const std::filesystem::path              m_gameModeConf; // /etc/gamemode.ini
+        const std::filesystem::path              m_home;         // /home
 
         bool writeChanges(const std::vector<Change>& changes,QString& error) const;
     };

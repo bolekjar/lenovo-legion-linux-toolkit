@@ -66,6 +66,9 @@ void SysFsDriverPowerConfig::init()
     m_descriptor["tlp_conf"]  = "/etc/tlp.conf";
     m_descriptor["tuned_etc"] = "/etc/tuned";
     m_descriptor["tuned_lib"] = "/usr/lib/tuned";
+    m_descriptor["gamemoded"] = "/usr/bin/gamemoded";
+    m_descriptor["gamemode"]  = "/etc/gamemode.ini";
+    m_descriptor["home"]      = "/home";
 
     if(std::filesystem::is_directory("/etc/tlp.d"))
     {
@@ -109,7 +112,10 @@ SysFsDriverPowerConfig::Config::Config(const SysFsDriver::DescriptorType& descri
     m_tlpConf(descriptor.value("tlp_conf")),
     m_tlpDropIns(descriptor.value("tlp_d")),
     m_tunedEtc(descriptor.value("tuned_etc")),
-    m_tunedLib(descriptor.value("tuned_lib"))
+    m_tunedLib(descriptor.value("tuned_lib")),
+    m_gameModed(descriptor.value("gamemoded")),
+    m_gameModeConf(descriptor.value("gamemode")),
+    m_home(descriptor.value("home"))
 {}
 
 std::string SysFsDriverPowerConfig::unitName(const std::string& name)
@@ -470,6 +476,38 @@ QStringList SysFsDriverPowerConfig::Config::ppdWithPrefix(const QStringList& lin
         result << line.key + value + line.rest;
     }
 
+    return result;
+}
+
+bool SysFsDriverPowerConfig::Config::gameModeInstalled() const
+{
+    return !m_gameModed.empty() && std::filesystem::exists(m_gameModed);
+}
+
+std::filesystem::path SysFsDriverPowerConfig::Config::gameModeConf() const
+{
+    return m_gameModeConf;
+}
+
+std::vector<std::filesystem::path> SysFsDriverPowerConfig::Config::gameModeUserConfs() const
+{
+    std::vector<std::filesystem::path> result;
+    std::error_code                    error;
+
+    if(m_home.empty())
+    {
+        return result;
+    }
+
+    for(const auto& entry : std::filesystem::directory_iterator(m_home,error))
+    {
+        if(const auto file = entry.path() / ".config" / "gamemode.ini"; std::filesystem::is_regular_file(file,error))
+        {
+            result.push_back(file);
+        }
+    }
+
+    std::sort(result.begin(),result.end());
     return result;
 }
 

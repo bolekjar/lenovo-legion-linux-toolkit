@@ -534,8 +534,8 @@ disabled and recorded, Undo enables them again.
 
 - Feral GameMode sets the governor performance for the game (the energy performance preference is then performance \
 too) and puts the governor back after it, not the preference. A profile which keeps its settings sets them back and \
-is left after three restores. Set `desiredgov` and `defaultgov` in ~/.config/gamemode.ini to the governor of the \
-profile (usually powersave) to let the profile decide.
+is left after three restores. Power Configuration finds GameMode, its Fix writes /etc/gamemode.ini with `desiredgov` \
+and `defaultgov` powersave (Undo removes it); ~/.config/gamemode.ini of a user takes precedence, the check lists it.
 
 **A game runs only on the E-cores**
 
