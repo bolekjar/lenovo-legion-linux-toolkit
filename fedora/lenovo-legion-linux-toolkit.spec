@@ -86,6 +86,7 @@ install -m 755 build/cargo/release/lenovo-legion-cli %{buildroot}%{optdir}/
 find %{buildroot}%{optdir} -type f -exec sh -c 'readelf -h "$1" >/dev/null 2>&1 && strip --strip-unneeded "$1"' _ {} \;
 install -m 755 LenovoLegion-dkms/rapl-readonly.sh %{buildroot}%{optdir}/
 install -m 755 LenovoLegion/LenovoLegion-Daemon/lenovo-legion-setup.sh %{buildroot}%{optdir}/
+install -m 755 LenovoLegion/LenovoLegion-Daemon/lenovo-legion-cleanup.sh %{buildroot}%{optdir}/
 ln -s %{name}-%{version} %{buildroot}/opt/LenovoLegion
 
 # kernel modules: sources for DKMS, the version of the package is also the version of the modules
@@ -139,6 +140,11 @@ echo "==> Restart the system to use Lenovo Legion Linux Toolkit: the kernel modu
 echo "    (the application shows 'Restart needed' while an older daemon or kernel module runs)."
 
 %preun
+# Removal (not an upgrade): the changes of the system which stay without the toolkit undone while the daemon and the
+# kernel modules still run (the drop-ins of the toolkit, the iGPU mode of the firmware back to Default)
+if [ $1 -eq 0 ]; then
+    /opt/LenovoLegion/lenovo-legion-cleanup.sh || :
+fi
 %systemd_preun lenovo-legion-daemon.service
 # kernel modules of this version (also on an upgrade: the new version has its own)
 dkms remove -m LenovoLegion -v %{version} --all -q --rpm_safe_upgrade || :

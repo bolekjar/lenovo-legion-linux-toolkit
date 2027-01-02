@@ -97,4 +97,5 @@ DISTFILES +=  \
     io.github.bolekjar.LenovoLegion.conf \
     lenovo-legion.sysusers \
     lenovo-legion-setup.sh \
+    lenovo-legion-cleanup.sh \
     ModulesDesign.md

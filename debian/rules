@@ -52,6 +52,7 @@ override_dh_auto_install:
 	install -m 755 $(BUILD)/cargo/release/lenovo-legion-cli $(DEST)/$(OPTDIR)/
 	install -m 755 LenovoLegion-dkms/rapl-readonly.sh $(DEST)/$(OPTDIR)/
 	install -m 755 LenovoLegion/LenovoLegion-Daemon/lenovo-legion-setup.sh $(DEST)/$(OPTDIR)/
+	install -m 755 LenovoLegion/LenovoLegion-Daemon/lenovo-legion-cleanup.sh $(DEST)/$(OPTDIR)/
 	ln -s $(PKG)-$(VERSION) $(DEST)/opt/LenovoLegion
 	# kernel modules: sources for DKMS, the version of the package is also the version of the modules
 	install -d $(DEST)/usr/src/LenovoLegion-$(VERSION)

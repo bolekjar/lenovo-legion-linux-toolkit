@@ -411,6 +411,7 @@ Run the commands from the root of the repository.
 
    ```bash
    sudo install -m 755 LenovoLegion/LenovoLegion-Daemon/lenovo-legion-setup.sh /opt/LenovoLegion/
+   sudo install -m 755 LenovoLegion/LenovoLegion-Daemon/lenovo-legion-cleanup.sh /opt/LenovoLegion/
    sudo /opt/LenovoLegion/lenovo-legion-setup.sh
    ```
 
@@ -704,6 +705,7 @@ sudo apt remove lenovo-legion-linux-toolkit            # purge also removes the 
 sudo dnf remove lenovo-legion-linux-toolkit
 
 # from source
+sudo /opt/LenovoLegion/lenovo-legion-cleanup.sh       # --dry-run shows what it does
 sudo systemctl disable --now lenovo-legion-daemon.service
 sudo make -C LenovoLegion-dkms uninstall-dkms      # or: sudo make -C LenovoLegion-dkms uninstall
 sudo rm -r /opt/LenovoLegion /usr/lib/systemd/system/lenovo-legion-daemon.service \
@@ -713,6 +715,12 @@ sudo rm -r /opt/LenovoLegion /usr/lib/systemd/system/lenovo-legion-daemon.servic
     /usr/share/dbus-1/system.d/io.github.bolekjar.LenovoLegion.conf /etc/xdg/autostart/lenovo-legion-agent.desktop
 sudo rm -f /etc/modules-load.d/lenovo-legion.conf     # installed by versions before 2.31.0
 ```
+
+The packages undo the changes of the system which would stay without the toolkit (`lenovo-legion-cleanup.sh`, at the
+removal, not at an upgrade): the drop-ins of the toolkit (the fix of Power Configuration for power-profiles-daemon)
+are removed and their services restarted, and the iGPU mode of the firmware (iGPU only, Auto) is set back to Default
+(without the daemon the firmware would eject the discrete GPU, which the NVIDIA driver does not survive); the dGPU
+comes back, the NVIDIA services are started again. The fixes of GPU Configuration repair the system and stay.
 
 Every package version has its own directory `/opt/lenovo-legion-linux-toolkit-*-<version>`. After an upgrade or
 removal the settings (`data`) and logs (`log`) of the previous version stay there and are not used by a new version

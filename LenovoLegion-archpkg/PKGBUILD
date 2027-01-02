@@ -77,6 +77,8 @@ package() {
   cp $srcdir/$pkgname/$srcname/$srcname-Agent/lenovo-legion-agent.desktop $pkgdir/etc/xdg/autostart/
   cp $srcdir/$pkgname/$srcname/$srcname-Daemon/lenovo-legion-setup.sh $pkgdir/opt/$pkgname-$pkgver/
   chmod 755 $pkgdir/opt/$pkgname-$pkgver/lenovo-legion-setup.sh
+  cp $srcdir/$pkgname/$srcname/$srcname-Daemon/lenovo-legion-cleanup.sh $pkgdir/opt/$pkgname-$pkgver/
+  chmod 755 $pkgdir/opt/$pkgname-$pkgver/lenovo-legion-cleanup.sh
 
   #kde menu entry
   cp $srcdir/$pkgname/$srcname/$srcname-Application/LenovoLegion.desktop $pkgdir/usr/share/applications/
