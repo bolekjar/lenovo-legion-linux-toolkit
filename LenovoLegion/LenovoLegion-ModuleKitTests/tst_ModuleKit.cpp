@@ -1673,6 +1673,15 @@ private slots:
 
         const SysFsDriverPowerConfig::Config system(descriptor);
 
+        // Only /proc and the CPU are required: the files of the other programs need not exist (the driver stays available)
+        QCOMPARE(SysFsDriverPowerConfig().requiredKeys(),(QSet<QString>{ "proc", "cpu" }));
+
+        // The driver of this system: valid without tuned, TLP, GameMode and the record
+        SysFsDriverPowerConfig real;
+
+        real.init();
+        real.validate();
+
         // The service: its unit, enabled, the process and its arguments
         const auto ppd = system.service("power-profiles-daemon","power-profiles-daemon");
 

@@ -182,6 +182,12 @@ public:
 
     void init() override;
 
+    /*
+     * Only /proc and the CPU: the files of the other programs (tuned, TLP, GameMode, the record of the changes) need not
+     * exist, the checks tell what they find
+     */
+    QSet<QString> requiredKeys() const override { return { "proc", "cpu" }; }
+
     static constexpr const char* DRIVER_NAME = "__system_power_config__";
 
     // The file of the drop-in of the toolkit in <name>.service.d, /etc/tlp.d
